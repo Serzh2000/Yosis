@@ -39,8 +39,9 @@ export function FileNameDialog({
           placeholder="module.v"
         />
         <p>
-          Расширения .v, .sv, .vh, .svh, .cst, .ysch, .hex или .mem. Можно указать папку, например
-          rtl/alu.v.
+          {t(
+            'Расширения .v, .sv, .vh, .svh, .cst, .qsf, .sdc, .ysch, .hex или .mem. Можно указать папку, например rtl/alu.v.',
+          )}
         </p>
         {error && (
           <div className="dialog-error" role="alert">

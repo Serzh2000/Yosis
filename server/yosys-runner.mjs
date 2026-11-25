@@ -226,9 +226,10 @@ async function handle(/** @type {YosysRequest} */ request) {
     const sourceCommands = project.files
       .filter((file) => /\.(v|sv)$/.test(file.name))
       .map((file) => readCommand(project, file));
+    const libraries = project.board === 'tangnano20k' ? [GOWIN_LIBRARY] : [];
     if (request.lab) {
       files['lab.ys'] = [
-        GOWIN_LIBRARY,
+        ...libraries,
         ...sourceCommands,
         `hierarchy -check -top ${project.top} -purge_lib`,
         'proc',
@@ -252,7 +253,7 @@ async function handle(/** @type {YosysRequest} */ request) {
       return;
     }
     files['rtl.ys'] = [
-      GOWIN_LIBRARY,
+      ...libraries,
       ...sourceCommands,
       `hierarchy -check -top ${project.top} -purge_lib`,
       'proc',
@@ -302,6 +303,11 @@ async function handle(/** @type {YosysRequest} */ request) {
         modules: Object.keys(rtl.modules),
         design: typeof data === 'string' ? data : new TextDecoder().decode(data),
       });
+      send({ type: 'success' });
+      await disconnect();
+      return;
+    }
+    if (project.board === 'saylinx') {
       send({ type: 'success' });
       await disconnect();
       return;

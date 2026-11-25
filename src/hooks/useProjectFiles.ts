@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Dispatch, FormEvent, SetStateAction } from 'react';
 import type { Project, SourceFile } from '../../shared/types';
+import { isConstraintsFile } from '../../shared/boards';
 import { emptyCircuit } from '../../shared/schematic';
 import { planSchematicAddition } from '../lib/circuit-add';
 import { assignSchematicPins } from '../lib/circuit-board';
@@ -46,7 +47,9 @@ export function useProjectFiles({
   const [deletedFile, setDeletedFile] = useState<SourceFile | null>(null);
 
   const activeSource = project.files.find((file) => file.name === activeFile) || project.files[0];
-  const constraintsFiles = project.files.filter((file) => file.name.endsWith('.cst'));
+  const constraintsFiles = project.files.filter((file) =>
+    isConstraintsFile(file.name, project.board),
+  );
   const constraintsSource =
     constraintsFiles.find((file) => file.name === activeFile) || constraintsFiles[0];
   const circuitSource =
@@ -81,7 +84,7 @@ export function useProjectFiles({
 
   const openFile = (file: SourceFile) => {
     setActiveFile(file.name);
-    setWorkTab(workTabForFile(file.name));
+    setWorkTab(workTabForFile(file.name, project.board));
     if (window.matchMedia('(max-width: 900px)').matches) setFileManagerOpen(false);
   };
 
@@ -117,7 +120,7 @@ export function useProjectFiles({
     }
     setProject(next);
     setActiveFile(name);
-    setWorkTab(workTabForFile(name));
+    setWorkTab(workTabForFile(name, project.board));
     setFileDialog(null);
     setFileError('');
   };
@@ -150,9 +153,12 @@ export function useProjectFiles({
       setActiveFile(replacement.name);
       if (
         (workTab === 'code' || workTab === 'constraints' || workTab === 'design') &&
-        !(workTab === 'constraints' && !files.some((file) => file.name.endsWith('.cst')))
+        !(
+          workTab === 'constraints' &&
+          !files.some((file) => isConstraintsFile(file.name, project.board))
+        )
       )
-        setWorkTab(workTabForFile(replacement.name));
+        setWorkTab(workTabForFile(replacement.name, project.board));
     }
   };
 

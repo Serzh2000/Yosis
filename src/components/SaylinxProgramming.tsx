@@ -1,0 +1,284 @@
+import { useEffect, useRef, useState } from 'react';
+import { Download, ExternalLink, Usb, Workflow } from 'lucide-react';
+import type { Project } from '../../shared/types';
+import { SAYLINX_RBF_BYTES, type SaylinxBuildResult } from '../../shared/saylinx-programming';
+import { download as downloadArtifact, request } from '../lib/api';
+import { USB_BLASTER_FILTER, UsbBlasterWebUsbTransport } from '../lib/usbblaster-webusb';
+import type { WebUsbDevice } from '../lib/ftdi-webusb';
+import type { ProgrammingProgress } from '../lib/gowin-jtag';
+import { t } from '../lib/i18n';
+import { pollJob } from '../lib/job-client';
+import { downloadBlob } from '../lib/projects';
+import { SaylinxJtag } from '../lib/saylinx-jtag';
+import { quartusProjectFiles, saylinxSchematic } from '../lib/saylinx';
+
+const builds = '/api/saylinx/builds';
+const active = (job: SaylinxBuildResult) => job.status === 'queued' || job.status === 'running';
+const webUsb = () =>
+  (
+    navigator as Navigator & {
+      usb?: {
+        requestDevice(options: {
+          filters: { vendorId: number; productId: number }[];
+        }): Promise<WebUsbDevice>;
+      };
+    }
+  ).usb;
+
+export function SaylinxProgramming({ project }: { project: Project }) {
+  const [available, setAvailable] = useState<boolean>();
+  const [demoOnly, setDemoOnly] = useState(false);
+  const [job, setJob] = useState<SaylinxBuildResult>();
+  const [builtSource, setBuiltSource] = useState('');
+  const [image, setImage] = useState<Uint8Array>();
+  const [device, setDevice] = useState<WebUsbDevice>();
+  const [idCode, setIdCode] = useState<number>();
+  const [progress, setProgress] = useState<ProgrammingProgress>();
+  const [operation, setOperation] = useState<'build' | 'usb'>();
+  const [error, setError] = useState('');
+  const work = useRef<AbortController>(null);
+  const source = JSON.stringify([project.id, project.top, project.files]);
+  const canLoad = !!image && builtSource === source;
+  const usbAvailable = !!webUsb();
+
+  useEffect(() => {
+    const check = new AbortController();
+    void request<{ available: boolean; demo?: boolean }>('/api/saylinx/health', {
+      signal: check.signal,
+    }).then(
+      (result) => {
+        setAvailable(result.available);
+        setDemoOnly(!result.available && !!result.demo);
+      },
+      () => {
+        if (!check.signal.aborted) setAvailable(false);
+      },
+    );
+    return () => {
+      check.abort();
+      work.current?.abort();
+    };
+  }, []);
+
+  function begin(kind: 'build' | 'usb') {
+    if (work.current) return;
+    const controller = new AbortController();
+    work.current = controller;
+    setOperation(kind);
+    setError('');
+    setProgress(undefined);
+    return controller;
+  }
+
+  function end(controller: AbortController) {
+    if (work.current !== controller) return;
+    work.current = null;
+    if (!controller.signal.aborted) setOperation(undefined);
+  }
+
+  async function build() {
+    const controller = begin('build');
+    if (!controller) return;
+    const { signal } = controller;
+    setImage(undefined);
+    setJob(undefined);
+    try {
+      let result = await request<SaylinxBuildResult>(builds, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project }),
+        signal,
+      });
+      const endpoint = `${builds}/${result.id}`;
+      setJob(result);
+      while (active(result)) {
+        await new Promise((resolve) => setTimeout(resolve, 850));
+        result = await pollJob(endpoint, result, signal);
+        setJob(result);
+      }
+      if (result.status !== 'success') throw new Error(result.error || result.stage);
+      const bytes = await downloadArtifact(`${endpoint}/artifacts/design.rbf`, { signal });
+      if (bytes.length !== SAYLINX_RBF_BYTES)
+        throw new Error(t('Quartus вернул битстрим неожиданного размера.'));
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)));
+      const hash = Array.from(digest, (value) => value.toString(16).padStart(2, '0')).join('');
+      if (hash !== result.sha256) throw new Error(t('Контрольная сумма битстрима не совпала.'));
+      signal.throwIfAborted();
+      setBuiltSource(source);
+      setImage(bytes);
+    } catch (cause) {
+      if (!signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      end(controller);
+    }
+  }
+
+  async function runJtag(action: 'select' | 'program') {
+    const controller = begin('usb');
+    if (!controller) return;
+    const { signal } = controller;
+    let transport: UsbBlasterWebUsbTransport | undefined;
+    try {
+      const selected =
+        action === 'select'
+          ? await webUsb()?.requestDevice({ filters: [USB_BLASTER_FILTER] })
+          : device;
+      if (!selected) return;
+      signal.throwIfAborted();
+      setIdCode(undefined);
+      transport = await UsbBlasterWebUsbTransport.open(selected);
+      signal.throwIfAborted();
+      const jtag = new SaylinxJtag(transport);
+      if (action === 'program' && image && canLoad) {
+        await jtag.program(image, setProgress, signal);
+      } else {
+        const id = await jtag.probe();
+        signal.throwIfAborted();
+        setIdCode(id);
+      }
+      setDevice(selected);
+    } catch (cause) {
+      if (signal.aborted || (cause instanceof DOMException && cause.name === 'NotFoundError'))
+        return;
+      setDevice(undefined);
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      try {
+        const warnings = await transport?.close();
+        if (warnings?.length && !signal.aborted)
+          setError((current) => current || warnings.join('\n'));
+      } finally {
+        end(controller);
+      }
+    }
+  }
+
+  async function exportProject() {
+    try {
+      const files = quartusProjectFiles(project);
+      const { strToU8, zipSync } = await import('fflate');
+      const zip = zipSync(
+        Object.fromEntries(
+          Object.entries(files).map(([name, content]) => [name, strToU8(content)]),
+        ),
+      );
+      downloadBlob(
+        'saylinx-quartus.zip',
+        new Blob([new Uint8Array(zip)], { type: 'application/zip' }),
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('Не удалось скачать проект Quartus.'));
+    }
+  }
+
+  return (
+    <>
+      <section className="physical-card saylinx-program-card">
+        <h3>{t('Сборка и загрузка Saylinx')}</h3>
+        <p>
+          {t(
+            'Запитайте Saylinx через её USB-разъём, включите SW1 и подключите USB-Blaster к разъёму JTAG.',
+          )}
+        </p>
+        <div className="saylinx-program-actions">
+          <button
+            type="button"
+            className="button"
+            disabled={!!operation || (!available && !demoOnly)}
+            onClick={() => void build()}
+          >
+            <Workflow size={16} aria-hidden="true" />
+            {t('Собрать битстрим')}
+          </button>
+          <button
+            type="button"
+            className="button"
+            disabled={!!operation || !usbAvailable}
+            onClick={() => void runJtag('select')}
+          >
+            <Usb size={16} aria-hidden="true" />
+            {t('Выбрать USB-Blaster')}
+          </button>
+          <button
+            type="button"
+            className="button primary"
+            disabled={!!operation || !device || !canLoad}
+            onClick={() => void runJtag('program')}
+          >
+            {t('Загрузить в SRAM')}
+          </button>
+        </div>
+        {available === false && (
+          <p className="physical-muted">
+            {demoOnly
+              ? t('Quartus на сервере недоступен: можно собрать только готовое демо.')
+              : t('Сборка Saylinx недоступна на сервере.')}
+          </p>
+        )}
+        {!usbAvailable && (
+          <p className="physical-muted">
+            {t('Для доступа к JTAG откройте Logra по HTTPS в Chrome или Edge.')}
+          </p>
+        )}
+        <details>
+          <summary>{t('Драйвер WinUSB для USB-Blaster')}</summary>
+          <p>
+            {t(
+              'Chrome открывает USB-Blaster только с драйвером WinUSB. В Zadig выберите «Altera USB-Blaster» (09FB:6001), драйвер WinUSB и нажмите Replace Driver. Quartus после этого адаптер не увидит: чтобы вернуть штатный драйвер, удалите устройство в диспетчере устройств вместе с драйвером и переподключите его.',
+            )}
+          </p>
+          <p>
+            {t(
+              'JTAG на PIAX301-V2 работает на 2,5 В. Подключайте адаптер к разъёму JTAG платы. Встроенный USB-UART работает отдельно, во вкладке «UART-терминал».',
+            )}
+          </p>
+        </details>
+        <div role="status" aria-live="polite">
+          {job && <p>{job.stage}</p>}
+          {image && !canLoad && <p>{t('Исходники изменились. Соберите битстрим заново.')}</p>}
+          {idCode !== undefined && (
+            <p>USB-Blaster · JTAG ID 0x{idCode.toString(16).toUpperCase().padStart(8, '0')}</p>
+          )}
+          {progress && (
+            <p>
+              {progress.stage} · {progress.percent}%
+            </p>
+          )}
+        </div>
+        {progress && (
+          <progress max={100} value={progress.percent} aria-label={t('Передача битстрима')} />
+        )}
+        {error && (
+          <div className="physical-error" role="alert">
+            {error}
+          </div>
+        )}
+        {job?.logs && (
+          <details>
+            <summary>{t('Журнал Quartus')}</summary>
+            <pre className="saylinx-build-log">{job.logs}</pre>
+          </details>
+        )}
+      </section>
+      <aside className="physical-card board-profile-card">
+        <h3>{t('Проверка демо')}</h3>
+        <ul className="saylinx-demo-list">
+          <li>{t('Левые четыре разряда показывают 1234.')}</li>
+          <li>
+            {t(
+              'Каждая кнопка зажигает свой светодиод и точку на индикаторе. K4 также включает зуммер.',
+            )}
+          </li>
+          <li>{t('В UART-терминале демо возвращает отправленный текст.')}</li>
+        </ul>
+        <a href={saylinxSchematic} target="_blank" rel="noreferrer">
+          {t('Схема PIAX301-V2')} <ExternalLink size={12} aria-hidden="true" />
+        </a>
+        <button type="button" className="button" onClick={() => void exportProject()}>
+          <Download size={16} aria-hidden="true" />
+          {t('Скачать проект Quartus')}
+        </button>
+      </aside>
+    </>
+  );
+}

@@ -780,3 +780,27 @@
     padding: 10px;
   }
 }
+.saylinx-program-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 12px;
+}
+
+.saylinx-build-log {
+  max-height: 16rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.saylinx-program-card ul,
+.saylinx-demo-list {
+  margin: 1rem 0;
+  padding-inline-start: 1.5rem;
+}
+
+.saylinx-program-card li + li,
+.saylinx-demo-list li + li {
+  margin-top: 0.65rem;
+}

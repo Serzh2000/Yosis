@@ -4,6 +4,8 @@ import type { Project } from '../../shared/types';
 import type { PhysicalResult } from '../../shared/physical';
 import { parseCstPins } from '../lib/physical';
 import { ProgrammingPanel } from './ProgrammingPanel';
+import { SaylinxProgramming } from './SaylinxProgramming';
+import { boards } from '../../shared/boards';
 import './physical.css';
 import { t } from '../lib/i18n';
 
@@ -37,6 +39,7 @@ export function BoardPanel({
   onProgrammed?: (snapshot: string) => void;
 }) {
   const serial = (navigator as SerialNavigator).serial;
+  const isSaylinx = project.board === 'saylinx';
   const [connected, setConnected] = useState(false);
   const [view, setView] = useState<'program' | 'uart' | 'maintenance'>('program');
   const [busy, setBusy] = useState(false);
@@ -195,7 +198,11 @@ export function BoardPanel({
       <header className="physical-heading">
         <div>
           <h2>{t('Подключение платы')}</h2>
-          <p>{t('Tang Nano 20K, кристалл GW2AR-LV18QN88C8/I7')}</p>
+          <p>
+            {isSaylinx
+              ? `${boards.saylinx.name} · ${boards.saylinx.device} · PIAX301-V2`
+              : t('Tang Nano 20K, кристалл GW2AR-LV18QN88C8/I7')}
+          </p>
         </div>
         <nav className="board-mode-nav" aria-label={t('Работа с платой')}>
           {(
@@ -204,66 +211,74 @@ export function BoardPanel({
               ['uart', t('UART-терминал')],
               ['maintenance', t('Отладчик')],
             ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              aria-pressed={view === id}
-              disabled={programmingBusy || busy}
-              onClick={() => setView(id)}
-            >
-              {label}
-            </button>
-          ))}
+          )
+            .filter(([id]) => !isSaylinx || id !== 'maintenance')
+            .map(([id, label]) => (
+              <button
+                key={id}
+                aria-pressed={view === id}
+                disabled={programmingBusy || busy}
+                onClick={() => setView(id)}
+              >
+                {label}
+              </button>
+            ))}
         </nav>
       </header>
       <div className="board-single-workspace">
         <div className="board-program-layout" hidden={view === 'uart'}>
-          <ProgrammingPanel
-            mode={view === 'maintenance' ? 'maintenance' : 'program'}
-            onOpenSetup={() => setView('maintenance')}
-            project={project}
-            physical={physical}
-            physicalSnapshot={physicalSnapshot}
-            uartConnected={connected}
-            uartBusy={busy}
-            closeUart={() => closePort(true)}
-            onBusyChange={setProgrammingBusy}
-            onOpenChip={onOpenChip}
-            onIdentity={onIdentity}
-            onProgrammed={onProgrammed}
-          />
-          <aside className="physical-card board-profile-card">
-            <h3>{t('Паспорт платы')}</h3>
-            <dl className="board-profile">
-              <div>
-                <dt>{t('Семейство')}</dt>
-                <dd>GW2A-18C</dd>
-              </div>
-              <div>
-                <dt>{t('Корпус')}</dt>
-                <dd>QN88</dd>
-              </div>
-              <div>
-                <dt>{t('Светодиоды')}</dt>
-                <dd>{t('6 · выводы 15–20')}</dd>
-              </div>
-              <div>
-                <dt>{t('Кнопки')}</dt>
-                <dd>{t('Выводы 87 / 88')}</dd>
-              </div>
-              <div>
-                <dt>{t('Назначения .cst')}</dt>
-                <dd>{pins.length}</dd>
-              </div>
-            </dl>
-            <a
-              href="https://github.com/YosysHQ/apicula/blob/master/examples/tangnano20k.cst"
-              target="_blank"
-              rel="noreferrer"
-            >
-              {t('Распиновка Apicula')} <ExternalLink size={12} />
-            </a>
-          </aside>
+          {isSaylinx ? (
+            <SaylinxProgramming project={project} />
+          ) : (
+            <>
+              <ProgrammingPanel
+                mode={view === 'maintenance' ? 'maintenance' : 'program'}
+                onOpenSetup={() => setView('maintenance')}
+                project={project}
+                physical={physical}
+                physicalSnapshot={physicalSnapshot}
+                uartConnected={connected}
+                uartBusy={busy}
+                closeUart={() => closePort(true)}
+                onBusyChange={setProgrammingBusy}
+                onOpenChip={onOpenChip}
+                onIdentity={onIdentity}
+                onProgrammed={onProgrammed}
+              />
+              <aside className="physical-card board-profile-card">
+                <h3>{t('Паспорт платы')}</h3>
+                <dl className="board-profile">
+                  <div>
+                    <dt>{t('Семейство')}</dt>
+                    <dd>GW2A-18C</dd>
+                  </div>
+                  <div>
+                    <dt>{t('Корпус')}</dt>
+                    <dd>QN88</dd>
+                  </div>
+                  <div>
+                    <dt>{t('Светодиоды')}</dt>
+                    <dd>{t('6 · выводы 15–20')}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('Кнопки')}</dt>
+                    <dd>{t('Выводы 87 / 88')}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('Назначения .cst')}</dt>
+                    <dd>{pins.length}</dd>
+                  </div>
+                </dl>
+                <a
+                  href="https://github.com/YosysHQ/apicula/blob/master/examples/tangnano20k.cst"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t('Распиновка Apicula')} <ExternalLink size={12} />
+                </a>
+              </aside>
+            </>
+          )}
         </div>
         <section className="physical-card uart-card" hidden={view !== 'uart'}>
           <div className="physical-card-title">

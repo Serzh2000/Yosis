@@ -1,0 +1,198 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SAYLINX_JTAG_ID, SAYLINX_RBF_BYTES } from '../shared/saylinx-programming';
+import { registerReadCommand, decodeRegister, tmsCommands } from '../src/lib/gowin-jtag';
+import { SaylinxJtag } from '../src/lib/saylinx-jtag';
+import { UsbBlasterWebUsbTransport, translate } from '../src/lib/usbblaster-webusb';
+import type { UsbControlSetup, WebUsbDevice } from '../src/lib/ftdi-webusb';
+
+const NEXT: Record<string, [string, string]> = {
+  reset: ['idle', 'reset'],
+  idle: ['idle', 'select-dr'],
+  'select-dr': ['capture-dr', 'select-ir'],
+  'capture-dr': ['shift-dr', 'exit1-dr'],
+  'shift-dr': ['shift-dr', 'exit1-dr'],
+  'exit1-dr': ['pause-dr', 'update-dr'],
+  'pause-dr': ['pause-dr', 'exit2-dr'],
+  'exit2-dr': ['shift-dr', 'update-dr'],
+  'update-dr': ['idle', 'select-dr'],
+  'select-ir': ['capture-ir', 'reset'],
+  'capture-ir': ['shift-ir', 'exit1-ir'],
+  'shift-ir': ['shift-ir', 'exit1-ir'],
+  'exit1-ir': ['pause-ir', 'update-ir'],
+  'pause-ir': ['pause-ir', 'exit2-ir'],
+  'exit2-ir': ['shift-ir', 'update-ir'],
+  'update-ir': ['idle', 'select-dr'],
+};
+
+/** Independent USB-Blaster byte parser plus a Cyclone IV TAP with 10-bit IR. */
+class BlasterDevice implements WebUsbDevice {
+  vendorId = 0x09fb;
+  productId = 0x6001;
+  opened = false;
+  configuration = null as WebUsbDevice['configuration'];
+  configurations = [
+    {
+      configurationValue: 1,
+      interfaces: [
+        {
+          interfaceNumber: 0,
+          alternate: undefined as never,
+          alternates: [
+            {
+              alternateSetting: 0,
+              interfaceClass: 0xff,
+              endpoints: [
+                { endpointNumber: 1, direction: 'in', type: 'bulk', packetSize: 64 },
+                { endpointNumber: 2, direction: 'out', type: 'bulk', packetSize: 64 },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ] as const;
+  conf_done = true;
+  programmed: number[] = [];
+  private queue: number[] = [];
+  private shiftLeft = 0;
+  private shiftRead = false;
+  private tms = 0;
+  private tck = 0;
+  private pin = 0;
+  private state = 'reset';
+  private ir = 0x006;
+  private irShift: number[] = [];
+  private dr: number[] = [];
+
+  async open() {
+    this.opened = true;
+  }
+  async close() {
+    this.opened = false;
+  }
+  async selectConfiguration() {}
+  async claimInterface() {}
+  async releaseInterface() {}
+  async selectAlternateInterface() {}
+  async controlTransferIn() {
+    return { status: 'ok' as const };
+  }
+  async controlTransferOut(_setup: UsbControlSetup) {
+    return { status: 'ok' as const, bytesWritten: 0 };
+  }
+  async transferIn(_endpoint: number, length: number) {
+    assert.equal(length, 64);
+    const data = [0x31, 0x60, ...this.queue.splice(0, 62)];
+    return { status: 'ok' as const, data: new DataView(Uint8Array.from(data).buffer) };
+  }
+  async transferOut(endpoint: number, data: Uint8Array) {
+    assert.equal(endpoint, 2);
+    for (const byte of data) this.byte(byte);
+    return { status: 'ok' as const, bytesWritten: data.length };
+  }
+
+  private fall() {
+    if (this.state === 'shift-dr') this.pin = this.dr[0] ?? 0;
+    else if (this.state === 'shift-ir') this.pin = this.irShift[0] ?? 0;
+    else this.pin = 0;
+  }
+  private rise(tms: number, tdi: number) {
+    const sample = this.pin;
+    if (this.state === 'shift-dr') {
+      if (this.ir === 0x02) this.programmed.push(tdi);
+      this.dr.shift();
+      this.dr.push(tdi);
+    } else if (this.state === 'shift-ir') {
+      this.irShift.shift();
+      this.irShift.push(tdi);
+    }
+    this.state = NEXT[this.state][tms];
+    if (this.state === 'reset') this.ir = 0x006;
+    if (this.state === 'capture-ir') this.irShift = Array(10).fill(0);
+    if (this.state === 'update-ir') this.ir = this.irShift.reduce((a, bit, i) => a | (bit << i), 0);
+    if (this.state === 'capture-dr') {
+      if (this.ir === 0x006)
+        this.dr = Array.from({ length: 32 }, (_, i) => (SAYLINX_JTAG_ID >>> i) & 1);
+      else if (this.ir === 0x04) {
+        this.dr = Array(864).fill(0);
+        this.dr[163] = this.conf_done ? 1 : 0;
+      } else this.dr = [0];
+    }
+    return sample;
+  }
+  private byte(value: number) {
+    if (this.shiftLeft > 0) {
+      let out = 0;
+      for (let bit = 0; bit < 8; bit++) {
+        this.fall();
+        out |= this.rise(this.tms, (value >>> bit) & 1) << bit;
+      }
+      if (this.shiftRead) this.queue.push(out);
+      this.shiftLeft--;
+      this.tck = 0;
+      return;
+    }
+    if (value & 0x80) {
+      this.shiftLeft = value & 63;
+      this.shiftRead = !!(value & 0x40);
+      return;
+    }
+    const tck = value & 1;
+    this.tms = (value >>> 1) & 1;
+    if (tck && !this.tck) this.rise(this.tms, (value >>> 4) & 1);
+    else if (!tck && this.tck) this.fall();
+    this.tck = tck;
+    if (value & 0x40) this.queue.push(this.pin);
+  }
+}
+
+test('MPSSE reads keep the first sampled bit at bit 8 - count', () => {
+  const steps = translate(Uint8Array.of(0x3b, 2, 0, 0x6b, 0, 0x83));
+  assert.deepEqual(
+    steps.map((step) => step.read),
+    [3, 1],
+  );
+  assert.deepEqual(steps[0].decode!(Uint8Array.of(1, 0, 1)), [0xa0]);
+  assert.deepEqual(steps[1].decode!(Uint8Array.of(1)), [0x80]);
+  assert.throws(() => translate(Uint8Array.of(0x19, 3, 0, 1)), /Неполная/);
+  assert.throws(() => translate(Uint8Array.of(0x81)), /Неподдерживаемая/);
+});
+
+test('USB-Blaster reads the JTAG ID through bit-bang and shift modes', async () => {
+  const device = new BlasterDevice();
+  const transport = await UsbBlasterWebUsbTransport.open(device);
+  await transport.write(tmsCommands([1, 1, 1, 1, 1, 1, 0]));
+  await transport.write(registerReadCommand(64));
+  const raw = decodeRegister(await transport.readExact(9), 64);
+  const view = new DataView(raw.buffer);
+  assert.equal(view.getUint32(0, true), SAYLINX_JTAG_ID);
+  assert.equal(view.getUint32(4, true), 0xffffffff);
+  assert.deepEqual(await transport.close(), []);
+  assert.equal(device.opened, false);
+});
+
+test('SaylinxJtag programs the exact RBF bits through the USB-Blaster', async () => {
+  const device = new BlasterDevice();
+  const transport = await UsbBlasterWebUsbTransport.open(device);
+  const image = Uint8Array.from({ length: SAYLINX_RBF_BYTES }, (_, i) => (i * 37 + 11) & 255);
+  await new SaylinxJtag(transport).program(image);
+  assert.equal(device.programmed.length, image.length * 8);
+  for (let i = 0; i < image.length; i++) {
+    let byte = 0;
+    for (let bit = 0; bit < 8; bit++) byte |= device.programmed[i * 8 + bit] << bit;
+    assert.equal(byte, image[i], `byte ${i}`);
+  }
+  await transport.close();
+
+  const failing = new BlasterDevice();
+  failing.conf_done = false;
+  const next = await UsbBlasterWebUsbTransport.open(failing);
+  await assert.rejects(() => new SaylinxJtag(next).program(image), /CONF_DONE/);
+});
+
+test('USB-Blaster rejects other adapters', async () => {
+  const device = new BlasterDevice();
+  device.productId = 0x6010;
+  await assert.rejects(() => UsbBlasterWebUsbTransport.open(device), /USB-Blaster/);
+});

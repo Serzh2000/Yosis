@@ -1,3 +1,5 @@
+import type { BoardId } from './boards';
+
 export type Bit = number | string;
 export interface SourceFile {
   name: string;
@@ -16,7 +18,7 @@ export interface Project {
   id?: string;
   name: string;
   top: string;
-  board: 'tangnano20k';
+  board: BoardId;
   files: SourceFile[];
   /** Задаётся для копий встроенных примеров; у старых проектов отсутствует. */
   origin?: ProjectOrigin;

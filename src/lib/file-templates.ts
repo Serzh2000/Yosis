@@ -1,9 +1,14 @@
 import { emptyCircuit } from '../../shared/schematic';
+import { isConstraintsFile, type BoardId } from '../../shared/boards';
 import type { WorkTab } from './studio-tabs';
 
 /** Вкладка, в которой открывается файл: выводы, конструктор схем или код. */
-export function workTabForFile(name: string): WorkTab {
-  return name.endsWith('.cst') ? 'constraints' : name.endsWith('.ysch') ? 'design' : 'code';
+export function workTabForFile(name: string, board: BoardId = 'tangnano20k'): WorkTab {
+  return isConstraintsFile(name, board)
+    ? 'constraints'
+    : name.endsWith('.ysch')
+      ? 'design'
+      : 'code';
 }
 
 /** Имя модуля для нового файла: последний сегмент пути без расширения, лишние символы -> «_». */
@@ -20,6 +25,7 @@ export function newFileContent(name: string): string {
   if (name.endsWith('.ysch')) return JSON.stringify(emptyCircuit(), null, 2);
   if (name.endsWith('.cst'))
     return '// IO_LOC "port_name" номер_вывода_FPGA;\n// IO_PORT "port_name" IO_TYPE=LVCMOS33;\n';
+  if (name.endsWith('.qsf')) return '# set_location_assignment PIN_E1 -to clk\n';
   if (/\.(vh|svh)$/.test(name)) return '// Общие параметры и определения Verilog\n';
   return `module ${moduleNameForFile(name)} (\n    // Добавьте входы и выходы\n);\n\nendmodule\n`;
 }

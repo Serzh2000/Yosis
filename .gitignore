@@ -3,6 +3,8 @@ dist/
 .builds/
 .simulations/
 .physical/
+.saylinx-builds/
+.saylinx-cache/
 .programming-helper/
 .helper-dist/
 .tools/

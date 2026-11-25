@@ -19,6 +19,7 @@ import { ExamplesDialog } from './ExamplesDialog';
 import { ProjectLibraryDialog } from './ProjectLibraryDialog';
 import { ProjectWizard } from './ProjectWizard';
 import { examples } from '../lib/examples';
+import { boards } from '../../shared/boards';
 import './project-hub.css';
 import { t } from '../lib/i18n';
 
@@ -180,6 +181,11 @@ export function ProjectHub(props: ProjectHubProps) {
                     })}
                   </span>
                 </button>
+                <button onClick={() => setStart('saylinx')}>
+                  <CircuitBoard size={28} />
+                  <strong>{boards.saylinx.name}</strong>
+                  <span>{t('Проверка кнопок, светодиодов, зуммера и четырёх разрядов.')}</span>
+                </button>
                 <button
                   onClick={() => {
                     props.onClose();
@@ -234,7 +240,7 @@ export function ProjectHub(props: ProjectHubProps) {
             <h3>{props.project.name}</h3>
             <p>
               {t('{count} файлов · верхний модуль', { count: props.project.files.length })}{' '}
-              <code>{props.project.top}</code> · Tang Nano 20K
+              <code>{props.project.top}</code> · {boards[props.project.board].name}
             </p>
             <form
               onSubmit={(event) => {

@@ -140,6 +140,8 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
     };
   }
   async create(project: Project, buildId: string, value: unknown): Promise<PhysicalResult> {
+    if (project.board === 'saylinx')
+      throw new RequestError('Для Saylinx Cyclone IV соберите проект в Quartus Prime Lite.');
     const release = this.scheduler.reserve();
     try {
       const config = validatePhysicalConfig(value, project);

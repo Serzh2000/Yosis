@@ -86,6 +86,33 @@ export function registerEditorLanguages(monaco: typeof Monaco) {
     brackets: [['[', ']']],
     autoClosingPairs: [{ open: '"', close: '"' }],
   });
+  monaco.languages.register({ id: 'quartus-constraints', extensions: ['.qsf', '.sdc'] });
+  monaco.languages.setMonarchTokensProvider('quartus-constraints', {
+    tokenizer: {
+      root: [
+        [/^\s*#.*$/, 'comment'],
+        [
+          /\b(?:set_location_assignment|set_global_assignment|set_instance_assignment|create_clock|get_ports)\b/,
+          'keyword',
+        ],
+        [/-[A-Za-z_]+/, 'keyword'],
+        [/\bPIN_[A-Z]+\d+\b/, 'number'],
+        [/"[^"]*"/, 'string'],
+        [/[{}[\]]/, '@brackets'],
+      ],
+    },
+  });
+  monaco.languages.setLanguageConfiguration('quartus-constraints', {
+    comments: { lineComment: '#' },
+    brackets: [
+      ['{', '}'],
+      ['[', ']'],
+    ],
+    autoClosingPairs: [
+      { open: '{', close: '}' },
+      { open: '[', close: ']' },
+    ],
+  });
   const snippets = [
     [
       'module',

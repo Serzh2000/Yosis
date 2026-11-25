@@ -49,6 +49,7 @@ export function SourceWorkspaces({
     | 'activeSource'
     | 'circuitSource'
     | 'constraintsSource'
+    | 'setActiveFile'
     | 'schematicPlan'
     | 'addSchematic'
   >;
@@ -95,6 +96,7 @@ export function SourceWorkspaces({
         busy={busy}
         onSynthesize={onSynthesize}
         constraintsSource={files.constraintsSource}
+        onSelectFile={files.setActiveFile}
         plannerSignal={plannerSignal}
         editor={editor}
       />

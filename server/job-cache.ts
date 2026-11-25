@@ -4,11 +4,11 @@ import type { Project } from '../shared/types';
 /** What a check or a laboratory preparation depends on: the sources and the top module. */
 export function sourceKey(project: Project): string {
   const files = project.files
-    .filter((file) => !/\.(cst|sdc)$/i.test(file.name))
+    .filter((file) => !/\.(cst|qsf|sdc)$/i.test(file.name))
     .map((file) => [file.name, file.content])
     .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   return createHash('sha256')
-    .update(JSON.stringify([project.top, files]))
+    .update(JSON.stringify([project.board, project.top, files]))
     .digest('hex');
 }
 

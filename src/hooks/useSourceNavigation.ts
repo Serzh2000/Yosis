@@ -4,6 +4,7 @@ import type { RefObject } from 'react';
 import type * as monaco from 'monaco-editor/editor/editor.api.js';
 import type { Project } from '../../shared/types';
 import type { WorkTab } from '../lib/studio-tabs';
+import { workTabForFile } from '../lib/file-templates';
 
 export type HighlightedSource = { file: string; line: number };
 
@@ -60,7 +61,7 @@ export function useSourceNavigation({
         return;
       }
       pendingNavigation.current = { file: sourceName, line };
-      setWorkTab(sourceName.endsWith('.cst') ? 'constraints' : 'code');
+      setWorkTab(workTabForFile(sourceName, projectRef.current.board));
       setActiveFile(sourceName);
       setHighlightedSource({ file: sourceName, line });
       window.setTimeout(() => {

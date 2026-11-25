@@ -20,7 +20,13 @@ import {
 import { useIsMobile } from '../hooks/useIsMobile';
 import { getTabDestination } from '../lib/accessibility';
 import { localStore, STORAGE_KEYS } from '../lib/storage';
-import { studioTabs, type WorkspaceStatus, type WorkTab } from '../lib/studio-tabs';
+import {
+  boardSupportsTab,
+  studioTabs,
+  type WorkspaceStatus,
+  type WorkTab,
+} from '../lib/studio-tabs';
+import type { BoardId } from '../../shared/boards';
 import { t } from '../lib/i18n';
 
 export type { WorkspaceStatus };
@@ -58,6 +64,7 @@ export interface StudioNavigationProps {
   narrow?: boolean;
   onToggleNarrow?: () => void;
   tab: WorkTab;
+  board?: BoardId;
   onChange: (tab: WorkTab) => void;
   fileManagerOpen: boolean;
   /** The file panel is only relevant on source-text tabs; the toggle keeps its slot either way. */
@@ -74,6 +81,7 @@ export function StudioNavigation({
   narrow = false,
   onToggleNarrow,
   tab,
+  board = 'tangnano20k',
   onChange,
   fileManagerOpen,
   filesAvailable = true,
@@ -88,14 +96,15 @@ export function StudioNavigation({
   const [opened, setOpened] = useState(savedOpen);
   useEffect(() => setMoreOpen(false), [tab, mobile]);
   const tabs = useRef<HTMLElement>(null);
+  const availableTabs = workspaceTabs.filter(
+    (item) => boardSupportsTab(board, item.id) && (item.id !== 'design' || schematicAvailable),
+  );
   const hasTab = (group: (typeof groups)[number], id: WorkTab) => group.tabs.includes(id);
   // A group that is folded away still shows the tab that is open in it.
   const folded = (group: (typeof groups)[number]) =>
-    !!group.collapsible && !opened && !hasTab(group, tab);
-  const visible = workspaceTabs.filter(
-    (item) =>
-      (item.id !== 'design' || schematicAvailable) &&
-      !groups.some((group) => folded(group) && hasTab(group, item.id)),
+    board === 'tangnano20k' && !!group.collapsible && !opened && !hasTab(group, tab);
+  const visible = availableTabs.filter(
+    (item) => !groups.some((group) => folded(group) && hasTab(group, item.id)),
   );
   const toggle = () =>
     setOpened((value) => {
@@ -121,11 +130,9 @@ export function StudioNavigation({
       'code',
       schematicAvailable ? 'design' : 'constraints',
       'simulation',
-      'virtual',
+      board === 'saylinx' ? 'board' : 'virtual',
     ];
-    const rest = workspaceTabs.filter(
-      (item) => !main.includes(item.id) && (item.id !== 'design' || schematicAvailable),
-    );
+    const rest = availableTabs.filter((item) => !main.includes(item.id));
     const statusOf = (id: WorkTab) =>
       id === 'chip'
         ? physicalStatus
@@ -150,7 +157,7 @@ export function StudioNavigation({
           onClick={() => onChange(id)}
         >
           <item.icon size={wide ? 20 : 22} aria-hidden="true" />
-          <span>{item.label}</span>
+          <span>{board === 'saylinx' && id === 'board' ? t('Плата') : item.label}</span>
           {status && <i className={`sh-via ${status}`} aria-hidden="true" />}
         </button>
       );
@@ -230,7 +237,7 @@ export function StudioNavigation({
           );
           return (
             <div className="sh-tab-group" role="presentation" key={group.label}>
-              {group.collapsible ? (
+              {group.collapsible && board === 'tangnano20k' ? (
                 <button
                   type="button"
                   className="sh-tab-group-toggle"

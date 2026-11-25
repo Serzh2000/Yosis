@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { RefObject } from 'react';
 import type { Project } from '../../shared/types';
+import type { BoardId } from '../../shared/boards';
 import { loadProject } from '../lib/projects';
 import { readStudioRoute, studioUrl } from '../lib/studio-route';
-import type { WorkTab } from '../lib/studio-tabs';
+import { boardSupportsTab, type WorkTab } from '../lib/studio-tabs';
 
 type StudioRoute = ReturnType<typeof readStudioRoute>;
 
@@ -16,6 +17,7 @@ export function useStudioRoute({
   initialRoute,
   ready,
   projectId,
+  board,
   projectRef,
   openProject,
   onError,
@@ -23,12 +25,14 @@ export function useStudioRoute({
   initialRoute: StudioRoute;
   ready: boolean;
   projectId: string | undefined;
+  board: BoardId;
   projectRef: RefObject<Project>;
   /** Переход «назад» к другому проекту открывает его через общий путь смены проекта. */
   openProject: (project: Project) => Promise<void>;
   onError: (message: string) => void;
 }) {
-  const [workTab, setWorkTab] = useState<WorkTab>(initialRoute.tab);
+  const [requestedTab, setWorkTab] = useState<WorkTab>(initialRoute.tab);
+  const workTab = boardSupportsTab(board, requestedTab) ? requestedTab : 'board';
   const [lessonId, setLessonId] = useState(initialRoute.lessonId);
   const [visited, setVisited] = useState<Set<WorkTab>>(() => new Set([initialRoute.tab]));
   useEffect(() => {

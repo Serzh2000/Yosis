@@ -178,6 +178,21 @@ Not checked against the board: the power pin positions on the headers in the lab
 pinout card), and the effect of the carry-chain fix described in
 [docs/rtl-gowin-quality.md](docs/rtl-gowin-quality.md).
 
+### Saylinx Cyclone IV
+
+Create the Saylinx project for the **PIAX301-V2 / EP4CE6F17C8** to test four
+buttons, four LEDs, four display digits, the buzzer and USB-UART echo.
+The Pins tab shows the board's QSF pin assignments and 50 MHz SDC constraint.
+In Connect, build the bitstream on the server and load it into FPGA SRAM
+via WebUSB and an Altera USB-Blaster (09FB:6001). On Windows, replace its
+driver with WinUSB using Zadig first; Quartus will not see the adapter until the
+stock driver is restored.
+[Board schematic](https://github.com/yuri-panchul/basics-graphics-music/blob/main/boards/saylinx/PIAX301-V2%20SCH.pdf)
+
+The server needs Quartus Prime Lite with Cyclone IV support and bubblewrap
+with `--size` and user namespaces. Set `YOSIS_QUARTUS_ROOT` to its absolute
+`quartus` directory. See the [Saylinx setup details](README.ru.md#saylinx-cyclone-iv).
+
 ## How it is built
 
 ```

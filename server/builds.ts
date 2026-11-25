@@ -108,7 +108,8 @@ export class BuildManager extends JobManager<BuildResult, BuildRecord> {
   async create(project: Project): Promise<BuildResult> {
     const sourceHash = projectHash(project);
     project = materializeCircuitProject(project);
-    const taken = findPrimitiveModules(project.files)[0];
+    const taken =
+      project.board === 'tangnano20k' ? findPrimitiveModules(project.files)[0] : undefined;
     if (taken)
       throw new RequestError(
         `${taken.file}:${taken.line}: имя модуля ${taken.module} занято примитивом Gowin. Переименуйте модуль, например в my_${taken.module.toLowerCase()}.`,
@@ -301,7 +302,12 @@ export class BuildManager extends JobManager<BuildResult, BuildRecord> {
       // The job is over and the CPU is free: get the next worker ready.
       this.prepareSpare();
       if (TERMINAL.has(record.result.status)) return;
-      if (code === 0 && succeeded && record.result.rtl && record.result.technology)
+      if (
+        code === 0 &&
+        succeeded &&
+        record.result.rtl &&
+        (record.project.board === 'saylinx' || record.result.technology)
+      )
         void this.finish(record, 'success', 'Синтез завершён');
       else
         void this.finish(

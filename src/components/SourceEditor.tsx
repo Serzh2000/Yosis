@@ -110,11 +110,9 @@ export function SourceEditor({
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const [modelRevision, setModelRevision] = useState(0);
   const [position, setPosition] = useState({ line: 1, column: 1 });
-  const syntax = useSyntaxCheck(
-    project,
-    syntaxAvailable && !source.name.endsWith('.cst'),
-    synthesisBusy,
-  );
+  const isCst = source.name.endsWith('.cst');
+  const isQuartus = /\.(qsf|sdc)$/.test(source.name);
+  const syntax = useSyntaxCheck(project, syntaxAvailable && !isCst && !isQuartus, synthesisBusy);
   useEffect(() => {
     const model = editorRef.current?.getModel();
     if (!model) return;
@@ -169,17 +167,21 @@ export function SourceEditor({
           {source.name}
         </span>
         <span className="editor-language">
-          {source.name.endsWith('.cst')
+          {isCst
             ? 'Gowin CST'
-            : /\.(sv|svh)$/.test(source.name)
-              ? 'SystemVerilog'
-              : 'Verilog'}
+            : isQuartus
+              ? source.name.endsWith('.qsf')
+                ? 'Quartus QSF'
+                : 'TimeQuest SDC'
+              : /\.(sv|svh)$/.test(source.name)
+                ? 'SystemVerilog'
+                : 'Verilog'}
         </span>
       </div>
       <div className="editor-container">
         <Editor
           height="100%"
-          language={source.name.endsWith('.cst') ? 'gowin-cst' : 'verilog'}
+          language={isCst ? 'gowin-cst' : isQuartus ? 'quartus-constraints' : 'verilog'}
           theme={`yosis-${theme}`}
           path={`inmemory://yosis/${projectId}/${source.name}`}
           value={source.content}
@@ -232,7 +234,7 @@ export function SourceEditor({
               ? t('Сохраняем…')
               : t('Ошибка сохранения')}
         </span>
-        {!source.name.endsWith('.cst') && (
+        {!isCst && !isQuartus && (
           <span role="status">
             {syntax.state === 'checking'
               ? t('Проверяем синтаксис…')

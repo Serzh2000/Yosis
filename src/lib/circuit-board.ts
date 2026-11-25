@@ -57,6 +57,7 @@ export function syncBoardConstraints(
   previous: CircuitDocument | null,
   next: CircuitDocument,
 ): BoardSync {
+  if (project.board === 'saylinx') return { project, assigned: [], problems: [] };
   const wanted = boardAssignments(next),
     before = previous ? boardAssignments(previous) : [];
   const signals: PlannerSignal[] = next.nodes.flatMap((node) => {

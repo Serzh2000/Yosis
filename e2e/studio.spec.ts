@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { strFromU8, unzipSync } from 'fflate';
 
 /** A fresh launch shows the projects window; tests that work in the editor close it first. */
 async function dismissProjects(page: Page) {
@@ -27,6 +29,34 @@ async function openRealBoardTabs(page: Page) {
   const chip = page.getByRole('tab', { name: /^Кристалл/ });
   if (!(await chip.isVisible())) await page.locator('.sh-tab-group-toggle').click();
 }
+
+test('create a Saylinx project and download its Quartus sources', async ({ page }) => {
+  await page.goto('/');
+  const hub = page.getByRole('dialog', { name: 'Проекты' });
+  await hub.getByRole('button', { name: /^Saylinx Cyclone IV/ }).click();
+  await expect(hub.getByLabel('Модель платы')).toHaveValue('saylinx');
+  await hub.getByLabel('Верхний модуль Verilog').fill('saylinx_demo');
+  await hub.getByRole('button', { name: 'Далее' }).click();
+  await expect(hub.getByRole('row', { name: /buzzer_n C11/ })).toBeVisible();
+  await hub.getByRole('button', { name: 'Создать проект' }).click();
+  await expect(hub).not.toBeVisible();
+
+  await page.getByRole('button', { name: /^Синтезировать/ }).click();
+  await expect(page.getByRole('tab', { name: /^RTL · Готово/ })).toBeVisible({ timeout: 90_000 });
+  await page.getByRole('tab', { name: /^Выводы/ }).click();
+  await expect(page.getByRole('row', { name: /led\[0\] E10 LED0/ })).toBeVisible();
+  await page.getByLabel('Файл ограничений', { exact: true }).selectOption('board.sdc');
+  await expect(page.getByText('TimeQuest SDC', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Подключение', exact: true }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Скачать проект Quartus' }).click();
+  const archive = unzipSync(await readFile(await (await download).path()));
+  expect(strFromU8(archive['yosis.qsf'])).toContain('TOP_LEVEL_ENTITY saylinx_demo');
+  expect(strFromU8(archive['top.v'])).toContain('module saylinx_demo');
+  await expect(page.getByRole('tab', { name: 'Gowin', exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Сборка и загрузка Saylinx' })).toBeVisible();
+});
 
 test('create project, inspect RTL, simulate, place and reload the same workspace', async ({
   page,

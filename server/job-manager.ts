@@ -36,7 +36,7 @@ export interface JobManagerOptions {
   /** Сколько заданий может ждать в очереди. */
   capacity: number;
   /** Имя исполнителя для `YOSIS_<ИМЯ>_CONCURRENCY`. */
-  executor: 'build' | 'simulation' | 'physical';
+  executor: 'build' | 'simulation' | 'physical' | 'saylinx';
   timeoutMs: number;
 }
 

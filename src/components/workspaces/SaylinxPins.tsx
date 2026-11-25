@@ -1,0 +1,283 @@
+import { useState } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
+import {
+  directionFits,
+  saylinxResources,
+  type PinDirection,
+  type SaylinxGroup,
+  type SaylinxResource,
+} from '../../../shared/saylinx-board';
+import type { Project, SourceFile } from '../../../shared/types';
+import { t } from '../../lib/i18n';
+import { readSaylinxConstraints, saylinxSchematic } from '../../lib/saylinx';
+import {
+  assignSaylinxPin,
+  checkSaylinxPins,
+  releaseSaylinxPin,
+  resourceLabel,
+  saylinxPorts,
+} from '../../lib/saylinx-pins';
+import { ProjectSourceEditor, type EditorBindings } from './ProjectSourceEditor';
+import { SaylinxBoardMap, type CellState } from './SaylinxBoardMap';
+import './saylinx-pins.css';
+
+function groupTitle(group: SaylinxGroup) {
+  const titles: Record<SaylinxGroup, string> = {
+    clock: t('Тактовый генератор'),
+    button: t('Кнопки'),
+    led: t('Светодиоды'),
+    segment: t('Сегменты индикатора'),
+    digit: t('Разряды индикатора'),
+    buzzer: t('Зуммер'),
+    uart: 'UART',
+    vga: 'VGA',
+    gpio0: 'GPIO0',
+    gpio1: 'GPIO1',
+  };
+  return titles[group];
+}
+
+const directionTitle = (direction: PinDirection) =>
+  direction === 'input' ? t('вход') : direction === 'output' ? t('выход') : t('вход/выход');
+
+const groupsOf = (list: readonly SaylinxResource[]) => [...new Set(list.map((item) => item.group))];
+
+/** The pin plan of a Saylinx project: board drawing, port table, problems and the .qsf itself. */
+export function SaylinxPins({
+  project,
+  setProject,
+  source,
+  onSelectFile,
+  editor,
+}: {
+  project: Project;
+  setProject: Dispatch<SetStateAction<Project>>;
+  source: SourceFile | undefined;
+  onSelectFile: (name: string) => void;
+  editor: EditorBindings;
+}) {
+  const [selected, setSelected] = useState<string>();
+  const [port, setPort] = useState<string>();
+  const [notice, setNotice] = useState('');
+  const [manual, setManual] = useState('');
+  const { pins, issues: syntax } = readSaylinxConstraints(project.files);
+  const ports = saylinxPorts(project);
+  const problems = checkSaylinxPins(project);
+  const assigned = new Map(pins.map(({ pin, signal }) => [pin, signal]));
+  const pinOf = new Map(pins.map(({ pin, signal }) => [signal, pin]));
+  const states = new Map<string, CellState>();
+  for (const item of problems)
+    if (item.pin && states.get(item.pin) !== 'error')
+      states.set(item.pin, item.level === 'error' ? 'error' : 'warning');
+  const resource = saylinxResources.find((item) => item.id === selected);
+  const rows: { name: string; direction?: PinDirection }[] =
+    ports ?? pins.map(({ signal }) => ({ name: signal }));
+
+  function place(signal: string, pin: string) {
+    const result = pin
+      ? assignSaylinxPin(project.files, signal, pin)
+      : { files: releaseSaylinxPin(project.files, signal), displaced: undefined };
+    setProject({ ...project, files: result.files });
+    setNotice(
+      result.displaced
+        ? t('Порт {signal} снят с вывода {pin}.', { signal: result.displaced, pin })
+        : pin
+          ? t('{signal} → {pin}.', { signal, pin })
+          : t('Порт {signal} снят с вывода.', { signal }),
+    );
+  }
+
+  const compatible = (direction: PinDirection | undefined) =>
+    saylinxResources.filter((item) => !direction || directionFits(direction, item.direction));
+
+  return (
+    <div className="saylinx-pins">
+      <section className="saylinx-pin-list" aria-labelledby="saylinx-pin-heading">
+        <h2 id="saylinx-pin-heading">Saylinx Cyclone IV</h2>
+        <p>{t('Выберите вывод на схеме платы или назначьте его порту в таблице.')}</p>
+        <a href={saylinxSchematic} target="_blank" rel="noreferrer">
+          {t('Схема PIAX301-V2')}
+        </a>
+        <ul aria-live="polite" className="saylinx-pin-issues">
+          {syntax.map((issue) => (
+            <li key={issue} className="error">
+              {issue}
+            </li>
+          ))}
+          {problems.map((issue) => (
+            <li key={`${issue.signal}${issue.pin}${issue.message}`} className={issue.level}>
+              {issue.message}
+            </li>
+          ))}
+        </ul>
+        <p className="saylinx-notice" role="status">
+          {notice}
+        </p>
+        {rows.length > 0 && (
+          <table aria-label={t('Назначения выводов')}>
+            <thead>
+              <tr>
+                <th scope="col">{t('Порт схемы')}</th>
+                <th scope="col">{t('Вывод')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(({ name, direction }) => {
+                const pin = pinOf.get(name) ?? '';
+                const list = compatible(direction);
+                return (
+                  <tr key={name} className={port === name ? 'current' : undefined}>
+                    <td>
+                      <button
+                        type="button"
+                        className="saylinx-port"
+                        aria-pressed={port === name}
+                        onClick={() => setPort(port === name ? undefined : name)}
+                      >
+                        <code>{name}</code>
+                      </button>
+                      {direction && <small>{directionTitle(direction)}</small>}
+                    </td>
+                    <td>
+                      <select
+                        aria-label={t('Вывод для {signal}', { signal: name })}
+                        value={pin}
+                        onChange={(event) => place(name, event.target.value)}
+                      >
+                        <option value="">{t('— не назначен —')}</option>
+                        {pin && !saylinxResources.some((item) => item.pin === pin) && (
+                          <option value={pin}>{pin}</option>
+                        )}
+                        {groupsOf(list).map((group) => (
+                          <optgroup key={group} label={groupTitle(group)}>
+                            {list
+                              .filter((item) => item.group === group)
+                              .map((item) => (
+                                <option key={item.id} value={item.pin}>
+                                  {resourceLabel(item)} · {item.pin}
+                                  {assigned.has(item.pin) && assigned.get(item.pin) !== name
+                                    ? ` · ${assigned.get(item.pin)}`
+                                    : ''}
+                                </option>
+                              ))}
+                          </optgroup>
+                        ))}
+                      </select>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+        {!ports && (
+          <p className="saylinx-muted">
+            {t('Порты верхнего модуля не прочитаны. Выберите вывод на схеме и введите имя порта.')}
+          </p>
+        )}
+        {!ports && resource && (
+          <form
+            className="saylinx-manual"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (manual.trim()) place(manual.trim(), resource.pin);
+            }}
+          >
+            <input
+              aria-label={t('Имя порта')}
+              value={manual}
+              onChange={(event) => setManual(event.target.value)}
+            />
+            <button type="submit" className="button">
+              {t('Назначить')}
+            </button>
+          </form>
+        )}
+      </section>
+      <div className="saylinx-pin-editor">
+        <SaylinxBoardMap
+          assigned={assigned}
+          states={states}
+          selected={selected}
+          mine={new Set(port && pinOf.get(port) ? [pinOf.get(port)!] : [])}
+          onSelect={(id) => setSelected((current) => (current === id ? undefined : id))}
+        />
+        <section className="saylinx-detail" aria-live="polite">
+          {resource ? (
+            <>
+              <h3>
+                {resourceLabel(resource)} · {resource.pin}
+              </h3>
+              <p>
+                {groupTitle(resource.group)} · {directionTitle(resource.direction)}
+                {resource.alias ? ` · ${resource.alias}` : ''}
+              </p>
+              <p>
+                {assigned.has(resource.pin)
+                  ? t('Назначен порту {signal}.', { signal: assigned.get(resource.pin)! })
+                  : t('Свободен.')}
+              </p>
+              {ports && (
+                <label>
+                  {t('Порт')}{' '}
+                  <select
+                    value={assigned.get(resource.pin) ?? ''}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      if (next) place(next, resource.pin);
+                      else if (assigned.has(resource.pin)) place(assigned.get(resource.pin)!, '');
+                    }}
+                  >
+                    <option value="">{t('— свободен —')}</option>
+                    {ports
+                      .filter((item) => directionFits(item.direction, resource.direction))
+                      .map((item) => (
+                        <option key={item.name} value={item.name}>
+                          {item.name}
+                          {pinOf.has(item.name) && pinOf.get(item.name) !== resource.pin
+                            ? ` · ${pinOf.get(item.name)}`
+                            : ''}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
+            </>
+          ) : (
+            <p>
+              {t(
+                'Нажмите на светодиод, кнопку, сегмент или вывод разъёма, чтобы увидеть его описание.',
+              )}
+            </p>
+          )}
+        </section>
+        <details className="saylinx-file">
+          <summary>{t('Файл ограничений')}</summary>
+          {source ? (
+            <>
+              <div className="saylinx-file-label">
+                <label htmlFor="saylinx-constraints-file">{t('Файл')}</label>
+                <select
+                  id="saylinx-constraints-file"
+                  value={source.name}
+                  onChange={(event) => onSelectFile(event.target.value)}
+                >
+                  {project.files
+                    .filter(({ name }) => /\.(qsf|sdc)$/.test(name))
+                    .map(({ name }) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <ProjectSourceEditor source={source} {...editor} />
+            </>
+          ) : (
+            <p>{t('Добавьте .qsf через «Файлы проекта».')}</p>
+          )}
+        </details>
+      </div>
+    </div>
+  );
+}

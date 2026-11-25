@@ -1497,4 +1497,112 @@ export const run: Record<string, string> = {
     'There is no saved course progress on the server yet.',
   'Настроить сценарий': 'Set up the scenario',
   // @@END
+  // Saylinx
+  'Вывод {pin} служебный ({name}) и не доступен как обычный.':
+    'Pin {pin} is a configuration pin ({name}) and cannot be used as ordinary I/O.',
+  'Вывод {pin} используется при загрузке ({name}); Quartus может потребовать отдельной настройки.':
+    'Pin {pin} is used during configuration ({name}); Quartus may need a separate setting.',
+  'Порта {signal} нет у верхнего модуля.': 'The top module has no port {signal}.',
+  'Вывод {pin} никуда не подключён на плате по списку ресурсов. Проверьте схему.':
+    'Pin {pin} is not wired to anything on the board according to the resource list. Check the schematic.',
+  '{signal} — вход, а {label} — выход платы.':
+    '{signal} is an input, but {label} is a board output.',
+  '{signal} — выход, а {label} — вход платы.':
+    '{signal} is an output, but {label} is a board input.',
+  '{signal} — двунаправленный порт, а {label} не двунаправленный.':
+    '{signal} is a bidirectional port, but {label} is not.',
+  'Порт {signal} не назначен на вывод: Quartus выберет вывод сам.':
+    'Port {signal} has no pin: Quartus will choose one itself.',
+  Кнопки: 'Buttons',
+  Светодиоды: 'LEDs',
+  'Сегменты индикатора': 'Display segments',
+  'Разряды индикатора': 'Display digits',
+  вход: 'input',
+  выход: 'output',
+  'Порт {signal} снят с вывода {pin}.': 'Port {signal} lost pin {pin}.',
+  '{signal} → {pin}.': '{signal} → {pin}.',
+  'Порт {signal} снят с вывода.': 'Port {signal} was released.',
+  'Выберите вывод на схеме платы или назначьте его порту в таблице.':
+    'Pick a pin on the board drawing or give it to a port in the table.',
+  'Вывод для {signal}': 'Pin for {signal}',
+  '— не назначен —': '— not assigned —',
+  'Порты верхнего модуля не прочитаны. Выберите вывод на схеме и введите имя порта.':
+    'The top module ports could not be read. Pick a pin on the drawing and type the port name.',
+  'Имя порта': 'Port name',
+  Назначить: 'Assign',
+  'Назначен порту {signal}.': 'Assigned to port {signal}.',
+  'Свободен.': 'Free.',
+  '— свободен —': '— free —',
+  'Нажмите на светодиод, кнопку, сегмент или вывод разъёма, чтобы увидеть его описание.':
+    'Click an LED, a button, a segment or a header pin to see its description.',
+  Файл: 'File',
+  'Схема платы Saylinx PIAX301-V2': 'Saylinx PIAX301-V2 board drawing',
+  'Семисегментный индикатор: разряды и сегменты': 'Seven-segment display: digits and segments',
+  'Тактовый генератор и зуммер': 'Clock oscillator and buzzer',
+  'Генератор 50 МГц': '50 MHz oscillator',
+  'Схема PIAX301-V2': 'PIAX301-V2 schematic',
+  'Измените назначения в .qsf и ограничение частоты в .sdc.':
+    'Edit pin assignments in .qsf and timing constraints in .sdc.',
+  'Назначения выводов': 'Pin assignments',
+  'Добавьте .qsf через «Файлы проекта».': 'Add a .qsf file using Project files.',
+  '{location} — ожидается set_location_assignment PIN_… -to {port}.':
+    '{location} — expected set_location_assignment PIN_… -to {port}.',
+  '{location} — вывод {pin} или порт {signal} уже назначен.':
+    '{location} — pin {pin} or port {signal} is already assigned.',
+  'Выберите проект Saylinx Cyclone IV.': 'Choose a Saylinx Cyclone IV project.',
+  'Добавьте назначения выводов в файл .qsf.': 'Add pin assignments in a .qsf file.',
+  'Выберите другую папку для файла {name}. Это папка Quartus.':
+    'Choose a different folder for {name}. This folder is reserved by Quartus.',
+  'Имена верхнего модуля и выводов Saylinx должны быть без символа $.':
+    'Saylinx top module and pin names cannot include $.',
+  'Сборка и загрузка Saylinx': 'Build and program Saylinx',
+  'Запитайте Saylinx через её USB-разъём, включите SW1 и подключите USB-Blaster к разъёму JTAG.':
+    'Power Saylinx through its USB port, turn on SW1, and connect the USB-Blaster to the JTAG header.',
+  'Собрать битстрим': 'Build bitstream',
+  'Quartus на сервере недоступен: можно собрать только готовое демо.':
+    'Quartus is unavailable on the server: only the ready-made demo can be built.',
+  'Сборка Saylinx недоступна на сервере.': 'Saylinx builds are unavailable on this server.',
+  'Для доступа к JTAG откройте Logra по HTTPS в Chrome или Edge.':
+    'Open Logra over HTTPS in Chrome or Edge to access JTAG.',
+  'Выбрать USB-Blaster': 'Choose USB-Blaster',
+  'Драйвер WinUSB для USB-Blaster': 'WinUSB driver for USB-Blaster',
+  'Chrome открывает USB-Blaster только с драйвером WinUSB. В Zadig выберите «Altera USB-Blaster» (09FB:6001), драйвер WinUSB и нажмите Replace Driver. Quartus после этого адаптер не увидит: чтобы вернуть штатный драйвер, удалите устройство в диспетчере устройств вместе с драйвером и переподключите его.':
+    'Chrome opens the USB-Blaster only with the WinUSB driver. In Zadig, select “Altera USB-Blaster” (09FB:6001), choose WinUSB and press Replace Driver. Quartus will not see the adapter afterwards: to restore the stock driver, uninstall the device together with its driver in Device Manager and replug it.',
+  'JTAG на PIAX301-V2 работает на 2,5 В. Подключайте адаптер к разъёму JTAG платы. Встроенный USB-UART работает отдельно, во вкладке «UART-терминал».':
+    'PIAX301-V2 JTAG runs at 2.5 V. Connect the adapter to the board’s JTAG header. The onboard USB-UART is separate, in the UART terminal tab.',
+  'Нужен адаптер USB-Blaster (09FB:6001).': 'A USB-Blaster adapter (09FB:6001) is required.',
+  'Не найден интерфейс USB-Blaster. Проверьте, что для него установлен драйвер WinUSB.':
+    'No USB-Blaster interface found. Check that the WinUSB driver is installed for it.',
+  'Некорректный таймаут USB-Blaster.': 'Invalid USB-Blaster timeout.',
+  'захват USB-Blaster': 'claiming USB-Blaster',
+  'Адаптер не ответил как USB-Blaster.': 'The adapter did not respond like a USB-Blaster.',
+  'Сессия USB-Blaster недоступна. Переподключите плату.':
+    'The USB-Blaster session is unavailable. Replug the adapter.',
+  'Операция USB-Blaster уже выполняется.': 'A USB-Blaster operation is already running.',
+  'Слишком большой ответ USB-Blaster.': 'The USB-Blaster response is too large.',
+  'Неполная передача USB-Blaster. Повтор команды запрещён.':
+    'Incomplete USB-Blaster transfer. Repeating the command is forbidden.',
+  'Истекло время чтения USB-Blaster.': 'The USB-Blaster read timed out.',
+  'Повреждённый ответ USB-Blaster.': 'Corrupted USB-Blaster response.',
+  'Неожиданная длина ответа USB-Blaster.': 'Unexpected USB-Blaster response length.',
+  'Нет ответа USB-Blaster: {label}. Переподключите USB; повтор команды запрещён.':
+    'No USB-Blaster response: {label}. Replug USB; repeating the command is forbidden.',
+  'Дождитесь окончания операции USB-Blaster.': 'Wait for the USB-Blaster operation to finish.',
+  'Quartus вернул битстрим неожиданного размера.':
+    'Quartus returned a bitstream of an unexpected size.',
+  'Контрольная сумма битстрима не совпала.': 'Bitstream checksum mismatch.',
+  'Исходники изменились. Соберите битстрим заново.': 'The project changed. Rebuild the bitstream.',
+  'Журнал Quartus': 'Quartus log',
+  'Ожидается одна FPGA с JTAG ID 0x020F10DD. Получено 0x{id}.':
+    'Expected a single FPGA with JTAG ID 0x020F10DD. Received 0x{id}.',
+  'Cyclone IV не подтвердила загрузку (CONF_DONE).':
+    'Cyclone IV did not confirm configuration (CONF_DONE).',
+  'Скачать проект Quartus': 'Download Quartus project',
+  'Не удалось скачать проект Quartus.': 'Could not download the Quartus project.',
+  'Проверка демо': 'Test the demo',
+  'Левые четыре разряда показывают 1234.': 'The four left digits show 1234.',
+  'Каждая кнопка зажигает свой светодиод и точку на индикаторе. K4 также включает зуммер.':
+    'Each button lights its LED and decimal point. K4 also activates the buzzer.',
+  'В UART-терминале демо возвращает отправленный текст.':
+    'The demo echoes text sent from the UART terminal.',
 };

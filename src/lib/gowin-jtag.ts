@@ -49,18 +49,18 @@ export function instructionCommand(opcode: number): Uint8Array {
     tmsCommands([0, 0, 0, 0, 0, 0]),
   );
 }
-export function registerReadCommand(width: 32 | 64): Uint8Array {
+export function registerReadCommand(width: 32 | 64 | 864, tdi: 0 | 1 = 1): Uint8Array {
   const whole = width / 8 - 1;
   return bytes(
-    tmsCommands([1, 0, 0], 1),
+    tmsCommands([1, 0, 0], tdi),
     [0x39, whole - 1, 0],
-    new Uint8Array(whole).fill(255),
-    [0x3b, 6, 0x7f, 0x6b, 0, 0x83],
-    tmsCommands([1, 0], 1),
+    new Uint8Array(whole).fill(tdi ? 255 : 0),
+    [0x3b, 6, tdi ? 0x7f : 0, 0x6b, 0, tdi ? 0x83 : 3],
+    tmsCommands([1, 0], tdi),
     [0x87],
   );
 }
-export function decodeRegister(raw: Uint8Array, width: 32 | 64): Uint8Array {
+export function decodeRegister(raw: Uint8Array, width: 32 | 64 | 864): Uint8Array {
   if (raw.length !== width / 8 + 1) throw new Error(t('Неполный ответ регистра JTAG.'));
   const result = raw.slice(0, -1);
   result[result.length - 1] = (raw[raw.length - 2] >>> 1) | (raw[raw.length - 1] & 0x80);

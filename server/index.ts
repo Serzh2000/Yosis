@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { BuildManager } from './builds';
 import { SimulationManager } from './simulations';
 import { PhysicalManager } from './physical';
+import { SaylinxBuildManager } from './saylinx-builds';
 import { RequestError, validateProject, validateSimulationConfig } from './validation';
 import {
   ApiSecurity,
@@ -30,6 +31,7 @@ export function createApp(
   physical = new PhysicalManager(path.join(path.dirname(manager.root), '.physical'), manager),
   options: ApiOptions = environmentApiOptions(),
   accounts?: AccountStore,
+  saylinx = new SaylinxBuildManager(path.join(path.dirname(manager.root), '.saylinx-builds')),
 ) {
   const app = express();
   const security = new ApiSecurity(options);
@@ -197,6 +199,7 @@ export function createApp(
     ['builds', manager],
     ['simulations', simulations],
     ['physical', physical],
+    ['saylinx/builds', saylinx],
   ] as const) {
     app.use(`/api/${route}/:id`, async (request, response, next) => {
       await requireJobOwner(jobs.root, request.params.id, response.locals.user, local);
@@ -313,6 +316,27 @@ export function createApp(
     response.setHeader('Content-Disposition', `attachment; filename="${artifact.filename}"`);
     response.send(artifact.content);
   });
+  app.get('/api/saylinx/health', async (_request, response) =>
+    response.json(await saylinx.health()),
+  );
+  app.post('/api/saylinx/builds', async (request, response) => {
+    if (!request.is('application/json'))
+      throw new RequestError('Ожидается Content-Type: application/json.', 415);
+    const project = validateProject(request.body?.project);
+    response
+      .status(202)
+      .json(await submit(response.locals.user, saylinx, () => saylinx.create(project)));
+  });
+  app.get('/api/saylinx/builds/:id', async (request, response) =>
+    response.json(await saylinx.get(request.params.id)),
+  );
+  app.post('/api/saylinx/builds/:id/cancel', async (request, response) =>
+    response.json(await saylinx.cancel(request.params.id)),
+  );
+  app.get('/api/saylinx/builds/:id/artifacts/design.rbf', async (request, response) => {
+    const artifact = await saylinx.artifact(request.params.id);
+    response.download(artifact, 'design.rbf', { dotfiles: 'allow' });
+  });
   app.use('/api', (_request, response) =>
     response.status(404).json({ error: 'Маршрут API не найден.' }),
   );
@@ -365,15 +389,16 @@ export function startServer() {
   const manager = new BuildManager(path.join(dataDirectory, '.builds'));
   const simulations = new SimulationManager(path.join(dataDirectory, '.simulations'));
   const physical = new PhysicalManager(path.join(dataDirectory, '.physical'), manager);
+  const saylinx = new SaylinxBuildManager(path.join(dataDirectory, '.saylinx-builds'));
   if (process.env.YOSIS_PREWARM !== '0') {
     manager.prewarm();
   }
-  void Promise.all([manager.prune(), simulations.prune(), physical.prune()]).catch((error) =>
-    console.error('Не удалось очистить завершённые задания:', error),
+  void Promise.all([manager.prune(), simulations.prune(), physical.prune(), saylinx.prune()]).catch(
+    (error) => console.error('Не удалось очистить завершённые задания:', error),
   );
   const accounts = new AccountStore(resolveAccountsFile(dataDirectory));
   void ensureTeacher(accounts);
-  const app = createApp(manager, production, simulations, physical, options, accounts);
+  const app = createApp(manager, production, simulations, physical, options, accounts, saylinx);
   if (process.env.YOSIS_PREWARM !== '0') app.locals.prewarm();
   const server = app.listen(port, host, (error?: Error) => {
     if (error) {
@@ -403,6 +428,7 @@ export function startServer() {
         manager.close(),
         simulations.close(),
         physical.close(),
+        saylinx.close(),
         accounts.flush(),
       ]);
       await closed;

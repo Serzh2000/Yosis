@@ -200,10 +200,13 @@ export const server: Record<string, string> = {
   'Название проекта должно содержать от 1 до 100 символов.':
     'The project name must be 1 to 100 characters long.',
   'Укажите корректное имя верхнего модуля Verilog.': 'Specify a valid Verilog top module name.',
-  'Поддерживается профиль Tang Nano 20K.': 'Only the Tang Nano 20K profile is supported.',
+  'Выберите поддерживаемую плату: Tang Nano 20K или Saylinx Cyclone IV.':
+    'Choose a supported board: Tang Nano 20K or Saylinx Cyclone IV.',
+  'Для Saylinx Cyclone IV соберите проект в Quartus Prime Lite.':
+    'Build the Saylinx Cyclone IV project in Quartus Prime Lite.',
   'Некорректный исходный файл.': 'Invalid source file.',
-  'Имена файлов: относительные пути из латинских букв, цифр, _, -, . и / с расширением .v, .sv, .vh, .svh, .cst, .sdc, .ysch, .hex или .mem.':
-    'File names: relative paths made of Latin letters, digits, _, -, . and / with the extension .v, .sv, .vh, .svh, .cst, .sdc, .ysch, .hex or .mem.',
+  'Имена файлов: относительные пути из латинских букв, цифр, _, -, . и / с расширением .v, .sv, .vh, .svh, .cst, .qsf, .sdc, .ysch, .hex или .mem.':
+    'File names: relative paths made of Latin letters, digits, _, -, . and / with the extension .v, .sv, .vh, .svh, .cst, .qsf, .sdc, .ysch, .hex or .mem.',
   'Размер исходников превышает 2 МБ.': 'The sources are larger than 2 MB.',
   'Добавьте хотя бы один исходный файл .v, .sv или .ysch.':
     'Add at least one .v, .sv or .ysch source file.',

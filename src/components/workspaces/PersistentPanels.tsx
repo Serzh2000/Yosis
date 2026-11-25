@@ -89,7 +89,7 @@ export function PersistentPanels({
           />
         </PanelSlot>
       )}
-      {visited.has('virtual') && (
+      {project.board === 'tangnano20k' && visited.has('virtual') && (
         <PanelSlot
           tab="virtual"
           active={workTab === 'virtual'}
@@ -104,7 +104,7 @@ export function PersistentPanels({
           />
         </PanelSlot>
       )}
-      {visited.has('chip') && (
+      {project.board === 'tangnano20k' && visited.has('chip') && (
         <PanelSlot
           tab="chip"
           active={workTab === 'chip'}
@@ -149,6 +149,7 @@ export function PersistentPanels({
           resetKey={project.id}
         >
           <BoardPanel
+            key={project.board}
             project={project}
             physical={hardware.physical.result}
             physicalSnapshot={hardware.physical.snapshot}

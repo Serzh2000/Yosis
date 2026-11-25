@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import type { BoardId } from '../../shared/boards';
 /** Рабочие вкладки студии. Тип живёт в lib, чтобы маршрут и логика не зависели от компонентов. */
 export type WorkTab =
   | 'design'
@@ -15,6 +16,10 @@ export type WorkTab =
 /** Состояние результата за вкладкой: значок рядом с её названием. */
 export type WorkspaceStatus = 'success' | 'error' | 'stale' | 'busy';
 
+export function boardSupportsTab(board: BoardId, tab: WorkTab): boolean {
+  return board === 'tangnano20k' || (tab !== 'technology' && tab !== 'chip' && tab !== 'virtual');
+}
+
 /** Вкладки в порядке показа: подпись на кнопке и подсказка к ней. */
 export const studioTabs: { id: WorkTab; label: string; caption: string }[] = [
   { id: 'lessons', label: t('Обучение'), caption: t('От первого бита к своему устройству') },
@@ -24,7 +29,7 @@ export const studioTabs: { id: WorkTab; label: string; caption: string }[] = [
     label: t('Конструктор'),
     caption: t('Схема из логических элементов без ручного Verilog'),
   },
-  { id: 'constraints', label: t('Выводы'), caption: t('Физические выводы и ограничения .cst') },
+  { id: 'constraints', label: t('Выводы'), caption: t('Физические выводы и ограничения') },
   { id: 'rtl', label: 'RTL', caption: t('Логические элементы и связи') },
   { id: 'simulation', label: t('Диаграммы'), caption: t('Сигналы во времени') },
   {

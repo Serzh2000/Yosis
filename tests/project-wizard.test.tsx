@@ -8,6 +8,7 @@ import {
 } from '../src/lib/project-wizard';
 import { examples } from '../src/lib/examples';
 import { parseCstPins } from '../src/lib/physical';
+import { readSaylinxConstraints } from '../src/lib/saylinx';
 import { validateProject as validateServerProject } from '../server/validation';
 import { materializeCircuitProject } from '../shared/schematic';
 
@@ -32,11 +33,15 @@ test('wizard creates independent commented projects for every starting point and
       assert.equal((source.match(/\bmodule my_device\b/g) ?? []).length, 1, start.id);
       assert.equal((source.match(/\bmodule top\s*[#(]/g) ?? []).length, 0, start.id);
     }
-    const cst = project.files.find((file) => file.name.endsWith('.cst'))!;
-    assert.ok(cst.content.includes('//'), start.id);
+    const isSaylinx = project.board === 'saylinx';
+    const pinFile = project.files.find((file) => file.name.endsWith(isSaylinx ? '.qsf' : '.cst'))!;
+    assert.ok(pinFile.content.includes(isSaylinx ? '#' : '//'), start.id);
+    const pins = isSaylinx
+      ? (files: typeof project.files) => readSaylinxConstraints(files).pins
+      : parseCstPins;
     assert.deepEqual(
-      parseCstPins(project.files),
-      parseCstPins(start.project.files),
+      pins(project.files),
+      pins(start.project.files),
       `${start.id}: top name does not alter port contracts`,
     );
     project.files[0].content = 'edited';

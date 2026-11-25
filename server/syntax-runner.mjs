@@ -39,7 +39,9 @@ async function check(
       .filter((file) => /\.(v|sv)$/.test(file.name))
       .map((file) => readCommand(project, file));
     files['syntax.ys'] = [
-      'read_verilog -lib +/gowin/cells_sim.v +/gowin/cells_xtra_gw2a.v',
+      ...(project.board === 'tangnano20k'
+        ? ['read_verilog -lib +/gowin/cells_sim.v +/gowin/cells_xtra_gw2a.v']
+        : []),
       ...commands,
       `hierarchy -check -top ${project.top} -purge_lib`,
       'proc',

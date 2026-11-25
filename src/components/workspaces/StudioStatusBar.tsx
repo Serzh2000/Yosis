@@ -1,4 +1,5 @@
 import type { BuildResult, ToolchainStatus } from '../../../shared/types';
+import { boards, type BoardId } from '../../../shared/boards';
 import { t } from '../../lib/i18n';
 
 const stages: Record<string, string> = {
@@ -19,6 +20,7 @@ export function StudioStatusBar({
   build,
   saveState,
   top,
+  board,
 }: {
   health: ToolchainStatus | null;
   healthLoading: boolean;
@@ -26,6 +28,7 @@ export function StudioStatusBar({
   build: BuildResult | null;
   saveState: 'saving' | 'saved' | 'error';
   top: string;
+  board: BoardId;
 }) {
   return (
     <footer className="app-statusbar">
@@ -54,7 +57,9 @@ export function StudioStatusBar({
           {health?.capabilities.simulation ? t('Icarus Verilog готов') : t('Симулятор недоступен')}
         </span>
         <span className="statusbar-separator" />
-        <span>Tang Nano 20K · {top}</span>
+        <span>
+          {boards[board].name} · {top}
+        </span>
       </div>
     </footer>
   );

@@ -1,0 +1,253 @@
+.saylinx-pins {
+  display: grid;
+  grid-template-columns: minmax(16rem, 0.85fr) minmax(0, 1.6fr);
+  flex: 1;
+  min-height: 0;
+}
+
+.saylinx-pin-list {
+  min-width: 0;
+  overflow: auto;
+  padding: 1rem;
+  border-inline-end: 1px solid var(--border);
+}
+
+.saylinx-pin-list h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.saylinx-pin-list p {
+  margin: 0.4rem 0;
+  color: var(--text-soft);
+}
+
+.saylinx-pin-list table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin-top: 0.8rem;
+}
+
+.saylinx-pin-list :is(th, td) {
+  padding: 0.5rem 0.35rem;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.saylinx-pin-errors {
+  padding-inline-start: 1.3rem;
+  color: var(--danger);
+}
+
+.saylinx-pin-editor {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.saylinx-file-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1rem;
+}
+
+.saylinx-file-label select {
+  max-width: 100%;
+}
+
+@media (max-width: 720px) {
+  .saylinx-pins {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(20rem, 1fr);
+    overflow: auto;
+  }
+
+  .saylinx-pin-list {
+    max-height: 15rem;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+.saylinx-pin-issues {
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.saylinx-pin-issues li {
+  padding: 0.35rem 0.55rem;
+  border-inline-start: 3px solid var(--warning);
+  background: var(--warning-soft);
+  color: var(--text);
+  font-size: 0.88rem;
+}
+
+.saylinx-pin-issues li.error {
+  border-inline-start-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.saylinx-notice {
+  min-height: 1.3em;
+  font-size: 0.88rem;
+  color: var(--text-soft);
+}
+
+.saylinx-muted {
+  font-size: 0.88rem;
+}
+
+.saylinx-manual {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.saylinx-port {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  text-align: start;
+}
+
+.saylinx-port[aria-pressed='true'] code {
+  background: var(--accent-soft);
+  outline: 1px solid var(--accent);
+}
+
+.saylinx-pin-list table small {
+  display: block;
+  color: var(--muted);
+}
+
+.saylinx-pin-list table th:first-child {
+  width: 38%;
+}
+
+.saylinx-pin-list table select {
+  width: 100%;
+  min-width: 0;
+}
+
+.saylinx-pin-list table code {
+  overflow-wrap: anywhere;
+}
+
+.saylinx-pin-editor {
+  overflow: auto;
+}
+
+.saylinx-map {
+  width: 100%;
+  height: auto;
+  min-height: 16rem;
+  flex: none;
+}
+
+.saylinx-map-board {
+  fill: var(--panel-raised);
+  stroke: var(--border);
+}
+
+.saylinx-map-title {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.saylinx-cell {
+  cursor: pointer;
+}
+
+.saylinx-cell rect {
+  fill: var(--panel);
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.saylinx-cell text {
+  fill: var(--text-soft);
+  font-size: 11px;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  pointer-events: none;
+}
+
+.saylinx-cell .saylinx-cell-pin {
+  font-size: 9px;
+  fill: var(--muted);
+}
+
+.saylinx-cell.assigned rect {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+}
+
+.saylinx-cell.warning rect {
+  fill: var(--warning-soft);
+  stroke: var(--warning);
+}
+
+.saylinx-cell.error rect {
+  fill: var(--danger-soft);
+  stroke: var(--danger);
+  stroke-width: 2;
+}
+
+.saylinx-cell.mine rect {
+  stroke: var(--accent-strong);
+  stroke-width: 3;
+}
+
+.saylinx-cell.selected rect {
+  stroke: var(--text);
+  stroke-width: 3;
+}
+
+.saylinx-cell:hover rect,
+.saylinx-cell:focus-visible rect {
+  stroke: var(--accent-strong);
+  stroke-width: 2;
+}
+
+.saylinx-cell:focus {
+  outline: none;
+}
+
+.saylinx-detail {
+  padding: 0.6rem 1rem;
+  border-top: 1px solid var(--border);
+  min-height: 7rem;
+}
+
+.saylinx-detail h3 {
+  margin: 0 0 0.2rem;
+  font-size: 1rem;
+}
+
+.saylinx-detail p {
+  margin: 0.2rem 0;
+  color: var(--text-soft);
+}
+
+.saylinx-file {
+  border-top: 1px solid var(--border);
+}
+
+.saylinx-file > summary {
+  padding: 0.6rem 1rem;
+  cursor: pointer;
+}
+
+.saylinx-file .code-editor,
+.saylinx-file [class*='editor'] {
+  min-height: 14rem;
+}

@@ -82,6 +82,7 @@ export default function App() {
     initialRoute,
     ready,
     projectId: project.id,
+    board: project.board,
     projectRef,
     openProject: openProjectForwarded,
     onError: setError,
@@ -287,6 +288,7 @@ export default function App() {
       <ProjectImportControls imports={imports} />
       <StudioNavigation
         tab={workTab}
+        board={project.board}
         onChange={setWorkTab}
         narrow={rail.narrow}
         onToggleNarrow={rail.toggle}
@@ -412,6 +414,7 @@ export default function App() {
         build={build}
         saveState={saveState}
         top={project.top}
+        board={project.board}
       />
 
       <ServerDialogs

@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Project, SourceFile } from '../../shared/types';
+import { boards, isConstraintsFile } from '../../shared/boards';
 import { t } from '../lib/i18n';
 
 interface FileTreeNode {
@@ -83,7 +84,7 @@ function FileBranch({
     );
   const file = node.file;
   const selected = props.activeFile === file.name;
-  const isConstraints = file.name.endsWith('.cst');
+  const isConstraints = isConstraintsFile(file.name, props.project.board);
   const lastSource =
     /\.(v|sv|ysch)$/.test(file.name) &&
     props.project.files.filter((item) => /\.(v|sv|ysch)$/.test(item.name)).length === 1;
@@ -167,10 +168,14 @@ export function ProjectFiles(props: ProjectFilesProps) {
       {props.children}
       <div className="sidebar-bottom">
         <Cpu size={21} />
-        <strong>Tang Nano 20K</strong>
-        <code>GW2A-18C</code>
+        <strong>{boards[props.project.board].name}</strong>
+        <code>{props.project.board === 'saylinx' ? boards.saylinx.device : 'GW2A-18C'}</code>
         <p>
-          {t('.v и .sv — код, .ysch — конструктор, .cst — выводы. Проект сохраняется в браузере.')}
+          {props.project.board === 'saylinx'
+            ? t('.v и .sv — код, .qsf — выводы, .sdc — временные ограничения.')
+            : t(
+                '.v и .sv — код, .ysch — конструктор, .cst — выводы. Проект сохраняется в браузере.',
+              )}
         </p>
       </div>
     </aside>

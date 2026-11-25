@@ -2,6 +2,7 @@ import type { Project, ProjectOrigin } from './types';
 import { RequestError } from './errors';
 import { parseCircuit } from './schematic';
 import { validIdentifier } from './verilog-identifiers';
+import { isBoardId } from './boards';
 
 const MAX_FILES = 40;
 const MAX_FILE_BYTES = 512 * 1024;
@@ -15,8 +16,8 @@ export function validateProject(value: unknown): Project {
     throw new RequestError('Название проекта должно содержать от 1 до 100 символов.');
   if (typeof project.top !== 'string' || !validIdentifier(project.top))
     throw new RequestError('Укажите корректное имя верхнего модуля Verilog.');
-  if (project.board !== 'tangnano20k')
-    throw new RequestError('Поддерживается профиль Tang Nano 20K.');
+  if (!isBoardId(project.board))
+    throw new RequestError('Выберите поддерживаемую плату: Tang Nano 20K или Saylinx Cyclone IV.');
   if (!Array.isArray(project.files) || project.files.length < 1 || project.files.length > MAX_FILES)
     throw new RequestError(`Проект должен содержать от 1 до ${MAX_FILES} файлов.`);
   const names = new Set<string>();
@@ -28,12 +29,12 @@ export function validateProject(value: unknown): Project {
     if (
       typeof file.name !== 'string' ||
       file.name.length > 160 ||
-      !/^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:v|sv|vh|svh|cst|sdc|ysch|hex|mem)$/.test(
+      !/^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:v|sv|vh|svh|cst|qsf|sdc|ysch|hex|mem)$/.test(
         file.name,
       )
     )
       throw new RequestError(
-        'Имена файлов: относительные пути из латинских букв, цифр, _, -, . и / с расширением .v, .sv, .vh, .svh, .cst, .sdc, .ysch, .hex или .mem.',
+        'Имена файлов: относительные пути из латинских букв, цифр, _, -, . и / с расширением .v, .sv, .vh, .svh, .cst, .qsf, .sdc, .ysch, .hex или .mem.',
       );
     const components = file.name.split('/');
     if (
@@ -75,7 +76,7 @@ export function validateProject(value: unknown): Project {
     ...(project.id ? { id: project.id as string } : {}),
     name: project.name.trim(),
     top: project.top,
-    board: 'tangnano20k',
+    board: project.board,
     files,
     ...(origin ? { origin } : {}),
   };

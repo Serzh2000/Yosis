@@ -63,7 +63,7 @@ export class JobQueue<T> {
 }
 
 export function executorCount(
-  name: 'build' | 'simulation' | 'physical' | 'syntax' | 'lab',
+  name: 'build' | 'simulation' | 'physical' | 'syntax' | 'lab' | 'saylinx',
   fallback = 1,
 ) {
   const raw = process.env[`YOSIS_${name.toUpperCase()}_CONCURRENCY`] ?? String(fallback);

@@ -7,6 +7,7 @@ import { cloneProject, validateProject } from './projects';
 import { markExampleOrigin } from './example-origin';
 import { emptyCircuit } from '../../shared/schematic';
 import { assignSchematicPins } from './circuit-board';
+import { saylinxDemo } from './saylinx';
 
 export interface WizardSettings {
   start: string;
@@ -105,6 +106,12 @@ export const wizardStartingPoints = [
     title: t('Своя схема'),
     description: t('Заготовка с тактом, сбросом и шестью LED.'),
     project: blankProject,
+  },
+  {
+    id: 'saylinx',
+    title: 'Saylinx Cyclone IV',
+    description: t('Проверка кнопок, светодиодов, зуммера и четырёх разрядов.'),
+    project: saylinxDemo,
   },
   ...examples,
 ];

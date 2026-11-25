@@ -25,6 +25,7 @@ export const shell: Record<string, string> = {
     'A schematic of logic elements, no hand-written Verilog',
   Выводы: 'Pins',
   'Физические выводы и ограничения .cst': 'Physical pins and .cst constraints',
+  'Физические выводы и ограничения': 'Physical pins and constraints',
   Диаграммы: 'Waveforms',
   'Сигналы во времени': 'Signals over time',
   Лаборатория: 'Lab',
@@ -105,6 +106,19 @@ export const shell: Record<string, string> = {
   Плата: 'Board',
   'Модель платы': 'Board model',
   '27 МГц': '27 MHz',
+  '50 МГц': '50 MHz',
+  '4 светодиода': '4 LEDs',
+  '4 кнопки': '4 buttons',
+  'Проверка кнопок, светодиодов, зуммера и четырёх разрядов.':
+    'Test the buttons, LEDs, buzzer, and four display digits.',
+  'PIAX301-V2 · сборка в Quartus Prime Lite': 'PIAX301-V2 · build with Quartus Prime Lite',
+  'Такт 50 МГц → clk': '50 MHz clock → clk',
+  'Генератор платы подключён к E1. В board.sdc задан период 20 нс.':
+    'The oscillator connects to E1. The clock period is 20 ns in board.sdc.',
+  'Мастер сохранит назначения выводов корпуса FPGA в board.qsf.':
+    'The wizard saves the FPGA pin assignments to board.qsf.',
+  'В «Подключении» можно скачать проект Quartus и загрузить его через USB-Blaster.':
+    'In Connect, download the Quartus project and load it via USB-Blaster.',
   '6 светодиодов': '6 LEDs',
   '2 кнопки': '2 buttons',
   'уровни 3,3 В': '3.3 V levels',
@@ -140,11 +154,17 @@ export const shell: Record<string, string> = {
   'Создать файл': 'Create file',
   Переименовать: 'Rename',
   'Имя файла': 'File name',
+  'Расширения .v, .sv, .vh, .svh, .cst, .qsf, .sdc, .ysch, .hex или .mem. Можно указать папку, например rtl/alu.v.':
+    'Use .v, .sv, .vh, .svh, .cst, .qsf, .sdc, .ysch, .hex, or .mem. You can include a folder, for example rtl/alu.v.',
   Диалог: 'Dialog',
   // Файлы проекта
   'открыть назначения выводов': 'open the pin assignments',
   'открыть конструктор': 'open the designer',
   'открыть код': 'open the code',
+  '.v и .sv — код, .qsf — выводы, .sdc — временные ограничения.':
+    '.v and .sv are sources, .qsf holds pins, and .sdc holds timing constraints.',
+  'Выберите небольшую схему с объяснениями или заготовку для своей идеи.':
+    'Choose a small example with explanations or a starter for your own design.',
   // Вкладка «Код»
   'Verilog из вашей схемы': 'Verilog from your schematic',
   'Открыть конструктор': 'Open the designer',

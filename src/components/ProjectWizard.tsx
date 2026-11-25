@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Project } from '../../shared/types';
+import { boards, isConstraintsFile } from '../../shared/boards';
 import {
   createWizardProject,
   suggestWizardName,
@@ -19,6 +20,7 @@ import {
 } from '../lib/project-wizard';
 import type { WizardErrors } from '../lib/project-wizard';
 import { parseCstPins } from '../lib/physical';
+import { readSaylinxConstraints, saylinxPins } from '../lib/saylinx';
 import {
   compareCurriculumExamples,
   curriculumLevels,
@@ -42,7 +44,7 @@ export interface ProjectWizardProps {
 }
 
 const steps = [t('Начало'), t('Проект и плата'), t('Проверка')];
-const beginnerIds = ['button', 'logic', 'counter', 'blank'];
+const beginnerIds = ['button', 'logic', 'counter', 'blank', 'saylinx'];
 const pinLabels: Record<string, string> = {
   '4': t('Генератор 27 МГц'),
   '87': t('Кнопка на выводе 87 · нажата = 1'),
@@ -82,6 +84,8 @@ export function ProjectWizard({
   const busy = submitting || disabled;
   const settings = { start, name, top };
   const selected = wizardStartingPoints.find((item) => item.id === start)!;
+  const board = selected.project.board;
+  const isSaylinx = board === 'saylinx';
   const preview = useMemo(() => {
     try {
       return { project: createWizardProject({ start, name, top }, existingNames), error: '' };
@@ -92,7 +96,11 @@ export function ProjectWizard({
       };
     }
   }, [start, name, top, existingNames]);
-  const pins = preview.project ? parseCstPins(preview.project.files) : [];
+  const pins = preview.project
+    ? isSaylinx
+      ? readSaylinxConstraints(preview.project.files).pins
+      : parseCstPins(preview.project.files)
+    : [];
   const hasClock = pins.some((pin) => pin.signal === 'clk' && pin.pin === '4');
 
   useEffect(() => {
@@ -200,9 +208,7 @@ export function ProjectWizard({
           {step === 0 && (
             <>
               <p className="wizard-description">
-                {t(
-                  'Выберите небольшую схему с объяснениями или заготовку для своей идеи. Каждый вариант содержит Verilog и файл выводов .cst.',
-                )}
+                {t('Выберите небольшую схему с объяснениями или заготовку для своей идеи.')}
               </p>
               <div className="wizard-starts" role="group" aria-label={t('Начальная схема')}>
                 {beginnerIds.map((id) => {
@@ -352,18 +358,29 @@ export function ProjectWizard({
                   <label className="wizard-field-label" htmlFor="wizard-board">
                     {t('Модель платы')}
                   </label>
-                  <select id="wizard-board" value="tangnano20k" disabled={busy} onChange={() => {}}>
+                  <select
+                    id="wizard-board"
+                    value={board}
+                    disabled={busy}
+                    onChange={(event) => {
+                      setStart(event.target.value === 'saylinx' ? 'saylinx' : 'blank');
+                      setFieldErrors({});
+                    }}
+                  >
                     <option value="tangnano20k">Sipeed Tang Nano 20K</option>
+                    {(start === 'blank' || isSaylinx) && (
+                      <option value="saylinx">{boards.saylinx.name}</option>
+                    )}
                   </select>
                   <div className="wizard-board-info">
-                    <strong>GW2AR-LV18QN88C8/I7</strong>
+                    <strong>{boards[board].device}</strong>
                     <ul className="wizard-spec-chips" aria-label={t('Параметры платы')}>
-                      <li>{t('27 МГц')}</li>
-                      <li>{t('6 светодиодов')}</li>
-                      <li>{t('2 кнопки')}</li>
+                      <li>{isSaylinx ? t('50 МГц') : t('27 МГц')}</li>
+                      <li>{isSaylinx ? t('4 светодиода') : t('6 светодиодов')}</li>
+                      <li>{isSaylinx ? t('4 кнопки') : t('2 кнопки')}</li>
                       <li>{t('уровни 3,3 В')}</li>
                     </ul>
-                    <small>{t('В этой версии мастер настроен на Tang Nano 20K.')}</small>
+                    {isSaylinx && <small>{t('PIAX301-V2 · сборка в Quartus Prime Lite')}</small>}
                   </div>
                 </section>
               </div>
@@ -396,7 +413,7 @@ export function ProjectWizard({
                             <FileCode2 size={15} />
                             <code>{file.name}</code>
                             <small>
-                              {file.name.endsWith('.cst')
+                              {isConstraintsFile(file.name, board)
                                 ? t('Выводы и электрические уровни')
                                 : t('Схема с комментариями')}
                             </small>
@@ -407,24 +424,34 @@ export function ProjectWizard({
                     <div className="wizard-clock-note">
                       <Activity size={19} />
                       <strong>
-                        {hasClock ? t('Такт 27 МГц → clk') : t('Схема без тактового сигнала')}
+                        {isSaylinx
+                          ? t('Такт 50 МГц → clk')
+                          : hasClock
+                            ? t('Такт 27 МГц → clk')
+                            : t('Схема без тактового сигнала')}
                       </strong>
                       <p>
-                        {hasClock
-                          ? t(
-                              'Генератор платы подключён к выводу 4. В .cst задан глобальный буфер BUFG.',
-                            )
-                          : t('Выход меняется вслед за входами. Такт для этого примера не нужен.')}
+                        {isSaylinx
+                          ? t('Генератор платы подключён к E1. В board.sdc задан период 20 нс.')
+                          : hasClock
+                            ? t(
+                                'Генератор платы подключён к выводу 4. В .cst задан глобальный буфер BUFG.',
+                              )
+                            : t(
+                                'Выход меняется вслед за входами. Такт для этого примера не нужен.',
+                              )}
                       </p>
-                      <small>{t('Уровни LVCMOS33 · 3,3 В')}</small>
+                      <small>{isSaylinx ? '3.3-V LVTTL' : t('Уровни LVCMOS33 · 3,3 В')}</small>
                     </div>
                   </div>
                   <section className="wizard-card wizard-ports-card">
                     <h4>{t('Порты → физические выводы')}</h4>
                     <p className="wizard-pin-help">
-                      {t(
-                        'Номера ниже относятся к корпусу FPGA. Мастер уже включит эти назначения в .cst.',
-                      )}
+                      {isSaylinx
+                        ? t('Мастер сохранит назначения выводов корпуса FPGA в board.qsf.')
+                        : t(
+                            'Номера ниже относятся к корпусу FPGA. Мастер уже включит эти назначения в .cst.',
+                          )}
                     </p>
                     <div className="wizard-pin-table-wrap">
                       <table className="wizard-pin-table">
@@ -442,7 +469,11 @@ export function ProjectWizard({
                                 <code>{pin.signal}</code>
                               </td>
                               <td>{pin.pin}</td>
-                              <td>{pinLabel(pin.pin)}</td>
+                              <td>
+                                {isSaylinx
+                                  ? saylinxPins.find((item) => item.pin === pin.pin)?.label
+                                  : pinLabel(pin.pin)}
+                              </td>
                             </tr>
                           ))}
                         </tbody>
@@ -450,13 +481,17 @@ export function ProjectWizard({
                     </div>
                   </section>
                   <p className="wizard-final-note">
-                    {start === 'schematic'
+                    {isSaylinx
                       ? t(
-                          'После создания откроется конструктор. Затем можно синтезировать схему, запустить диаграммы или виртуальную плату.',
+                          'В «Подключении» можно скачать проект Quartus и загрузить его через USB-Blaster.',
                         )
-                      : t(
-                          'После создания откроется код. Затем можно синтезировать схему, запустить диаграммы или виртуальную плату.',
-                        )}
+                      : start === 'schematic'
+                        ? t(
+                            'После создания откроется конструктор. Затем можно синтезировать схему, запустить диаграммы или виртуальную плату.',
+                          )
+                        : t(
+                            'После создания откроется код. Затем можно синтезировать схему, запустить диаграммы или виртуальную плату.',
+                          )}
                   </p>
                 </>
               ) : (
