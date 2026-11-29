@@ -1,4 +1,5 @@
 import { BOARD_CLOCK_HZ, type Device } from '../../../lib/lab/devices';
+import { partById, partSupplyPins } from '../../../lib/lab/catalog';
 import { headerByFpga } from '../../../lib/lab/pads';
 import { PS2_KEY_IDS } from './shared/ps2-layout';
 import {
@@ -143,7 +144,7 @@ function busState(device: Device, view: Record<string, unknown>, base: DeviceSta
       return {
         ...base,
         displayOn: Boolean(view.awake && view.pump),
-        pixels: Array.from(view.ram as Uint8Array),
+        pixels: Array.from(view.pixels as Uint8Array),
       };
     case 'lcd-i2c':
     case 'lcd-parallel': {
@@ -375,8 +376,8 @@ export function liveOf(runtime: LabRuntime | null, layout: LabLayout): Live {
       if (!device) continue;
       const powered = !runtime.unpowered.has(part.uid);
       const supply = powered ? SUPPLY : 0;
-      values.set(`${part.uid}:VCC`, voltage(supply));
-      values.set(`${part.uid}:GND`, voltage(0));
+      for (const [pin, , polarity] of partSupplyPins(partById.get(part.def)!, part.opts))
+        values.set(`${part.uid}:${pin}`, voltage(polarity === 'vcc' ? supply : 0));
       devices[part.uid] = stateOf(device, part, powered) ?? EMPTY;
       leds[part.uid] = powered ? ledsOf(device) : [];
       const value = inputOf(part, device);
@@ -387,7 +388,7 @@ export function liveOf(runtime: LabRuntime | null, layout: LabLayout): Live {
       if (!wire || !wires.length) continue;
       const target = runtime.targets.get(wire.fpga);
       const level = target && runtime.sim.values[target.net] ? 1 : 0;
-      if (wire.pin !== 'VCC' && wire.pin !== 'GND') values.set(pin, voltage(level * SUPPLY, level));
+      if (!values.has(pin)) values.set(pin, voltage(level * SUPPLY, level));
     }
   }
   const boardLeds = runtime

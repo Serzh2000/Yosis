@@ -253,8 +253,14 @@ export class ProgressSync {
     for (const id of after.done)
       if (!before.done.includes(id)) changes.done[id] = { at: now, by: 'student' };
     for (const id of after.skipped) if (!before.skipped.includes(id)) changes.skipped[id] = now;
-    for (const [id, choice] of Object.entries(after.quiz))
-      if (before.quiz[id] !== choice) changes.quiz[id] = { choice, at: now };
+    const quizChanges = Object.entries(after.quiz).filter(
+      ([id, choice]) => before.quiz[id] !== choice,
+    );
+    if (quizChanges.length) {
+      const { book } = this.bookAt(owner, bookId, now);
+      for (const [id, choice] of quizChanges)
+        changes.quiz[id] = { choice, at: Math.max(now, (book.quiz[id]?.at ?? -1) + 1) };
+    }
     // Persist the change before waiting for the lock. Another tab can replay it after a reload.
     if (!this.journal(owner, bookId, changes)) this.remember(owner, bookId, changes);
     const write = this.updateBook(owner, bookId, (locked) => {

@@ -215,13 +215,15 @@ test('compatibility preserves the connections made by a continued macro with tok
   const content = [
     '\x60define PORT(s) \\',
     '  input reg\x60\x60s',
-    'module top(\x60PORT(_en), input passthrough, output [1:0] y);',
-    'assign y = {passthrough, reg_en};',
+    '\x60define BUS(x) x\x60\x60_bus',
+    'module top(\x60PORT(_en), \x60BUS(input reg), input passthrough, output [2:0] y);',
+    'assign y = {passthrough, reg_bus, reg_en};',
     'endmodule',
   ].join('\n');
   const adapted = compatibleProject({ files: [{ name: 'top.v', content }] }, () => {}).files[0]
     .content;
   assert.match(adapted, /input reg\x60\x60s/);
+  assert.match(adapted, /\x60BUS\(input reg\)/);
   async function ports(source: string) {
     const files = await runYosys(
       ['-p', 'read_verilog top.v; hierarchy -top top; write_json out.json'],
@@ -236,5 +238,9 @@ test('compatibility preserves the connections made by a continued macro with tok
   }
   const original = await ports(content);
   assert.deepEqual(await ports(adapted), original);
-  assert.deepEqual(original.y.bits, [...original.reg_en.bits, ...original.passthrough.bits]);
+  assert.deepEqual(original.y.bits, [
+    ...original.reg_en.bits,
+    ...original.reg_bus.bits,
+    ...original.passthrough.bits,
+  ]);
 });

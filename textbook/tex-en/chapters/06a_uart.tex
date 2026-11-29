@@ -130,11 +130,12 @@ periods later, the receiver announces a ready byte with a \code{rx\_valid}
 pulse and sets \code{rx\_data}.
 
 \begin{infobox}[How to connect to a computer]
-The USB bridge on your board brings UART out to the computer. All you need is
-to set \code{CLKS\_PER\_BIT = 234} (115\,200 baud at 27~MHz), assign the
-\code{tx} and \code{rx} pins in the pin planner, load the design, and open the
-UART terminal tab in the Connect section: the letters you send will appear
-there.
+To see letters from \code{uart\_demo} on the computer, set
+\code{CLKS\_PER\_BIT = 234} (115\,200 baud at 27~MHz). In the pin planner,
+assign \code{clk} to the 27~MHz oscillator and \code{tx} to the USB bridge's
+UART input. Load the design and open the UART terminal tab in the Connect
+section. Receiving data from the computer requires a top module with an
+\code{rx} input.
 \end{infobox}
 
 \begin{diybox}[Send the letter A]

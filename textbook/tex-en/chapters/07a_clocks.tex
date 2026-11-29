@@ -199,10 +199,12 @@ receiver, Chapter~\ref{ch:uart}).
 A two-flip-flop synchronizer works only for \emph{a single bit}. If you pass a
 multi-bit number (for example, a counter), the bits may arrive with different
 delays, and the receiving side will briefly see a value that never existed.
-Buses call for other techniques: pass the data one bit at a time with a
-handshake (request---acknowledge), use a \emph{Gray code}, where only one bit
-changes at any step (Chapter~\ref{ch:codes}), or use dual-clock FIFOs whose
-pointers are sent across in Gray code.
+In a \emph{Gray code} (Chapter~\ref{ch:codes}), exactly one bit changes between
+adjacent values in the sequence. This guarantee applies to single steps.
+Asynchronous FIFOs use this property
+for pointers that advance one step at a time. To send an arbitrary word, use
+an asynchronous FIFO or a handshake: the sender presents the data, sends a
+request, and holds the word stable until the receiver acknowledges it.
 \end{warnbox}
 
 \subsection{Contact Bounce}

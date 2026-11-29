@@ -14,8 +14,28 @@ import {
 } from '../src/lib/projects';
 import { examples } from '../src/lib/examples';
 import { createProject } from '../src/lib/project-templates';
+import { starterProject } from '../src/lib/starter-project';
 import { IDBFactory } from 'fake-indexeddb';
 import { validateProject as validateServerProject } from '../server/validation';
+
+test('studio startup and IndexedDB revisions work over HTTP without randomUUID', async (t) => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto')!;
+  const random = globalThis.crypto;
+  Object.defineProperty(globalThis, 'crypto', {
+    configurable: true,
+    value: { getRandomValues: random.getRandomValues.bind(random) },
+  });
+  t.after(() => Object.defineProperty(globalThis, 'crypto', descriptor));
+  const uuid = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/;
+  const starter = identifyProject(starterProject(), true);
+  assert.match(starter.id!, uuid);
+  await withStorage(async () => {
+    const saved = await saveProject(starter);
+    assert.match(getProjectRevision(saved)!, uuid);
+    assert.equal((await loadProject(starter.id)).id, starter.id);
+    assert.notEqual(identifyProject(starter, true).id, starter.id);
+  });
+});
 
 test('frontend and backend accept the same source and CST project structure', () => {
   const project = createProject('мой-проект', 'counter');

@@ -140,7 +140,11 @@ export const api = {
   attempt: (
     body: Omit<Attempt, 'at' | 'receivedAt' | 'solved'> & { at?: number },
     userId?: string,
-  ) => request<{ ok: true }>('POST', '/api/learn-progress/attempt', body, { userId }),
+  ) =>
+    request<{ ok: true }>('POST', '/api/learn-progress/attempt', body, { userId }).then((data) => {
+      if (data?.ok !== true) throw new ApiError(0, t('Сервер ответил с ошибкой. Попробуй позже.'));
+      return data;
+    }),
   overview: () => request<Overview>('GET', '/api/teacher/overview'),
   student: (id: string) => request<StudentDetail>('GET', `/api/teacher/students/${id}`),
   updateStudent: (

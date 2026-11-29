@@ -101,6 +101,10 @@ cd textbook
 `main.listing`, удалите соответствующую папку `build/<язык>` и соберите заново (устаревший кэш подсветки).
 В PowerShell: `Set-Location textbook\tex; $env:TEXMF_OUTPUT_DIRECTORY='../build/ru'; & xelatex -shell-escape -interaction=nonstopmode '-output-directory=../build/ru' main.tex` дважды.
 
+Перед публикацией из корня репозитория запустите `node textbook/tools/check-pdfs.mjs`
+с доступным в PATH Poppler `pdftotext`. Проверка читает примеры SDRAM, тактовых доменов
+и UART в обоих PDF и сверяет русскую копию.
+
 ## Обновление снимков экрана
 
 Запустите Logra (`npm run dev` в корне репозитория; http://127.0.0.1:5173) и из корня репозитория:

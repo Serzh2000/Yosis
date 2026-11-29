@@ -116,9 +116,8 @@ function Slider({
 }
 
 function Oled({ view }: { view: View }) {
-  const stamp = `${view.rev}${view.awake}${view.pump}${view.contrast}${view.invert}${view.allOn}${view.flipX}${view.flipY}`;
-  const ram = view.ram as unknown as Uint8Array;
-  const visible = view.awake && view.pump;
+  const stamp = view.rev;
+  const pixels = view.pixels as unknown as Uint8Array;
   return (
     <div className="bus-oled">
       <Picture
@@ -132,13 +131,8 @@ function Oled({ view }: { view: View }) {
           const level = 90 + Math.round((view.contrast / 255) * 165);
           for (let y = 0; y < 64; y++)
             for (let x = 0; x < 128; x++) {
-              const column = view.flipX ? x : 127 - x;
-              const row = view.flipY ? y : 63 - y;
-              let on = ((ram[(row >> 3) * 128 + column] >> (row & 7)) & 1) === 1;
-              if (view.allOn) on = true;
-              else if (view.invert) on = !on;
               const at = (y * 128 + x) * 4;
-              const lit = visible && on;
+              const lit = pixels[(y >> 3) * 128 + x] & (1 << (y & 7));
               image.data[at] = lit ? level * 0.62 : 4;
               image.data[at + 1] = lit ? level * 0.86 : 7;
               image.data[at + 2] = lit ? level : 12;

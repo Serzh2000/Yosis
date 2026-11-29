@@ -34,7 +34,7 @@ function clock(tms: number, tdi: number, read: boolean) {
  * USB-Blaster shifts LSB first, like MPSSE. TDO is sampled on the byte that raises TCK,
  * where it is stable from the previous falling edge. Reads return the MPSSE layout:
  * the first bit sampled ends up at bit (8 - count). */
-export function translate(source: Uint8Array): Step[] {
+export function translate(source: Uint8Array, packetSize = 64): Step[] {
   if (!source.length || source.length > 1024 * 1024)
     throw new Error(t('Некорректный размер команды JTAG.'));
   const steps: Step[] = [];
@@ -55,8 +55,9 @@ export function translate(source: Uint8Array): Step[] {
       need(count);
       const reading = opcode === 0x39;
       steps.push({ packet: Uint8Array.of(IDLE), read: 0 }); // TMS and TCK low before shifting.
-      for (let byte = 0; byte < count; byte += MAX_SHIFT) {
-        const chunk = source.subarray(offset + byte, offset + Math.min(byte + MAX_SHIFT, count));
+      const shiftSize = Math.min(MAX_SHIFT, packetSize - 1);
+      for (let byte = 0; byte < count; byte += shiftSize) {
+        const chunk = source.subarray(offset + byte, offset + Math.min(byte + shiftSize, count));
         steps.push({
           packet: Uint8Array.of(SHIFT | (reading ? READ : 0) | chunk.length, ...chunk),
           read: reading ? chunk.length : 0,
@@ -111,6 +112,7 @@ export function discoverUsbBlaster(device: WebUsbDevice) {
     input: number;
     output: number;
     packetSize: number;
+    outPacketSize: number;
   }[] = [];
   for (const config of device.configurations)
     for (const intf of config.interfaces.filter((item) => item.interfaceNumber === 0))
@@ -118,13 +120,20 @@ export function discoverUsbBlaster(device: WebUsbDevice) {
         const bulk = alt.endpoints.filter((ep) => ep.type === 'bulk');
         const input = bulk.filter((ep) => ep.direction === 'in');
         const output = bulk.filter((ep) => ep.direction === 'out');
-        if (input.length === 1 && output.length === 1 && bulk.length === alt.endpoints.length)
+        if (
+          input.length === 1 &&
+          output.length === 1 &&
+          bulk.length === alt.endpoints.length &&
+          input[0].packetSize >= 3 &&
+          output[0].packetSize >= 2
+        )
           found.push({
             configuration: config.configurationValue,
             alternate: alt.alternateSetting,
             input: input[0].endpointNumber,
             output: output[0].endpointNumber,
             packetSize: input[0].packetSize,
+            outPacketSize: output[0].packetSize,
           });
       }
   if (found.length !== 1)
@@ -239,7 +248,8 @@ export class UsbBlasterWebUsbTransport implements JtagTransport {
   }
 
   async write(source: Uint8Array) {
-    const steps = translate(source); // Validate the entire input before touching JTAG.
+    const packetSize = this.endpoints.outPacketSize;
+    const steps = translate(source, packetSize); // Validate before touching JTAG.
     this.begin();
     try {
       const response: number[] = [];
@@ -258,7 +268,11 @@ export class UsbBlasterWebUsbTransport implements JtagTransport {
         await this.send(joined);
       };
       for (const step of steps) {
-        if (size + step.packet.length > MAX_OUT) await flush();
+        if (
+          size + step.packet.length > MAX_OUT ||
+          ((step.packet[0] & SHIFT) !== 0 && (size % packetSize) + step.packet.length > packetSize)
+        )
+          await flush();
         batch.push(step.packet);
         size += step.packet.length;
         if (step.read) {
@@ -358,12 +372,9 @@ export class UsbBlasterWebUsbTransport implements JtagTransport {
     if (this.owned) openingDevices.add(this.device);
     if (this.claimed && idle && !this.timedOut) {
       try {
-        await this.timed(
-          this.device.transferOut(this.endpoints.output, Uint8Array.of(DISABLED | TMS)),
-          'idle',
-        );
-      } catch {
-        /* The adapter may already be gone. */
+        await this.send(Uint8Array.of(DISABLED | TMS));
+      } catch (cause) {
+        warnings.push(String(cause));
       }
     }
     if (this.claimed) {

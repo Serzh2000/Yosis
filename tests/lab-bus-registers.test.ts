@@ -3,11 +3,66 @@ import test from 'node:test';
 import type { BusDevice } from '../src/lib/lab/bus/base';
 import { Max7219, Mcp3008 } from '../src/lib/lab/bus/serial-devices';
 import { Ssd1306 } from '../src/lib/lab/bus/ssd1306';
+import { HcSr04 } from '../src/lib/lab/bus/sensors';
 import { partById } from '../src/lib/lab/catalog';
 import type { DeviceHost } from '../src/lib/lab/devices';
 import type { LabProbe } from '../src/lib/lab/engine';
+import { LabRuntime, type LabLayout } from '../src/lib/lab/runtime';
+import { liveOf } from '../src/components/lab/reference/live';
 
 const host: DeviceHost = { out() {}, cycle: () => 0, high: () => 0 };
+
+test('HC-SR04 accepts exactly 10 us at 27 MHz and rejects shorter triggers', () => {
+  for (const width of [216, 269, 270]) {
+    const sensor = new HcSr04(partById.get('hc-sr04')!, {}, host);
+    sensor.pinChanged(0, 1, 20);
+    sensor.pinChanged(0, 0, 20 + width);
+    assert.equal(sensor.measurements, width === 270 ? 1 : 0);
+  }
+});
+
+test('SSD1306 accepts a command split across I²C transactions and renders controller modes', () => {
+  const layout: LabLayout = {
+    parts: [{ uid: 'oled', def: 'oled-ssd1306', x: 0, y: 0, turn: 0, opts: {} }],
+    wires: [
+      { id: 'vcc', from: 'oled:VCC', to: 'board:3V3' },
+      { id: 'gnd', from: 'oled:GND', to: 'board:GND' },
+    ],
+  };
+  const runtime = new LabRuntime(
+    { top: 'top', nets: 2, ports: [], gates: [], dffs: [] },
+    { name: 'OLED', top: 'top', board: 'tangnano20k', files: [] },
+    layout,
+  );
+  const oled = runtime.devices.get('oled') as Ssd1306;
+  const write = (control: number, ...bytes: number[]) => {
+    oled.begin();
+    oled.write(control);
+    bytes.forEach((byte) => oled.write(byte));
+  };
+  const pixels = () => {
+    oled.frame(0, 0);
+    const pixels = oled.view.pixels as Uint8Array;
+    assert.deepEqual(liveOf(runtime, layout).frame.devices?.oled.pixels, Array.from(pixels));
+    return pixels;
+  };
+  write(0x00, 0x8d);
+  write(0x00, 0x14, 0xaf, 0xa5);
+  assert.equal(oled.visible, true);
+  assert.ok(
+    pixels().every((byte) => byte === 0xff),
+    'A5 lights the panel with empty RAM',
+  );
+  write(0x00, 0xa4);
+  write(0x40, 0x01);
+  assert.equal(pixels().at(-1), 0x80, 'the default scan flips both axes');
+  write(0x00, 0xa1, 0xc8);
+  assert.equal(pixels()[0], 0x01);
+  write(0x00, 0xa7);
+  assert.equal(pixels()[0], 0xfe);
+  write(0x00, 0xae);
+  assert.ok(pixels().every((byte) => byte === 0));
+});
 
 function inputPins(device: BusDevice) {
   let cycle = 0;

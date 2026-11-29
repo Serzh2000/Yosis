@@ -190,6 +190,12 @@ export const POWER_PINS: readonly PinDef[] = [
   ['VCC', 'VCC', 'vcc'],
   ['GND', 'GND', 'gnd'],
 ];
+export function partSupplyPins(def: PartDef, opts: PartOptions): readonly PinDef[] {
+  if (def.kind === 'breadboard') return NO_PINS;
+  if (def.id === 'seg1')
+    return [['COM', 'COM', propValue(def, opts, 'common') === 'anode' ? 'vcc' : 'gnd']];
+  return POWER_PINS;
+}
 export const preferredSupply = (id: string) => (id === 'hc-sr04' ? '5V' : '3V3');
 /**
  * Pins of a part as it stands on the bench. The signal pins come from the part itself and
@@ -200,6 +206,8 @@ export function partPins(def: PartDef, opts: PartOptions): readonly PinDef[] {
   if (def.kind === 'breadboard') return NO_PINS;
   const own = resolvePart(def, opts).pins;
   // The same properties give the very same list, so that lists can be compared cheaply.
+  const supply = partSupplyPins(def, opts);
+  if (def.id === 'seg1') return [...own, ...supply];
   let full = withSupply.get(own);
   if (!full) {
     full = def.id === 'hc-sr04' ? [POWER_PINS[0], ...own, POWER_PINS[1]] : [...own, ...POWER_PINS];

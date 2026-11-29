@@ -350,3 +350,35 @@ test('clocks in the same bus use distinct scalar aliases or are reported as miss
   );
   assert.deepEqual(missing, ['clk[1]']);
 });
+test('rPLL bypass affects only the selected output', () => {
+  const constraints = (parameters: Record<string, string>) =>
+    pllClockConstraints(
+      JSON.stringify({
+        modules: {
+          top: {
+            cells: {
+              pll: {
+                type: 'rPLL',
+                parameters: { FCLKIN: '27', FBDIV_SEL: '11', ...parameters },
+                connections: { CLKOUT: [2], CLKOUTP: [3], CLKOUTD: [4], CLKOUTD3: [5] },
+              },
+            },
+            netnames: {
+              main: { bits: [2] },
+              phase: { bits: [3] },
+              divided: { bits: [4] },
+              third: { bits: [5] },
+            },
+          },
+        },
+      }),
+      'top',
+      new Set(),
+    );
+  assert.match(constraints({ CLKOUTD_BYPASS: 'true' }), /-name divided -period 37\.037/);
+  const result = constraints({ CLKOUT_BYPASS: 'true' });
+  assert.match(result, /-name main -period 37\.037/);
+  assert.match(result, /-name phase -period 9\.259/);
+  assert.match(result, /-name divided -period 18\.519/);
+  assert.match(result, /-name third -period 27\.778/);
+});

@@ -58,6 +58,62 @@ test('arrow keys in the circuit canvas move the selected node without turning th
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
 });
 
+test('delayed schematic paste includes intervening edits and stops after switching files', async ({
+  page,
+}) => {
+  await accounts(page);
+  await page.addInitScript(() => {
+    let text = '';
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (value: string) => {
+          text = value;
+        },
+        readText: () =>
+          new Promise<string>((resolve) => {
+            const requested = text;
+            document.documentElement.dataset.clipboardPending = 'true';
+            window.addEventListener(
+              'finish-clipboard',
+              () => {
+                delete document.documentElement.dataset.clipboardPending;
+                resolve(requested);
+              },
+              { once: true },
+            );
+          }),
+      },
+    });
+  });
+  await page.goto('/learn/schematic/circuit-not');
+  await page.getByRole('button', { name: /^Элемент a:/ }).press('Enter');
+  await page.getByRole('button', { name: 'Копировать (Ctrl+C)' }).click();
+  const nodes = page.locator('.circuit-node');
+  const count = await nodes.count();
+  const paste = () => page.getByRole('button', { name: 'Вставить (Ctrl+V)' }).click();
+  const finish = () => page.evaluate(() => window.dispatchEvent(new Event('finish-clipboard')));
+  await paste();
+  await expect(page.locator('html')).toHaveAttribute('data-clipboard-pending', 'true');
+  await page.locator('.circuit-node.selected').press('Control+d');
+  await expect(nodes).toHaveCount(count + 1);
+  await finish();
+  await expect(nodes).toHaveCount(count + 2);
+  await paste();
+  await page.evaluate(() => {
+    history.pushState(null, '', '/learn/schematic/circuit-and');
+    dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.getByRole('button', { name: /^Элемент b:/ })).toBeVisible();
+  const nextCount = await nodes.count();
+  await finish();
+  await expect(nodes).toHaveCount(nextCount);
+  await page.evaluate(() => {
+    history.pushState(null, '', '/learn/schematic/circuit-not');
+    dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(nodes).toHaveCount(count + 2);
+});
+
 test('the migrated bench credits the original learner and a clean bench opens for the next account', async ({
   page,
 }) => {

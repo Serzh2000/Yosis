@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { access, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -48,6 +49,18 @@ export async function dependenciesAreCurrent(root) {
         await readFile(path.join(root, 'node_modules', name, 'package.json'), 'utf8'),
       );
       if (installedPackage.version !== lock.packages[`node_modules/${name}`]?.version) return false;
+    }
+    if (lock.packages['node_modules/rolldown']) {
+      const probe = spawnSync(
+        process.execPath,
+        ['--input-type=module', '-e', "import 'rolldown'"],
+        {
+          cwd: root,
+          stdio: 'ignore',
+          windowsHide: true,
+        },
+      );
+      if (probe.status !== 0) return false;
     }
     return true;
   } catch {

@@ -129,6 +129,7 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
   protected readonly local =
     process.platform === 'win32' && process.env.YOSIS_QUARTUS_LOCAL === '1';
   private check?: Promise<string>;
+  private retryToolchainAt = 0;
   private readonly cache: BitstreamCache;
   /** Builds in progress by sources: an identical one waits for it instead of running Quartus. */
   private readonly building = new Map<string, Promise<void>>();
@@ -159,7 +160,7 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
     };
   }
 
-  private async localToolchain() {
+  protected async localToolchain() {
     if (!this.quartusRoot || !path.isAbsolute(this.quartusRoot)) throw new Error(unavailable);
     const root = await realpath(this.quartusRoot);
     const bin = path.join(root, 'bin64');
@@ -188,52 +189,54 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
 
   protected toolchain(): Promise<string> {
     if (this.localBlocked) return Promise.reject(new RequestError(unavailable, 503));
-    if (this.local)
-      return (this.check ??= this.localToolchain().catch((error: unknown) => {
-        console.error('Saylinx Quartus:', error);
+    if (this.check) return this.check;
+    if (Date.now() < this.retryToolchainAt)
+      return Promise.reject(new RequestError(unavailable, 503));
+    this.check = (this.local ? this.localToolchain() : this.sandboxedToolchain()).catch(
+      (error: unknown) => {
+        this.check = undefined;
+        this.retryToolchainAt = Date.now() + 1000;
+        if (this.local || (process.platform === 'linux' && this.quartusRoot))
+          console.error('Saylinx Quartus:', error);
         throw new RequestError(unavailable, 503);
-      }));
-    return (this.check ??= (async () => {
-      if (
-        process.platform !== 'linux' ||
-        !this.quartusRoot ||
-        !path.isAbsolute(this.quartusRoot) ||
-        !path.isAbsolute(this.sandbox)
-      )
-        throw new Error(unavailable);
-      const root = await realpath(this.quartusRoot);
-      if (root === '/') throw new Error(unavailable);
-      await access(path.join(root, 'bin/quartus_cpf'), constants.X_OK);
-      const dir = await mkdtemp(path.join(tmpdir(), 'logra-quartus-'));
-      const probe = path.join(dir, 'device.tcl');
-      try {
-        await writeFile(
-          probe,
-          'load_package device\nputs [get_part_list -family {Cyclone IV E}]\n',
-        );
-        const args = quartusArguments(
-          root,
-          ['--ro-bind', probe, '/device.tcl'],
-          ['/quartus/bin/quartus_sh', '-t', '/device.tcl'],
-        );
-        const result = await captureTool(this.sandbox, args, {
-          env: {},
-          timeoutMs: 15_000,
-          timeoutMessage: unavailable,
-          tail: 128_000,
-        });
-        if (!/\bEP4CE6F17C8\b/.test(result))
-          throw new Error('Quartus Cyclone IV E: EP4CE6F17C8 missing');
-      } finally {
-        await rm(probe, { force: true });
-        await rm(dir, { recursive: true, force: true });
-      }
-      return root;
-    })().catch((error: unknown) => {
-      if (process.platform === 'linux' && this.quartusRoot)
-        console.error('Saylinx Quartus:', error);
-      throw new RequestError(unavailable, 503);
-    }));
+      },
+    );
+    return this.check;
+  }
+
+  private async sandboxedToolchain() {
+    if (
+      process.platform !== 'linux' ||
+      !this.quartusRoot ||
+      !path.isAbsolute(this.quartusRoot) ||
+      !path.isAbsolute(this.sandbox)
+    )
+      throw new Error(unavailable);
+    const root = await realpath(this.quartusRoot);
+    if (root === '/') throw new Error(unavailable);
+    await access(path.join(root, 'bin/quartus_cpf'), constants.X_OK);
+    const dir = await mkdtemp(path.join(tmpdir(), 'logra-quartus-'));
+    const probe = path.join(dir, 'device.tcl');
+    try {
+      await writeFile(probe, 'load_package device\nputs [get_part_list -family {Cyclone IV E}]\n');
+      const args = quartusArguments(
+        root,
+        ['--ro-bind', probe, '/device.tcl'],
+        ['/quartus/bin/quartus_sh', '-t', '/device.tcl'],
+      );
+      const result = await captureTool(this.sandbox, args, {
+        env: {},
+        timeoutMs: 15_000,
+        timeoutMessage: unavailable,
+        tail: 128_000,
+      });
+      if (!/\bEP4CE6F17C8\b/.test(result))
+        throw new Error('Quartus Cyclone IV E: EP4CE6F17C8 missing');
+    } finally {
+      await rm(probe, { force: true });
+      await rm(dir, { recursive: true, force: true });
+    }
+    return root;
   }
 
   /** `available`: Quartus builds any project. `demo`: the shipped demo needs no Quartus. */

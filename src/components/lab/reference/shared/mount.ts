@@ -12,7 +12,7 @@ import {
 } from './breadboard';
 import { lookOf, partCatalog, partPinNames, type PartKind } from './catalog';
 import type { CircuitPart, McuProject } from './mcu';
-import { canMount, splitPin } from './physical';
+import { canMount, moduleProfiles, splitPin } from './physical';
 
 export interface Mount {
   /** Id of the breadboard part. */
@@ -39,9 +39,10 @@ const segmentLeads: Record<string, Lead> = {
   dp: [1, -1],
   GND: -1,
   VCC: [-1, -1],
+  COM: -1,
 };
 export function setSegmentLeads(kind: PartKind, pins: string[]) {
-  leadColumns[kind] = pins.map((pin) => segmentLeads[pin]);
+  leadColumns[kind] = [...pins.map((pin) => segmentLeads[pin]), [-1, -1]];
 }
 export const hasLeadOffsets = (kind: PartKind) => Object.hasOwn(leadColumns, kind);
 /** DIP package: pin 1 bottom-left (row f side), counting anticlockwise seen from above. */
@@ -88,6 +89,7 @@ export function leadHoles(
   part: Pick<CircuitPart, 'kind' | 'turn'>,
   hole: string,
   boardValue: number,
+  legacyOffsets?: Lead[],
 ): string[] | null {
   const anchor = parseHole(hole);
   if (!anchor || part.kind === 'breadboard' || standaloneKinds.has(part.kind)) return null;
@@ -95,13 +97,15 @@ export function leadHoles(
   if (anchor.board >= boards) return null;
   const turn = (part.turn ?? 0) & 3,
     rowIndex = breadboardRows.indexOf(anchor.row);
-  if (lookOf(part.kind) === 'shift595') {
+  const look = lookOf(part.kind);
+  if (!legacyOffsets && ['shift595', 'shift165', 'pcf8574', 'ads1115'].includes(look)) {
     if (rowIndex < 0) return null;
     const count = partCatalog[part.kind].pins.length;
-    const first = splitPin(0, count, 0, 'shift595');
+    const depth = moduleProfiles[part.kind]?.size[1] ?? moduleProfiles[look]!.size[1];
+    const first = splitPin(0, count, depth, look);
     const holes: string[] = [];
     for (let i = 0; i < count; i++) {
-      const pin = splitPin(i, count, 0, 'shift595');
+      const pin = splitPin(i, count, depth, look);
       const x = (pin.x - first.x) / HOLE_PITCH;
       const z = (pin.z - first.z) / HOLE_PITCH;
       const [dx, dz] = turn === 0 ? [x, z] : turn === 1 ? [-z, x] : turn === 2 ? [-x, -z] : [z, -x];
@@ -116,7 +120,10 @@ export function leadHoles(
     return new Set(holes.map(strip)).size === count ? holes : null;
   }
   const holes: string[] = [];
-  for (const [c, r] of leadOffsets(part.kind)) {
+  const offsets = legacyOffsets
+    ? legacyOffsets.map((lead) => (typeof lead === 'number' ? [lead, 0] : lead))
+    : leadOffsets(part.kind);
+  for (const [c, r] of offsets) {
     // Quarter turns rotate the (column, row) offset; rows grow towards j.
     const [dc, dr] = turn === 0 ? [c, r] : turn === 1 ? [-r, c] : turn === 2 ? [-c, -r] : [r, -c];
     const column = anchor.column + dc;
@@ -131,7 +138,7 @@ export function leadHoles(
     holes.push(holeName({ board: anchor.board, row, column }));
   }
   // A package that spans two rows must straddle the centre gap, or its pins would short.
-  if (leadOffsets(part.kind).some(([, r]) => r !== 0)) {
+  if (offsets.some(([, r]) => r !== 0)) {
     const strips = holes.map((hole) => strip(hole));
     if (new Set(strips).size !== strips.length) return null;
   }
@@ -146,7 +153,11 @@ export function contactHoles(
 ) {
   const holes = leadHoles(part, hole, value);
   if (!holes) return null;
-  const contacts = holes.map((hole, pin) => ({ hole, pin }));
+  const pins = partCatalog[part.kind].pins;
+  const contacts = holes.map((hole, pin) => ({
+    hole,
+    pin: pin < pins.length ? pin : pins.indexOf('COM'),
+  }));
   if (!['button', 'tact12', 'latchbtn'].includes(part.kind)) return contacts;
   const sideways = ((part.turn ?? 0) & 1) === 1;
   for (const direction of [3, -3]) {

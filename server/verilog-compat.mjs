@@ -74,6 +74,26 @@ function maskDefinitions(/** @type {string} */ source, /** @type {string} */ mas
   return parts.join('') + masked.slice(from);
 }
 
+/** Macro arguments can turn into identifiers through token pasting. */
+function maskMacroArguments(/** @type {string} */ source) {
+  const parts = [];
+  let from = 0;
+  for (const match of source.matchAll(/(?<!\x60)\x60[A-Za-z_][\w$]*\s*\(/g)) {
+    if (match.index < from) continue;
+    const start = match.index + match[0].length;
+    let end = start;
+    let depth = 1;
+    while (end < source.length && depth) {
+      const char = source[end++];
+      if (char === '(') depth++;
+      else if (char === ')') depth--;
+    }
+    parts.push(source.slice(from, start), source.slice(start, end).replace(/[^\n]/g, '#'));
+    from = end;
+  }
+  return parts.join('') + source.slice(from);
+}
+
 /** A real constant may work in one context and fail synthesis in another. */
 export function reportRealParameters(
   /** @type {Project} */ project,
@@ -110,7 +130,7 @@ export function compatibleProject(
     if (systemVerilog || !/\.(v|vh)$/.test(file.name)) return file;
     // Preserve the port direction and let the compiler diagnose writes to inputs.
     const parts = [];
-    const source = maskDefinitions(file.content, mask(file.content));
+    const source = maskMacroArguments(maskDefinitions(file.content, mask(file.content)));
     let from = 0;
     let first = -1;
     for (const match of source.matchAll(/(?<![\w$\x60])input(\s+)reg(?![\w$]|[^\S\n]*\x60\x60)/g)) {

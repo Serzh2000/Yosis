@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
-import { ApiError } from '../src/learn/account/api';
+import { ApiError, api } from '../src/learn/account/api';
 import { ProgressSync, stampsKey } from '../src/learn/account/sync';
 import { exerciseDraft } from '../src/learn/drafts';
 import {
@@ -12,7 +12,7 @@ import {
   ownerKey,
   saveProgress,
 } from '../src/learn/progress';
-import type { WireProgress } from '../shared/learn-sync';
+import { mergeProgress, type WireProgress } from '../shared/learn-sync';
 import { BENCH_PROJECT, benchStorageKey, migrateBench } from '../src/learn/BenchTask';
 import { STORAGE_KEYS } from '../src/lib/storage';
 import { AttemptQueue } from '../src/learn/account/attempts';
@@ -327,6 +327,50 @@ test('a permanent rejection keeps the attempt and its reason, but subsequent att
   await reopened.start();
   reopened.stop();
   assert.deepEqual(sent, [bad.id, good.id]);
+});
+
+test('attempts stay queued until the server acknowledges with ok true', async (t) => {
+  const area = new Store();
+  const queue = new AttemptQueue('alice', api.attempt, area);
+  t.after(() => queue.stop());
+  let body = '<html>Sign in</html>';
+  t.mock.method(globalThis, 'fetch', async () => new Response(body, { status: 200 }));
+  queue.add({ bookId: 'book', pageId: 'page', total: 1, failed: 0, code: 'untouched' });
+  const [key, attempt] = [...area.data.entries()][0];
+  await queue.start();
+  assert.equal(area.getItem(key), attempt);
+  body = '{"ok":false}';
+  await queue.flush();
+  assert.equal(area.getItem(key), attempt);
+  body = '{"ok":true}';
+  await queue.flush();
+  assert.equal(area.getItem(key), null);
+});
+
+test('changing an already recorded quiz answer survives a backwards clock and sync', async () => {
+  const area = new Store();
+  let now = 86_401_000;
+  let server: WireProgress = {};
+  const sync = new ProgressSync(
+    ['book'],
+    { sync: async (books) => ({ books: (server = mergeProgress(server, books)) }) },
+    () => area,
+    () => now,
+  );
+  await sync.start('alice');
+  try {
+    const empty = emptyProgress();
+    sync.recordChange('alice', 'book', empty, { ...empty, quiz: { q: 4 } });
+    await sync.flush();
+    now = 1000;
+    const before = sync.loadBookProgress('alice', 'book');
+    sync.recordChange('alice', 'book', before, { ...before, quiz: { q: 1 } });
+    await sync.flush();
+    assert.deepEqual(server.book.quiz.q, { choice: 1, at: 86_401_001 });
+    assert.equal(sync.loadBookProgress('alice', 'book').quiz.q, 1);
+  } finally {
+    sync.detach();
+  }
 });
 
 test('the cabinet resumes at each learner’s own book and bookmark', () => {

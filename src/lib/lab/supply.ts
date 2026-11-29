@@ -1,4 +1,4 @@
-import { partById, preferredSupply } from './catalog';
+import { partById, partSupplyPins, preferredSupply } from './catalog';
 import { padTerminal, HEADER } from './pads';
 import type { LabLayout, LabWire } from './runtime';
 import { freeSpot } from './layout-ops';
@@ -17,19 +17,19 @@ export function withSupply(layout: LabLayout): LabLayout {
   const wired = (terminal: string) =>
     layout.wires.some((wire) => wire.from === terminal || wire.to === terminal);
   for (const part of layout.parts) {
-    if (part.mount || partById.get(part.def)?.kind === 'breadboard') continue;
+    const def = partById.get(part.def);
+    if (part.mount || !def) continue;
     const plus = HEADER.find((pad) => pad.rail === preferredSupply(part.def));
     if (!plus) continue;
-    for (const [pin, pad] of [
-      ['VCC', plus],
-      ['GND', minus],
-    ] as const)
+    for (const [pin, , polarity] of partSupplyPins(def, part.opts)) {
+      const pad = polarity === 'vcc' ? plus : minus;
       if (!wired(`${part.uid}:${pin}`))
         added.push({
           id: `${part.uid}-${pin}`,
           from: `${part.uid}:${pin}`,
           to: padTerminal(pad.fpga),
         });
+    }
   }
   return added.length ? { ...layout, wires: [...layout.wires, ...added] } : layout;
 }

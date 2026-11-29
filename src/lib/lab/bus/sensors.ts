@@ -17,7 +17,7 @@ export class HcSr04 extends BusDevice {
       this.rose = cycle;
       return;
     }
-    if (cycle - this.rose < us(8) || cycle < this.busyUntil) return;
+    if (cycle - this.rose < us(10) || cycle < this.busyUntil) return;
     const distance = Math.max(2, Math.min(400, option(this.opts, 'distance', 50)));
     const begin = cycle + us(200);
     const end = begin + us(distance * 58);

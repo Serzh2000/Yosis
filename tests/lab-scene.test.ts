@@ -18,7 +18,7 @@ import { buildPart } from '../src/components/lab/reference/src/mcu/scene/models'
 import { segmentScreen } from '../src/components/lab/reference/src/mcu/scene/textures';
 import { boardRect, meets } from '../src/lib/lab/footprints';
 import { HEADER, padTerminal } from '../src/lib/lab/pads';
-import type { LabLayout, LabPart } from '../src/lib/lab/runtime';
+import { LabRuntime, type LabLayout, type LabPart } from '../src/lib/lab/runtime';
 
 const part = (def: string, opts: LabPart['opts'] = {}, uid = def): LabPart => ({
   def,
@@ -33,20 +33,81 @@ test('mounted seg1 uses a two-row pin map for both the model and the electrical 
   const board = part('breadboard', { columns: 63 }, 'bb');
   const display = { ...part('seg1'), mount: { on: 'bb', hole: 'f8' } };
   const parts = [board, display].map(circuitPart);
-  const holes = ['f8', 'f9', 'e8', 'e6', 'e5', 'f6', 'f5', 'e9', 'e7', 'f7'];
+  const holes = ['f8', 'f9', 'e8', 'e6', 'e5', 'f6', 'f5', 'e9', 'f7', 'e7'];
   assert.deepEqual(leadHoles(parts[1], 'f8', parts[0].value), holes);
   assert.equal(leadHoles(parts[1], 'g8', parts[0].value), null);
   assert.deepEqual(
     mountLinks({ parts }),
-    ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'dp', 'VCC', 'GND'].map((pin, i) => [
+    ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'dp', 'COM', 'COM'].map((pin, i) => [
       'seg1:' + pin,
       'bb:' + holes[i],
     ]),
   );
-  const spots = terminalSpots(toProject({ parts: [board, display], wires: [] }));
-  for (const [pin, hole] of mountLinks({ parts })) {
-    assert.equal(spots.get(pin)?.x, spots.get(hole)?.x);
-    assert.equal(spots.get(pin)?.z, spots.get(hole)?.z);
+  const project = toProject({ parts: [board, display], wires: [] });
+  const spots = terminalSpots(project);
+  for (const [i, contact] of benchLayout(project).get(display.uid)!.contacts!.entries()) {
+    const hole = spots.get('bb:' + holes[i]);
+    assert.deepEqual([contact.x, contact.z], [hole?.x, hole?.z]);
+  }
+  for (const [common, rail] of [
+    ['cathode', 'GND'],
+    ['anode', '3V3'],
+  ]) {
+    const layout = {
+      parts: [board, { ...display, opts: { common } }],
+      wires: [
+        { id: 'common', from: 'bb:a7', to: 'board:' + rail },
+        { id: 'segment', from: 'bb:j8', to: 'board:75' },
+      ],
+    };
+    const connections = resolveConnections(layout);
+    assert.deepEqual(connections.shorts, []);
+    assert.deepEqual(connections.netWires.get('seg1:COM'), ['common']);
+    assert.equal(connections.wires.find((wire) => wire.pin === 'a')?.fpga, 75);
+    const runtime = (layout: LabLayout) =>
+      new LabRuntime(
+        { top: 'top', nets: 2, ports: [], gates: [], dffs: [] },
+        { name: 'Digit', top: 'top', board: 'tangnano20k', files: [] },
+        layout,
+      );
+    assert.equal(runtime(layout).unpowered.has(display.uid), false);
+    assert.equal(
+      runtime({ ...layout, wires: layout.wires.slice(1) }).unpowered.has(display.uid),
+      true,
+    );
+  }
+});
+
+test('two-row breakouts with incompatible row spacing stay loose and wire from two rows', () => {
+  for (const def of ['sr165', 'adc-mcp3008', 'pcf8574']) {
+    const model = circuitPart(part(def));
+    const layout = partLayout(model);
+    assert.equal(new Set(layout.pins.map((pin) => pin.z)).size, 2, def);
+    for (const turn of [0, 1, 2, 3] as const)
+      assert.equal(leadHoles({ ...model, turn }, 'e8', 1), null, def);
+  }
+});
+
+test('MAX7219 and LCD model keys follow the display mode and dimensions', () => {
+  const check = (def: string, small: LabPart['opts'], large: LabPart['opts'], looks: string[]) => {
+    const models = [small, large].map((opts) => circuitPart(part(def, opts)));
+    assert.notEqual(models[0].kind, models[1].kind);
+    assert.deepEqual(
+      models.map(({ kind }) => partCatalog[kind].look),
+      looks,
+    );
+  };
+  check('max7219', { mode: 'matrix' }, { mode: 'digits' }, ['max7219', 'max7219seg']);
+  check('lcd-i2c', { size: '16x2' }, { size: '20x4' }, ['lcd1602', 'lcd2004']);
+  check('lcd-parallel', { size: '16x2' }, { size: '20x4' }, ['lcd1602p', 'lcd2004']);
+});
+
+test('all parallel 8×8 matrix contacts are inside the PCB outline', () => {
+  const layout = partLayout(circuitPart(part('matrix', { size: '8x8' })));
+  assert.equal(layout.pins.length, 18);
+  for (const pin of layout.pins) {
+    assert.ok(Math.abs(pin.x - layout.center.x) + 1 <= layout.width / 2);
+    assert.ok(Math.abs(pin.z - layout.center.z) + 1 <= layout.depth / 2);
   }
 });
 

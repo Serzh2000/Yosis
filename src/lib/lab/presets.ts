@@ -3,7 +3,7 @@ import { CLOCK_PIN, LED_PINS } from '../board-parts';
 import { readCst } from '../pin-planner';
 import { busMoreBenches } from '../examples-lab-bus2';
 import { partBenches } from '../examples-lab-parts';
-import { partById, partPins, preferredSupply } from './catalog';
+import { partById, partPins, partSupplyPins, preferredSupply } from './catalog';
 import type { Options } from './devices';
 import { BENCH_BREADBOARD, defaultBench, padHole } from './bench';
 import { clearMount, freeSpot, newUid } from './layout-ops';
@@ -196,15 +196,18 @@ export function buildBench(list: PresetPart[]): LabLayout {
     return point;
   };
   for (const { uid, item, mounted } of placed) {
+    const def = partById.get(item.def)!;
+    const supplyPins = partSupplyPins(def, item.opts ?? {});
     const own = links.filter(([name]) => name.startsWith(`${uid}:`));
     const pins = mounted
-      ? own.map(([lead, at]) => ({
-          pin: lead.slice(uid.length + 1),
-          hole: at.slice(at.indexOf(':') + 1),
-        }))
+      ? [
+          ...new Map(
+            own.map(([lead, at]) => [lead.slice(uid.length + 1), at.slice(at.indexOf(':') + 1)]),
+          ),
+        ].map(([pin, hole]) => ({ pin, hole }))
       : partPinsOf(parts.find((part) => part.uid === uid)!).map((pin) => ({ pin, hole: '' }));
     for (const { pin, hole } of pins) {
-      const power = pin === 'VCC' || pin === 'GND';
+      const power = supplyPins.find(([name]) => name === pin)?.[2];
       const fpga = item.pins[pin];
       if (!power && fpga === undefined) continue;
       const column = hole ? parseHole(hole)!.column : 3;
@@ -217,14 +220,14 @@ export function buildBench(list: PresetPart[]): LabLayout {
         from = `${BENCH_BREADBOARD}:${target}`;
       }
       if (power) {
-        if (pin === 'VCC' && preferredSupply(item.def) === '5V') {
+        if (power === 'vcc' && preferredSupply(item.def) === '5V') {
           const first = nets.get('5V') ?? padHole(dock, '5V');
           if (!first) return buildLoose(list);
           wire(from, first);
           nets.set('5V', from);
           continue;
         }
-        const point = rail(pin === 'VCC' ? 'P' : 'N', column);
+        const point = rail(power === 'vcc' ? 'P' : 'N', column);
         if (!point) return buildLoose(list);
         wire(from, `${BENCH_BREADBOARD}:${point}`);
         supplied = true;
@@ -260,7 +263,8 @@ function buildLoose(list: PresetPart[]): LabLayout {
   const nets = new Map<number, string>();
   const supplies = new Map<string, string>();
   for (const [index, item] of list.entries()) {
-    if (!partById.get(item.def)) continue;
+    const def = partById.get(item.def);
+    if (!def) continue;
     const uid = `p${index + 1}`;
     parts.push({
       uid,
@@ -278,10 +282,8 @@ function buildLoose(list: PresetPart[]): LabLayout {
         nets.set(fpga, `${uid}:${pin}`);
       }
     }
-    for (const [pin, name] of [
-      ['VCC', preferredSupply(item.def)],
-      ['GND', 'GND'],
-    ] as const) {
+    for (const [pin, , polarity] of partSupplyPins(def, item.opts ?? {})) {
+      const name = polarity === 'vcc' ? preferredSupply(item.def) : 'GND';
       const first = supplies.get(name),
         pad = padHole(dock, name);
       if (first) wires.push({ id: `${uid}-${pin}`, from: `${uid}:${pin}`, to: first });

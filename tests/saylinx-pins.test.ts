@@ -206,6 +206,26 @@ test('unrelated macros and an unknown neighbouring port do not hide a known dire
   }
 });
 
+test('Quartus export finds actual ports when strings contain headers and unmatched parentheses', () => {
+  const project = {
+    ...saylinxDemo,
+    files: [
+      {
+        name: 'top.v',
+        content: [
+          'module helper;',
+          'localparam TEXT = "escaped \\" module top(output fake) /*";',
+          'endmodule',
+          'module top #(parameter TEXT = " ) ( // (")(input clk);',
+          'endmodule',
+        ].join('\n'),
+      },
+      { name: 'board.qsf', content: 'set_location_assignment PIN_E1 -to clk' },
+    ],
+  };
+  assert.match(quartusProjectFiles(project)['yosis.qsf'], /PIN_E1 -to clk/);
+});
+
 test('Quartus includes HDL subdirectories but does not invent a path for root files', () => {
   const project = {
     ...saylinxDemo,

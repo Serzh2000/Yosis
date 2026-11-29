@@ -296,6 +296,28 @@ test('attempts keep the code of the last few tries only', async () => {
   assert.equal(user.attempts.at(-1)!.code, 'c69');
 });
 
+test('late delivery of 60 offline attempts does not evict the newest work', async () => {
+  const store = new AccountStore(null);
+  const user = await store.createUser('student', 'Anna', 'anya', 'secret1');
+  const receivedAt = Date.now();
+  const attempt = sanitizeAttempt({ bookId: 'a', pageId: 'p', total: 1, failed: 1 });
+  await store.addAttempt(user, { ...attempt, at: 1000, receivedAt, code: 'newest' });
+  for (let i = 60; i >= 1; i--) {
+    await store.addAttempt(user, {
+      ...attempt,
+      at: i,
+      receivedAt: receivedAt + (61 - i),
+      code: String(i),
+    });
+    assert.equal(user.attempts.at(-1)?.code, 'newest');
+  }
+  assert.deepEqual(
+    user.attempts.map(({ at }) => at),
+    [...Array.from({ length: 59 }, (_, i) => i + 2), 1000],
+  );
+  assert.equal(user.attempts.filter(({ code }) => code !== undefined).length, 15);
+});
+
 test('disk failure leaves the published password, session, accounts and progress intact', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'cl-write-'));
   const file = path.join(dir, 'accounts.json');

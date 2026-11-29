@@ -31,6 +31,38 @@ test('PM2 profile runs exactly one production server on 4444 from its own worksp
   assert.equal(path.resolve(app.cwd, app.script), path.resolve('scripts/start.mjs'));
 });
 
+test('a lockfile with a missing optional native bundler binding requires npm ci', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'yosis-rolldown-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const packageFile = (name: string) => path.join(root, 'node_modules', name, 'package.json');
+  const core = { version: '1.0.0', main: 'index.mjs' };
+  const native = '@rolldown/binding-test';
+  const dependencies = { rolldown: '1.0.0' };
+  const packages = { 'node_modules/rolldown': core };
+  const binding = { version: '1.0.0', optional: true, cpu: [process.arch], os: [process.platform] };
+  const lock = {
+    packages: { '': { dependencies }, ...packages, ['node_modules/' + native]: binding },
+  };
+  await mkdir(path.dirname(packageFile('rolldown')), { recursive: true });
+  await writeFile(path.join(root, 'package.json'), JSON.stringify({ dependencies }));
+  await writeFile(path.join(root, 'package-lock.json'), JSON.stringify(lock));
+  await writeFile(path.join(root, 'node_modules/.package-lock.json'), JSON.stringify({ packages }));
+  await writeFile(packageFile('rolldown'), JSON.stringify(core));
+  await writeFile(
+    path.join(root, 'node_modules/rolldown/index.mjs'),
+    "import '@rolldown/binding-test';",
+  );
+  assert.equal(await dependenciesAreCurrent(root), false);
+  await mkdir(path.dirname(packageFile(native)), { recursive: true });
+  await writeFile(packageFile(native), JSON.stringify({ ...binding, main: 'index.mjs' }));
+  await writeFile(path.join(root, 'node_modules', native, 'index.mjs'), 'export {};');
+  await writeFile(
+    path.join(root, 'node_modules/.package-lock.json'),
+    JSON.stringify({ packages: { ...packages, ['node_modules/' + native]: binding } }),
+  );
+  assert.equal(await dependenciesAreCurrent(root), true);
+});
+
 test('startup reuses complete output, rebuilds source changes and missing assets, ignores job data', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'yosis-startup-'));
   try {

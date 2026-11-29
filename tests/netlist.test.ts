@@ -27,6 +27,46 @@ function netlist(modules: YosysNetlist['modules']): YosysNetlist {
   return { creator: 'test', modules };
 }
 
+test('schematic labels index each visible net once and preserve alias preference and bit order', () => {
+  let reads = 0;
+  const named = (bits: number[], hide_name = 0) => ({
+    hide_name,
+    attributes: {},
+    get bits() {
+      reads++;
+      return bits;
+    },
+  });
+  const names = Object.fromEntries(
+    Array.from({ length: 4096 }, (_, i) => ['spare' + i, named([1000 + i])]),
+  );
+  const design = netlist({
+    top: module(
+      {},
+      {
+        ports: {
+          input: { direction: 'input', bits: [2, 3] },
+          straight: { direction: 'output', bits: [2, 3] },
+          reversed: { direction: 'output', bits: [3, 2] },
+        },
+        netnames: {
+          ...names,
+          hidden: named([2, 3], 1),
+          bus: named([2, 3]),
+          alias: named([2, 3]),
+          reversed_bus: named([3, 2]),
+        },
+      },
+    ),
+  });
+  const graph = buildGraph(design, 'top');
+  assert.deepEqual(
+    graph.edges.map(({ label }) => label),
+    ['bus', 'reversed_bus'],
+  );
+  assert.equal(reads, 4099);
+});
+
 test('hierarchy reuses counts and child lists across instances of a large module', () => {
   let scans = 0;
   const elements = Object.fromEntries(

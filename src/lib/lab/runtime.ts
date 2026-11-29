@@ -2,10 +2,10 @@ import type { LabDesign } from '../../../shared/lab';
 import type { Project } from '../../../shared/types';
 import { BUTTON_PINS, CLOCK_PIN, LED_PINS, UART_RX_PIN, UART_TX_PIN } from '../board-parts';
 import { readCst } from '../pin-planner';
-import { POWER_PINS, partById, type PartDef } from './catalog';
+import { partSupplyPins, partById, type PartDef } from './catalog';
 import { headerByFpga } from './pads';
 import { defaultBench } from './bench';
-import { migrateLayout } from './migrate';
+import { LAB_LAYOUT_VERSION, migrateLayout } from './migrate';
 import { resolveConnections, type Connections } from '../../components/lab/reference/bridge';
 import type { BoardDock } from '../../components/lab/reference/shared/mcu';
 import type { Mount, Turn } from '../../components/lab/reference/shared/mount';
@@ -48,6 +48,7 @@ export interface LabWire {
   color?: string;
 }
 export interface LabLayout {
+  version?: number;
   parts: LabPart[];
   wires: LabWire[];
   /** The FPGA board stands on this breadboard with its pins in the holes; loose when absent. */
@@ -179,13 +180,16 @@ export class LabRuntime implements DeviceHost {
       this.devices.set(part.uid, device);
       this.uids.set(device, part.uid);
     }
-    // Supply wires first: a part needs VCC on a supply pad and GND on a ground pad to live.
+    // Supply wires first, including the single common terminal of a bare digit.
     const fed = new Map<string, Set<string>>();
+    const supplies = new Map(
+      layout.parts.map((part) => [part.uid, partSupplyPins(partById.get(part.def)!, part.opts)]),
+    );
     const fiveVoltParts = new Set(
       layout.parts.filter((part) => part.def === 'hc-sr04').map((part) => part.uid),
     );
     for (const wire of layout.wires) {
-      const supply = POWER_PINS.find((pin) => pin[0] === wire.pin);
+      const supply = supplies.get(wire.part)?.find((pin) => pin[0] === wire.pin);
       if (!supply || !this.devices.has(wire.part)) continue;
       const rail = headerByFpga.get(wire.fpga)?.rail;
       const right =
@@ -195,21 +199,13 @@ export class LabRuntime implements DeviceHost {
       this.states.set(wire.id, right ? 'ok' : 'direction');
       if (right) fed.set(wire.part, (fed.get(wire.part) ?? new Set()).add(wire.pin));
     }
-    // Every part needs both supply wires; a breadboard is not a part that runs.
     for (const part of layout.parts)
-      if (
-        partById.get(part.def)?.kind !== 'breadboard' &&
-        (fed.get(part.uid)?.size ?? 0) < POWER_PINS.length
-      )
+      if ((fed.get(part.uid)?.size ?? 0) < supplies.get(part.uid)!.length)
         this.unpowered.add(part.uid);
     for (const wire of [...builtinWires, ...layout.wires]) {
       const device = this.devices.get(wire.part);
       if (!device) continue;
-      if (
-        POWER_PINS.some((pin) => pin[0] === wire.pin) &&
-        layout.parts.some((part) => part.uid === wire.part)
-      )
-        continue;
+      if (supplies.get(wire.part)?.some((pin) => pin[0] === wire.pin)) continue;
       // A dead part neither listens nor drives; its signal wires are in place for later.
       if (this.unpowered.has(wire.part)) {
         this.states.set(wire.id, this.targets.has(wire.fpga) ? 'ok' : 'unassigned');
@@ -319,5 +315,5 @@ export function loadLayout(project: Project, key = storageKey(project)): LabLayo
 }
 export function saveLayout(project: Project, layout: LabLayout, key = storageKey(project)) {
   // Без хранилища стол работает в этой сессии.
-  localStore.writeJson(key, layout);
+  localStore.writeJson(key, { ...layout, version: LAB_LAYOUT_VERSION });
 }

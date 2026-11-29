@@ -169,19 +169,18 @@ export function pllClockConstraints(
     // The dividers set by ports at run time cannot be known here: no clock is claimed for them.
     if (isTrue(cell.parameters.DYN_IDIV_SEL) || isTrue(cell.parameters.DYN_FBDIV_SEL)) continue;
     const input = parameterValue(cell.parameters.FCLKIN, 100);
-    const out = isTrue(cell.parameters.CLKOUT_BYPASS)
-      ? input
-      : (input * (parameterValue(cell.parameters.FBDIV_SEL, 0) + 1)) /
-        (parameterValue(cell.parameters.IDIV_SEL, 0) + 1);
+    const pll =
+      (input * (parameterValue(cell.parameters.FBDIV_SEL, 0) + 1)) /
+      (parameterValue(cell.parameters.IDIV_SEL, 0) + 1);
     // The post-divider parameter of the primitive is DYN_SDIV_SEL (2 by default), not SDIV_SEL.
     const divided = isTrue(cell.parameters.CLKOUTD_BYPASS)
-      ? out
-      : out / Math.max(2, parameterValue(cell.parameters.DYN_SDIV_SEL, 2));
+      ? input
+      : pll / Math.max(2, parameterValue(cell.parameters.DYN_SDIV_SEL, 2));
     const outputs: [string, number][] = [
-      ['CLKOUT', out],
-      ['CLKOUTP', isTrue(cell.parameters.CLKOUTP_BYPASS) ? input : out],
+      ['CLKOUT', isTrue(cell.parameters.CLKOUT_BYPASS) ? input : pll],
+      ['CLKOUTP', isTrue(cell.parameters.CLKOUTP_BYPASS) ? input : pll],
       ['CLKOUTD', divided],
-      ['CLKOUTD3', out / 3],
+      ['CLKOUTD3', pll / 3],
     ];
     for (const [pin, mhz] of outputs) {
       const bit = cell.connections[pin]?.[0];

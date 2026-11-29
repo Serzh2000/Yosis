@@ -192,6 +192,74 @@ test('USB-Blaster reads the JTAG ID through bit-bang and shift modes', async () 
   assert.equal(device.opened, false);
 });
 
+test('USB-Blaster close reports a stalled or short output disable and releases the interface', async () => {
+  for (const status of ['stall', 'ok'] as const) {
+    const device = new BlasterDevice();
+    const transport = await UsbBlasterWebUsbTransport.open(device);
+    let released = false;
+    device.releaseInterface = async () => {
+      released = true;
+    };
+    const usb: WebUsbDevice = device;
+    usb.transferOut = async () => ({ status, bytesWritten: 0 });
+    assert.equal((await transport.close()).length, 1);
+    assert.equal(released, true);
+    assert.equal(device.opened, false);
+  }
+});
+
+test('shift commands fit their USB packet when a clone refuses optional FTDI requests', async () => {
+  for (const packetSize of [16, 32, 64]) {
+    const device = new BlasterDevice();
+    const usb: WebUsbDevice = device;
+    const config = device.configurations[0];
+    const intf = config.interfaces[0];
+    const alt = intf.alternates[0];
+    Object.defineProperty(usb, 'configurations', {
+      value: [
+        {
+          ...config,
+          interfaces: [
+            {
+              ...intf,
+              alternates: [
+                {
+                  ...alt,
+                  endpoints: [alt.endpoints[0], { ...alt.endpoints[1], packetSize }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    let controls = 0;
+    usb.controlTransferOut = async () => {
+      if (++controls % 2) throw new Error('unsupported request');
+      return { status: 'stall', bytesWritten: 0 };
+    };
+    const transferOut = device.transferOut.bind(device);
+    const shifted: number[] = [];
+    usb.transferOut = async (endpoint, data) => {
+      const bytes = new Uint8Array(data as Uint8Array);
+      for (let i = 0; i < bytes.length; i++) {
+        if (!(bytes[i] & 0x80)) continue;
+        const length = bytes[i] & 63;
+        assert.ok((i % packetSize) + 1 + length <= packetSize);
+        shifted.push(...bytes.slice(i + 1, i + 1 + length));
+        i += length;
+      }
+      return transferOut(endpoint, bytes);
+    };
+    const transport = await UsbBlasterWebUsbTransport.open(usb);
+    const bytes = Array.from({ length: 125 }, (_, i) => i);
+    await transport.write(Uint8Array.of(0x19, bytes.length - 1, 0, ...bytes));
+    assert.equal(controls, 4);
+    assert.deepEqual(shifted, bytes);
+    await transport.close();
+  }
+});
+
 test('SaylinxJtag programs the exact RBF bits through the USB-Blaster', async () => {
   const device = new BlasterDevice();
   const transport = await UsbBlasterWebUsbTransport.open(device);

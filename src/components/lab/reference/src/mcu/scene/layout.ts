@@ -221,8 +221,12 @@ export function partFootprint(part: Pick<CircuitPart, 'kind'> & { value?: number
   const profile = moduleProfiles[part.kind];
   if (profile) {
     const count = partCatalog[part.kind].pixelCount;
-    const width =
+    const profileWidth =
       lookOf(part.kind) === 'ws2812stick' && count === 16 ? profile.size[0] * 2 : profile.size[0];
+    const width =
+      lookOf(part.kind) === 'max7219' && part.kind.startsWith('y:matrix:')
+        ? Math.max(profileWidth, (pins - 1) * PITCH + 5)
+        : profileWidth;
     return { width, depth: profile.size[1] };
   }
   if (splitHeaders(lookOf(part.kind)))
@@ -343,7 +347,9 @@ export function partLayout(part: CircuitPart, center = partCenter(part), bare = 
   const meanX = physical.reduce((sum, p) => sum + p.x, 0) / physical.length,
     meanZ = physical.reduce((sum, p) => sum + p.z, 0) / physical.length;
   const tactile = !adapter && ['button', 'tact12', 'latchbtn'].includes(lookOf(part.kind));
-  const physicalPins = pins.map((pin, i) => {
+  const physicalPins = (
+    hasLeadOffsets(part.kind) && physical.length === pins.length + 1 ? [...pins, 'COM'] : pins
+  ).map((pin, i) => {
     // A part of the laboratory can have more pins than the picture it borrows.
     const p = physical[i] ?? { x: i * PITCH, z: 0 },
       offset = turnOffset(p.x - meanX, p.z - meanZ - (tactile ? 3.81 : 0), turn);
@@ -373,7 +379,9 @@ export function partLayout(part: CircuitPart, center = partCenter(part), bare = 
             return { ...p, x: p.x + delta.x, z: p.z + delta.z };
           }),
         ]
-      : undefined,
+      : physicalPins.length > pins.length && !adapter
+        ? physicalPins
+        : undefined,
     pins: pins.map((pin, i) => {
       if (tactile) return physicalPins[i]!;
       const local =
@@ -447,7 +455,7 @@ function mountedLayout(part: CircuitPart, board: PartLayout): PartLayout | null 
   // Modules hang their body behind the header row; bare components sit centred on their leads.
   const look = lookOf(part.kind);
   const behind =
-    discreteKinds.has(look) || look === 'shift595'
+    discreteKinds.has(look) || splitHeaders(look)
       ? { x: 0, z: 0 }
       : turnOffset(0, -(depth / 2 - 2.5), turn);
   return {

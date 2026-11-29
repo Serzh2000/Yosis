@@ -227,5 +227,8 @@ test('RGB credit requires all three signal pins on a single LED', () => {
   assert.deepEqual(holds(), [false, false]);
   layout.wires[3].from = 'a:G';
   layout.wires[4].from = 'a:B';
+  layout.wires[4].to = 'board:16';
+  assert.deepEqual(holds(), [false, false], 'two channels on one FPGA pad are not independent');
+  layout.wires[4].to = 'board:17';
   assert.deepEqual(holds(), [true, true]);
 });

@@ -503,6 +503,12 @@ export class AccountStore {
       const next = this.draftUser(draft, user.id);
       if (attempt.id && next.attempts.some((item) => item.id === attempt.id)) return;
       next.attempts.push(attempt);
+      next.attempts.sort(
+        (a, b) =>
+          a.at - b.at ||
+          (a.receivedAt ?? a.at) - (b.receivedAt ?? b.at) ||
+          (a.id ?? '').localeCompare(b.id ?? ''),
+      );
       if (next.attempts.length > ATTEMPTS_KEPT)
         next.attempts.splice(0, next.attempts.length - ATTEMPTS_KEPT);
       for (const old of next.attempts.slice(0, -ATTEMPTS_WITH_CODE)) delete old.code;

@@ -111,9 +111,12 @@ export function kindFor(def: PartDef, opts: PartOptions): PartKind {
   if (def.kind === 'breadboard') return 'breadboard';
   const pins = partPins(def, opts).map((pin) => pin[0]);
   // A button with a latch is the reference's latching button; the picture follows the property.
-  const look =
-    def.id === 'button' && opts.latching ? ('latchbtn' as PartKind) : (LOOKS[def.id] ?? FALLBACK);
   const resolved = resolvePart(def, opts);
+  let look = LOOKS[def.id] ?? FALLBACK;
+  if (def.id === 'button' && opts.latching) look = 'latchbtn';
+  if (def.id === 'max7219' && resolved.shape === 'bus-digits') look = 'max7219seg';
+  if ((def.id === 'lcd-i2c' || def.id === 'lcd-parallel') && resolved.params.rows === 4)
+    look = 'lcd2004';
   const pixelCount =
     def.id === 'ws2812'
       ? Number(resolved.params.pixels)

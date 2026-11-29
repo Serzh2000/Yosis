@@ -41,7 +41,7 @@ test('every example opens with a bench: its own parts or an analyser on its LEDs
       // contacts the design drives.
       for (const pin of partPins(def, part.opts)) {
         const link = connections.wires.find((item) => item.id === `${part.uid}:${pin[0]}`);
-        if (pin[0] === 'VCC' || pin[0] === 'GND') {
+        if (pin[2] === 'vcc' || pin[2] === 'gnd') {
           assert.ok(
             headerByFpga.get(link?.fpga ?? 0)?.rail,
             `${example.id}: ${part.def}.${pin[0]} is on a rail`,

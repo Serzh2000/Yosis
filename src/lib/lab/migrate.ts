@@ -1,9 +1,15 @@
 import { padTerminal } from './pads';
 import { addMissing, withSupply } from './supply';
-import { LED_COLORS, partById, partPins } from './catalog';
+import { LED_COLORS, partById, partPins, partSupplyPins } from './catalog';
 import type { Options } from './devices';
 import type { LabLayout, LabPart, LabWire, Turn } from './runtime';
 import { t } from '../../../shared/i18n';
+import { circuitPart } from '../../components/lab/reference/bridge';
+import { breadboardStrip } from '../../components/lab/reference/shared/breadboard';
+import { leadHoles, leadOffsets } from '../../components/lab/reference/shared/mount';
+import { freeSpot } from './layout-ops';
+
+export const LAB_LAYOUT_VERSION = 1;
 
 const color = (name: string) => LED_COLORS.find((item) => item.label === t(name))!.value;
 const CAPS = { red: '#e5484d', green: '#30a46c', blue: '#3e63dd', yellow: '#f5c518' };
@@ -77,7 +83,7 @@ interface OldWire {
  * bench at all.
  */
 export function migrateLayout(raw: unknown): LabLayout | null {
-  const value = raw as { parts?: unknown; wires?: unknown } | null;
+  const value = raw as { version?: unknown; parts?: unknown; wires?: unknown } | null;
   if (!value || !Array.isArray(value.parts) || !Array.isArray(value.wires)) return null;
   const renamed = new Map<string, Record<string, string>>();
   const parts: LabPart[] = [];
@@ -124,7 +130,11 @@ export function migrateLayout(raw: unknown): LabLayout | null {
     if (!part || typeof wire.pin !== 'string' || typeof wire.fpga !== 'number') continue;
     const pin = renamed.get(part.uid)?.[wire.pin] ?? wire.pin;
     const def = partById.get(part.def)!;
-    if (!partPins(def, part.opts).some((item) => item[0] === pin)) continue;
+    if (
+      !partPins(def, part.opts).some((item) => item[0] === pin) &&
+      !(def.id === 'seg1' && (pin === 'VCC' || pin === 'GND'))
+    )
+      continue;
     wires.push({ id, from: `${part.uid}:${pin}`, to: padTerminal(wire.fpga), ...color });
   }
   const dock = (value as { dock?: { on?: unknown; column?: unknown } }).dock;
@@ -133,10 +143,109 @@ export function migrateLayout(raw: unknown): LabLayout | null {
     Number.isInteger(dock.column) &&
     parts.some((part) => part.uid === dock.on);
   const layout: LabLayout = {
+    version: LAB_LAYOUT_VERSION,
     parts,
     wires,
     ...(docked ? { dock: { on: dock.on as string, column: dock.column as number } } : {}),
   };
+  if (value.version === undefined) migrateMounts(layout);
   // A flat bench is set out again; one in the current format stays as it is.
   return flat ? withSupply(addMissing(layout)) : layout;
+}
+
+function migrateMounts(layout: LabLayout) {
+  const { parts, wires } = layout;
+  const ids = new Set(wires.map((wire) => wire.id));
+  const boards = new Map(
+    parts.filter((part) => part.def === 'breadboard').map((part) => [part.uid, part]),
+  );
+  for (const part of parts) {
+    const seg = part.def === 'seg1';
+    if (!seg && !['sr595', 'sr165', 'pcf8574', 'adc-mcp3008'].includes(part.def)) continue;
+    const model = circuitPart(part);
+    const def = partById.get(part.def)!;
+    const pins = partPins(def, part.opts).map(([pin]) => pin);
+    const mount = part.mount;
+    const board = mount && boards.get(mount.on);
+    const value = board ? circuitPart(board).value : 0;
+    const legacyOffsets = seg ? leadOffsets(model.kind) : pins.map((_, i) => i);
+    const oldHoles = board && mount && leadHoles(model, mount.hole, value, legacyOffsets);
+    if (part.def === 'sr595' && board && mount) {
+      const currentHoles = leadHoles(model, mount.hole, value);
+      if (
+        currentHoles &&
+        (!oldHoles || !usesLegacyStrips(board.uid, value, oldHoles, currentHoles, wires))
+      )
+        continue;
+    }
+    if (oldHoles && board) {
+      const holes =
+        seg && partSupplyPins(def, part.opts)[0][2] === 'vcc'
+          ? [...oldHoles.slice(0, -2), oldHoles.at(-1)!]
+          : oldHoles;
+      for (const [index, pin] of pins.entries()) {
+        const from = `${part.uid}:${pin}`;
+        const to = `${board.uid}:${holes[index]}`;
+        if (
+          wires.some(
+            (wire) =>
+              (wire.from === from && wire.to === to) || (wire.to === from && wire.from === to),
+          )
+        )
+          continue;
+        let id = `mount-${part.uid}-${pin}`;
+        while (ids.has(id)) id += '-';
+        ids.add(id);
+        wires.push({ id, from, to });
+      }
+      delete part.mount;
+      Object.assign(part, freeSpot(layout, part.def));
+    } else if (mount && !seg) {
+      continue;
+    }
+    if (!seg) continue;
+    const anode = partSupplyPins(def, part.opts)[0][2] === 'vcc';
+    const common = `${part.uid}:${anode ? 'VCC' : 'GND'}`;
+    const obsolete = `${part.uid}:${anode ? 'GND' : 'VCC'}`;
+    // Keep connections between other endpoints on the retired supply terminal.
+    const other = wires.find((wire) => wire.from === obsolete || wire.to === obsolete);
+    const joint =
+      oldHoles && board
+        ? `${board.uid}:${oldHoles[anode ? oldHoles.length - 2 : oldHoles.length - 1]}`
+        : other?.from === obsolete
+          ? other.to
+          : other?.from;
+    const rename = (terminal: string) => {
+      const end = terminal === obsolete ? joint! : terminal;
+      return end === common ? `${part.uid}:COM` : end;
+    };
+    for (let i = wires.length - 1; i >= 0; i--) {
+      const wire = wires[i];
+      wire.from = rename(wire.from);
+      wire.to = rename(wire.to);
+      if (wire.from === wire.to) wires.splice(i, 1);
+    }
+  }
+}
+
+function usesLegacyStrips(
+  board: string,
+  value: number,
+  oldHoles: string[],
+  currentHoles: string[],
+  wires: LabWire[],
+) {
+  const strip = (hole: string) => breadboardStrip(value, hole)[0];
+  const old = new Set(oldHoles.map(strip)),
+    current = new Set(currentHoles.map(strip));
+  let oldOnly = false,
+    currentOnly = false;
+  for (const wire of wires)
+    for (const terminal of [wire.from, wire.to]) {
+      if (!terminal.startsWith(`${board}:`)) continue;
+      const net = strip(terminal.slice(board.length + 1));
+      if (old.has(net) && !current.has(net)) oldOnly = true;
+      if (current.has(net) && !old.has(net)) currentOnly = true;
+    }
+  return oldOnly && !currentOnly;
 }

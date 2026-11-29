@@ -90,6 +90,10 @@ cd textbook
 
 If `minted` complains that it cannot find `main.listing`, delete `build/<lang>` and build again (stale highlight cache).
 
+Before publishing, run `node textbook/tools/check-pdfs.mjs` from the repository root with Poppler's
+`pdftotext` on PATH. It checks the SDRAM, clock-domain crossing and UART sections in both PDFs and
+compares the Russian copy.
+
 ## Refreshing screenshots
 
 Start Logra (`npm run dev` in the repository root) and, from the repository root:

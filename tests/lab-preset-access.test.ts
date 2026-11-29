@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { busMoreBenches } from '../src/lib/examples-lab-bus2';
 import { partBenches } from '../src/lib/examples-lab-parts';
-import { PARTS, partPins, preferredSupply } from '../src/lib/lab/catalog';
+import { PARTS, partSupplyPins, preferredSupply, resolvePart } from '../src/lib/lab/catalog';
 import { benchProblems, buildBench, examplePreset } from '../src/lib/lab/presets';
 import { resolveConnections } from '../src/components/lab/reference/bridge';
 import { HEADER, headerByFpga } from '../src/lib/lab/pads';
@@ -29,7 +29,7 @@ test('every part of the library, alone on a bench, is wired and its plugs are fr
   const bad: string[] = [];
   for (const def of PARTS) {
     if (def.kind === 'breadboard') continue;
-    const pins = partPins(def, {}).filter((pin) => pin[0] !== 'VCC' && pin[0] !== 'GND');
+    const pins = resolvePart(def, {}).pins;
     const wanted = Object.fromEntries(
       pins.map((pin, index) => [pin[0], PADS[index % PADS.length]]),
     );
@@ -38,12 +38,11 @@ test('every part of the library, alone on a bench, is wired and its plugs are fr
     const joined = new Map(resolveConnections(bench).wires.map((wire) => [wire.pin, wire.fpga]));
     for (const pin of pins)
       if (joined.get(pin[0]) !== wanted[pin[0]]) problems.push(`вывод ${pin[0]} не дошёл до платы`);
-    for (const [name, rail] of [
-      ['VCC', preferredSupply(def.id)],
-      ['GND', 'GND'],
-    ])
+    for (const [name, , polarity] of partSupplyPins(def, {})) {
+      const rail = polarity === 'vcc' ? preferredSupply(def.id) : 'GND';
       if (headerByFpga.get(joined.get(name) ?? 0)?.rail !== rail)
         problems.push(`${name} не на ${rail}`);
+    }
     if (problems.length) bad.push(`${def.id}: ${problems.join('; ')}`);
   }
   assert.deepEqual(bad, []);

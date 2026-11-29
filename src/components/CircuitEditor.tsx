@@ -2,6 +2,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -558,6 +559,19 @@ export function CircuitEditor({
     },
     [busy, doc, onChange, project, source.content, source.name],
   );
+  const clipboardDocument = useRef<{ doc: CircuitDocument; save: typeof save; busy: boolean }>(
+    null,
+  );
+  const clipboardSession = useRef<object | null>(null);
+  useLayoutEffect(() => {
+    clipboardDocument.current = { doc, save, busy };
+  }, [doc, save, busy]);
+  useLayoutEffect(() => {
+    clipboardSession.current = {};
+    return () => {
+      clipboardSession.current = null;
+    };
+  }, [project.id, source.name]);
   const guard = useCallback((action: () => void) => {
     try {
       action();
@@ -773,12 +787,18 @@ export function CircuitEditor({
   // ——— операции над выделением ———
   const selectAll = () => setSelection({ nodes: doc.nodes.map((node) => node.id), wires: [] });
   function deleteSelection() {
-    if (busy) return;
+    deleteFrom({ doc, save, busy }, selection);
+  }
+  function deleteFrom(
+    current: { doc: CircuitDocument; save: typeof save; busy: boolean },
+    selected: Selection,
+  ) {
+    if (current.busy) return;
     guard(() => {
-      let next = removeCircuitNodes(doc, selection.nodes);
-      const wires = new Set(selection.wires);
+      let next = removeCircuitNodes(current.doc, selected.nodes);
+      const wires = new Set(selected.wires);
       next = { ...next, wires: next.wires.filter((wire) => !wires.has(wire.id)) };
-      save(next);
+      current.save(next);
       setSelection(noSelection);
       setPending(null);
       svgRef.current?.focus({ preventScroll: true });
@@ -790,6 +810,7 @@ export function CircuitEditor({
   }
   async function copy(cut = false) {
     if (!selection.nodes.length) return;
+    const session = clipboardSession.current;
     const text = serializeSelection(doc, selection.nodes);
     clipboardText.current = text;
     pasteCount.current = 0;
@@ -798,23 +819,29 @@ export function CircuitEditor({
     } catch {
       /* буфер недоступен: работает внутренний */
     }
-    if (cut) deleteSelection();
-    else setNotice(t('Скопировано элементов: {length}.', { length: selection.nodes.length }));
+    if (session !== clipboardSession.current) return;
+    const current = clipboardDocument.current;
+    if (cut) {
+      if (current && serializeSelection(current.doc, selection.nodes) === text)
+        deleteFrom(current, selection);
+    } else setNotice(t('Скопировано элементов: {length}.', { length: selection.nodes.length }));
   }
-  function pasteText(text: string) {
-    if (busy) return;
+  function pasteText(text: string, current = { doc, save, busy }) {
+    if (current.busy) return;
     guard(() => {
       pasteCount.current++;
       const offset = GRID * 2 * pasteCount.current;
-      const result = pasteSelection(doc, text, offset, offset);
-      save(result.doc);
+      const result = pasteSelection(current.doc, text, offset, offset);
+      current.save(result.doc);
       setSelection({ nodes: result.ids, wires: [] });
     });
   }
   async function paste() {
+    const session = clipboardSession.current;
     let text = clipboardText.current;
     try {
       const system = await navigator.clipboard?.readText();
+      if (session !== clipboardSession.current) return;
       if (system && isClipboardText(system)) {
         if (system !== text) pasteCount.current = 0;
         text = system;
@@ -822,8 +849,11 @@ export function CircuitEditor({
     } catch {
       /* используем внутренний буфер */
     }
+    if (session !== clipboardSession.current) return;
+    const current = clipboardDocument.current;
+    if (!current) return;
     if (!text) return setMessage(t('Буфер пуст. Сначала скопируйте элементы (Ctrl+C).'));
-    pasteText(text);
+    pasteText(text, current);
   }
   function duplicate() {
     if (!selection.nodes.length) return;

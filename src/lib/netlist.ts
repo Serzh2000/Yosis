@@ -433,19 +433,20 @@ export function buildGraph(
       }
     }
   }
-  const namedNets = Object.entries(module.netnames).filter(([, net]) => !net.hide_name);
+  const namedNets = new Map<string, string>();
+  for (const [name, net] of Object.entries(module.netnames)) {
+    if (net.hide_name) continue;
+    const key = JSON.stringify(net.bits);
+    if (!namedNets.has(key)) namedNets.set(key, name);
+  }
   const edges = [...edgeGroups.values()].map((edge, index) => {
-    const sameNet = namedNets.find(
-      ([, net]) =>
-        net.bits.length === edge.bits.length &&
-        net.bits.every((bit, position) => bit === edge.bits[position]),
-    );
+    const name = namedNets.get(JSON.stringify(edge.bits));
     const width = edge.bits.length;
     return {
       ...edge,
       id: `edge:${index}`,
       width,
-      label: sameNet ? sameNet[0] : width > 1 ? t('{count} бит', { count: width }) : '',
+      label: name ?? (width > 1 ? t('{count} бит', { count: width }) : ''),
     };
   });
   return {

@@ -24,6 +24,7 @@ import { LEGACY_PARTS, migrateLayout } from '../src/lib/lab/migrate';
 import { padTerminal } from '../src/lib/lab/pads';
 import type { LabLayout } from '../src/lib/lab/runtime';
 import { linkStatus } from '../src/lib/lab/wiring';
+import { resolveConnections } from '../src/components/lab/reference/bridge';
 
 const empty: LabLayout = { parts: [], wires: [] };
 
@@ -143,6 +144,69 @@ test('a part goes onto a breadboard when there is one, else to a free place', ()
   // Without a breadboard it stands loose.
   const loose = addPart(empty, 'led').layout.parts[0];
   assert.equal(loose.mount, undefined);
+});
+
+test('old single-row breakouts move to explicit jumpers without losing their breadboard nets', () => {
+  for (const [def, hole, pin, legacyContact] of [
+    ['sr595', 'e6', 'DS', 'a6'],
+    ['sr595', 'f6', 'GND', 'j11'],
+    ['sr165', 'e6', 'PL', 'a6'],
+    ['adc-mcp3008', 'e6', 'CS', 'a6'],
+    ['pcf8574', 'e6', 'SDA', 'a6'],
+  ]) {
+    const saved = {
+      parts: [
+        { uid: 'bb', def: 'breadboard', x: 0, y: 0, turn: 0, opts: {} },
+        { uid: 'chip', def, x: 0, y: 0, turn: 0, opts: {}, mount: { on: 'bb', hole } },
+      ],
+      wires: [{ id: 'original', from: 'bb:' + legacyContact, to: 'board:75', color: '#223344' }],
+    };
+    const layout = migrateLayout(saved)!;
+    assert.ok(layout.version);
+    assert.equal(layout.parts[1].mount, undefined, def);
+    assert.deepEqual(layout.wires[0], saved.wires[0]);
+    assert.equal(resolveConnections(layout).wires.find((wire) => wire.pin === pin)?.fpga, 75, def);
+    assert.deepEqual(migrateLayout(layout), layout);
+  }
+});
+
+test('a legacy digit keeps its signal wires and the rail selected by its polarity', () => {
+  for (const [common, rail] of [
+    ['cathode', 'GND'],
+    ['anode', '3V3'],
+  ]) {
+    const wires = [
+      { id: 'old-vcc', from: 'bb:a7', to: 'board:3V3' },
+      { id: 'old-gnd', from: 'bb:j7', to: 'board:GND' },
+      { id: 'signal', from: 'bb:j8', to: 'board:75' },
+    ];
+    const layout = migrateLayout({
+      parts: [
+        { uid: 'bb', def: 'breadboard', opts: {} },
+        { uid: 'digit', def: 'seg1', opts: { common }, mount: { on: 'bb', hole: 'f8' } },
+      ],
+      wires,
+    })!;
+    assert.deepEqual(layout.wires.slice(0, wires.length), wires);
+    const connections = resolveConnections(layout);
+    assert.deepEqual(connections.shorts, []);
+    assert.equal(connections.wires.find(({ pin }) => pin === 'a')?.fpga, 75);
+    assert.ok(
+      connections.netWires.get('digit:COM')?.includes('old-' + (rail === 'GND' ? 'gnd' : 'vcc')),
+    );
+  }
+});
+
+test('an unversioned sr595 already mounted in two rows retains that mount and its nets', () => {
+  const layout = migrateLayout({
+    parts: [
+      { uid: 'bb', def: 'breadboard', opts: {} },
+      { uid: 'chip', def: 'sr595', opts: {}, mount: { on: 'bb', hole: 'f6' } },
+    ],
+    wires: [{ id: 'power', from: 'bb:c7', to: 'board:3V3' }],
+  })!;
+  assert.deepEqual(layout.parts[1].mount, { on: 'bb', hole: 'f6' });
+  assert.equal(resolveConnections(layout).wires[0]?.pin, 'VCC');
 });
 
 test('moving, turning, copying and removing parts keep the bench consistent', () => {

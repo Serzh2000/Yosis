@@ -47,6 +47,8 @@ export class Ssd1306 extends I2cDevice {
   private isData = false;
   private command = -1;
   private args: number[] = [];
+  private rendered = new Uint8Array(OLED_WIDTH * OLED_PAGES);
+  private renderedRev = -1;
   private address7 = option(this.opts, 'address', 0x3c);
   /** Data bytes written, for the part's counter. */
   writes = 0;
@@ -57,7 +59,6 @@ export class Ssd1306 extends I2cDevice {
   begin() {
     // After every START the next byte is a control byte again.
     this.phase = 'control';
-    this.command = -1;
   }
   write(byte: number) {
     if (this.phase === 'control') {
@@ -173,16 +174,19 @@ export class Ssd1306 extends I2cDevice {
     return this.awake && this.pump;
   }
   protected update() {
+    if (this.renderedRev !== this.rev) {
+      this.renderedRev = this.rev;
+      this.rendered = new Uint8Array(OLED_WIDTH * OLED_PAGES);
+      for (let y = 0; y < OLED_PAGES * 8; y++)
+        for (let x = 0; x < OLED_WIDTH; x++)
+          if (this.pixel(x, y)) this.rendered[(y >> 3) * OLED_WIDTH + x] |= 1 << (y & 7);
+    }
     this.view = {
-      ram: this.ram,
+      pixels: this.rendered,
       rev: this.rev,
       awake: this.awake,
       pump: this.pump,
       contrast: this.contrast,
-      invert: this.invert,
-      allOn: this.allOn,
-      flipX: this.flipX,
-      flipY: this.flipY,
       writes: this.writes,
     };
   }

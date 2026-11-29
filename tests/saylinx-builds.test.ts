@@ -45,6 +45,33 @@ class TestLocalBuilds extends SaylinxBuildManager {
   }
 }
 
+test('a failed toolchain probe cools down and Quartus can recover without a restart', async (t) => {
+  class RecoveringBuilds extends SaylinxBuildManager {
+    protected override readonly local = true;
+    probes = 0;
+    protected override async localToolchain() {
+      if (++this.probes === 1) throw new Error('temporarily unavailable');
+      return this.root;
+    }
+  }
+  const dir = await mkdtemp(path.join(tmpdir(), 'saylinx-probe-'));
+  const manager = new RecoveringBuilds(path.join(dir, 'jobs'), true);
+  t.after(async () => {
+    await manager.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  t.mock.method(console, 'error', () => {});
+  const clock = t.mock.method(Date, 'now', () => 100);
+  const initial = await Promise.all([manager.health(), manager.health()]);
+  assert.ok(initial.every((health) => !health.available));
+  assert.equal((await manager.health()).available, false);
+  assert.equal(manager.probes, 1);
+  clock.mock.mockImplementation(() => 1100);
+  assert.equal((await manager.health()).available, true);
+  assert.equal((await manager.health()).available, true);
+  assert.equal(manager.probes, 2);
+});
+
 test('local Quartus requires a single-user loopback server', async (t) => {
   for (const host of ['127.0.0.1', 'localhost', '::1', '[::1]']) {
     assert.equal(allowsLocalQuartus(host, {}), true);
