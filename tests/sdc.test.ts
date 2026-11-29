@@ -1,3 +1,4 @@
+import { prepareSdc } from '../server/sdc';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pllClockConstraints, retargetToBufferNets, sanitizeSdc } from '../server/sdc';
@@ -281,4 +282,33 @@ test('rPLL: parameters of any binary width, the library default of FCLKIN, bypas
     pllClockConstraints(flat({ FCLKIN: '27', DYN_FBDIV_SEL: 'true' }), 'top', new Set()),
     '',
   );
+});
+
+test('every SDC file contributes constraints in project order with a log entry', () => {
+  const files = [
+    { name: 'base.sdc', content: 'create_clock -period 10 [get_ports clk]' },
+    { name: 'board.cst', content: 'IO_LOC "clk" 4;' },
+    { name: 'video.sdc', content: 'create_clock -period 25 [get_nets pixel_clk]' },
+  ];
+  const log: string[] = [];
+  const text = prepareSdc(files, '{"modules":{"top":{}}}', 'top', (line) => log.push(line));
+  assert.equal(
+    text,
+    'create_clock -period 10 [get_ports {clk}]\ncreate_clock -period 25 [get_nets {pixel_clk}]\n',
+  );
+  assert.deepEqual(
+    log.map((line) => line.trim()),
+    ['SDC: base.sdc', 'SDC: video.sdc'],
+  );
+});
+
+test('SDC accepts a whole exponent and rejects invalid period suffixes and non-finite values', () => {
+  const clock = (period: string) => 'create_clock -period ' + period + ' [get_ports clk]';
+  const invalid = ['1ms', '1e', '1.2.3', 'Infinity', '1e999', '0', '-1'].map(clock);
+  const { text, skipped } = sanitizeSdc([clock('1e2'), clock('.5E+1'), ...invalid].join('\n'));
+  assert.equal(
+    text,
+    'create_clock -period 1e2 [get_ports {clk}]\ncreate_clock -period .5E+1 [get_ports {clk}]\n',
+  );
+  assert.deepEqual(skipped, invalid);
 });

@@ -5,6 +5,8 @@ import path from 'node:path';
 import type { Request, Response } from 'express';
 import { RequestError } from './validation';
 
+export const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
 export interface ApiOptions {
   /** Standalone installation: same-origin guests, each with a separate storage namespace. */
   standalone?: boolean;

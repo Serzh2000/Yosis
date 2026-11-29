@@ -1,3 +1,4 @@
+import { timingFailures } from '../server/physical';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parsePlacement, parseCstPins } from '../src/lib/physical';
@@ -109,4 +110,16 @@ test('physical pipeline selects a real CST snapshot and a bounded target clock f
       () => validatePhysicalConfig({ cstFile: 'pins/board.cst', frequencyMHz }, project),
       /частота/,
     );
+});
+
+test('timing warnings use the last pass or fail for each clock', () => {
+  const line = (clock: string, status: string) =>
+    "Info: Max frequency for clock '" + clock + "': 30 MHz (" + status + ' at 50 MHz)';
+  const fail = line('pixel', 'FAIL');
+  assert.deepEqual(
+    timingFailures(
+      [line('sys', 'FAIL'), line('pixel', 'PASS'), line('sys', 'PASS'), fail].join('\r\n'),
+    ),
+    [fail],
+  );
 });

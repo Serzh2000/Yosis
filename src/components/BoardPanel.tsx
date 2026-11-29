@@ -228,7 +228,7 @@ export function BoardPanel({
       <div className="board-single-workspace">
         <div className="board-program-layout" hidden={view === 'uart'}>
           {isSaylinx ? (
-            <SaylinxProgramming project={project} />
+            <SaylinxProgramming key={project.id} project={project} />
           ) : (
             <>
               <ProgrammingPanel

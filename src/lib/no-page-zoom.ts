@@ -1,9 +1,9 @@
-/**
- * iOS Safari ignores touch-action for the page pinch, so the gesture events are cancelled on
- * phones: canvases zoom themselves, the page layout must never scale under the fingers.
- */
-export function blockPagePinch(): void {
-  if (typeof window === 'undefined' || !window.matchMedia?.('(max-width: 768px)').matches) return;
-  for (const name of ['gesturestart', 'gesturechange', 'gestureend'])
-    document.addEventListener(name, (event) => event.preventDefault(), { passive: false });
+/** Safari also emits native gesture events over surfaces with custom pinch handling. */
+export function preventNativePinch(surface: EventTarget): () => void {
+  const names = ['gesturestart', 'gesturechange', 'gestureend'];
+  const cancel = (event: Event) => event.preventDefault();
+  for (const name of names) surface.addEventListener(name, cancel, { passive: false });
+  return () => {
+    for (const name of names) surface.removeEventListener(name, cancel);
+  };
 }

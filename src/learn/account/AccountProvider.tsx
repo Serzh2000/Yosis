@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { books } from '../content/books';
-import { ApiError, api, setExpectedUser, type Attempt, type PublicUser } from './api';
+import { api, setExpectedUser, type Attempt, type PublicUser } from './api';
 import { AuthDialog } from './AuthDialog';
 import { ProgressSync } from './sync';
 import './account.css';
@@ -28,7 +28,7 @@ export interface Account {
   openAuth: () => void;
   signIn: (login: string, password: string) => Promise<void>;
   signUp: (login: string, displayName: string, password: string) => Promise<void>;
-  signOut: () => Promise<void>;
+  signOut: () => Promise<boolean>;
   setUser: (user: PublicUser) => void;
   /** Sends the result of a firmware check; a guest's results stay in the browser only. */
   recordAttempt: (attempt: Omit<Attempt, 'at' | 'solved'>) => void;
@@ -48,6 +48,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [user, setUserState] = useState<PublicUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [notice, setNotice] = useState('');
+  const [logoutError, setLogoutError] = useState('');
+  const loggingOut = useRef(false);
   const userRef = useRef<PublicUser | null>(null);
 
   const adopt = useCallback(
@@ -57,6 +59,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       setUserState(next);
       setStatus('user');
       setNotice('');
+      setLogoutError('');
       // Only a student keeps progress on the server.
       if (next.role === 'student') void sync.start(next.id);
     },
@@ -126,16 +129,25 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     [adopt],
   );
   const signOut = useCallback(async () => {
-    if (userRef.current?.role === 'student') await sync.stop();
+    if (loggingOut.current) return false;
+    loggingOut.current = true;
+    const previous = userRef.current;
+    setLogoutError('');
     try {
-      await api.logout();
-    } catch (error) {
-      if (!(error instanceof ApiError)) throw error;
+      if (previous?.role === 'student') await sync.signOut();
+      else await api.logout();
+      userRef.current = null;
+      setExpectedUser(null);
+      setUserState(null);
+      setStatus('guest');
+      setNotice('');
+      return true;
+    } catch {
+      setLogoutError(t('Не удалось подтвердить выход. Попробуй ещё раз.'));
+      return false;
+    } finally {
+      loggingOut.current = false;
     }
-    userRef.current = null;
-    setExpectedUser(null);
-    setUserState(null);
-    setStatus('guest');
   }, [sync]);
   const setUser = useCallback((next: PublicUser) => {
     userRef.current = next;
@@ -163,6 +175,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   return (
     <AccountContext.Provider value={account}>
       {children}
+      {logoutError ? (
+        <div className="acct-notice" role="alert">
+          <span>{logoutError}</span>
+        </div>
+      ) : null}
       {notice ? (
         <div className="acct-notice" role="status">
           <span>{notice}</span>

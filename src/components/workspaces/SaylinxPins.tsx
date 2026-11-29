@@ -9,13 +9,15 @@ import {
 } from '../../../shared/saylinx-board';
 import type { Project, SourceFile } from '../../../shared/types';
 import { t } from '../../lib/i18n';
-import { readSaylinxConstraints, saylinxSchematic } from '../../lib/saylinx';
+import { saylinxSchematic } from '../../lib/saylinx';
+import { readSaylinxConstraints, saylinxSignalName } from '../../lib/saylinx-constraints';
 import {
   assignSaylinxPin,
   checkSaylinxPins,
   releaseSaylinxPin,
   resourceLabel,
-  saylinxPorts,
+  saylinxPortPlan,
+  SAYLINX_PORT_LIMIT,
 } from '../../lib/saylinx-pins';
 import { ProjectSourceEditor, type EditorBindings } from './ProjectSourceEditor';
 import { SaylinxBoardMap, type CellState } from './SaylinxBoardMap';
@@ -60,9 +62,11 @@ export function SaylinxPins({
   const [port, setPort] = useState<string>();
   const [notice, setNotice] = useState('');
   const [manual, setManual] = useState('');
+  const [manualError, setManualError] = useState(false);
   const { pins, issues: syntax } = readSaylinxConstraints(project.files);
-  const ports = saylinxPorts(project);
-  const problems = checkSaylinxPins(project);
+  const plan = saylinxPortPlan(project);
+  const { ports, tooMany } = plan;
+  const problems = checkSaylinxPins(project, pins, plan);
   const assigned = new Map(pins.map(({ pin, signal }) => [pin, signal]));
   const pinOf = new Map(pins.map(({ pin, signal }) => [signal, pin]));
   const states = new Map<string, CellState>();
@@ -113,7 +117,14 @@ export function SaylinxPins({
         <p className="saylinx-notice" role="status">
           {notice}
         </p>
-        {rows.length > 0 && (
+        {tooMany && (
+          <p className="saylinx-muted" role="status">
+            {t('В верхнем модуле больше {limit} битов портов. Назначьте выводы в файле .qsf.', {
+              limit: SAYLINX_PORT_LIMIT,
+            })}
+          </p>
+        )}
+        {!tooMany && rows.length > 0 && (
           <table aria-label={t('Назначения выводов')}>
             <thead>
               <tr>
@@ -170,28 +181,44 @@ export function SaylinxPins({
             </tbody>
           </table>
         )}
-        {!ports && (
+        {!ports && !tooMany && (
           <p className="saylinx-muted">
             {t('Порты верхнего модуля не прочитаны. Выберите вывод на схеме и введите имя порта.')}
           </p>
         )}
-        {!ports && resource && (
+        {!ports && !tooMany && resource && (
           <form
             className="saylinx-manual"
+            noValidate
             onSubmit={(event) => {
               event.preventDefault();
-              if (manual.trim()) place(manual.trim(), resource.pin);
+              const signal = manual.trim();
+              if (!saylinxSignalName.test(signal)) {
+                setManualError(true);
+                return;
+              }
+              place(signal, resource.pin);
             }}
           >
             <input
               aria-label={t('Имя порта')}
               value={manual}
-              onChange={(event) => setManual(event.target.value)}
+              aria-invalid={manualError}
+              aria-describedby={manualError ? 'saylinx-manual-error' : undefined}
+              onChange={(event) => {
+                setManual(event.target.value);
+                setManualError(false);
+              }}
             />
             <button type="submit" className="button">
               {t('Назначить')}
             </button>
           </form>
+        )}
+        {manualError && !ports && !tooMany && resource && (
+          <p id="saylinx-manual-error" className="saylinx-notice" role="alert">
+            {t('Введите имя порта без пробелов, например led или led[1].')}
+          </p>
         )}
       </section>
       <div className="saylinx-pin-editor">

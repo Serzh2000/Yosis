@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JobCache, sourceKey } from '../server/job-cache';
+import { syntaxSourceKey } from '../shared/syntax-sources';
 import type { Project } from '../shared/types';
 
 const project = (content: string, cst = ''): Project => ({
@@ -17,6 +18,23 @@ test('sources decide the key; the name and the pin file do not', () => {
   assert.equal(sourceKey(project('a', '1')), sourceKey({ ...project('a', '2'), name: 'y' }));
   assert.notEqual(sourceKey(project('a')), sourceKey(project('b')));
   assert.notEqual(sourceKey(project('a')), sourceKey({ ...project('a'), top: 'other' }));
+});
+
+test('client and server syntax keys distinguish boards and ignore all constraints', () => {
+  const original = project('a');
+  const changed = {
+    ...project('a', 'changed'),
+    files: [
+      ...project('a', 'changed').files,
+      { name: 'pins.qsf', content: 'pin' },
+      { name: 'clock.SDC', content: 'clock' },
+    ],
+  };
+  const otherBoard = { ...original, board: 'saylinx' } as const;
+  for (const key of [syntaxSourceKey, sourceKey]) {
+    assert.equal(key(original), key(changed));
+    assert.notEqual(key(original), key(otherBoard));
+  }
 });
 
 test('the same sources are produced once, for all who ask at the same time and later', async () => {

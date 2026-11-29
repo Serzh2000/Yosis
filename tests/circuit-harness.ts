@@ -50,7 +50,9 @@ export async function runVerilog(source: string, tops: string[] = ['tb']): Promi
       { env, windowsHide: true, encoding: 'utf8', timeout: 60000 },
     );
     assert.equal(compiled.status, 0, String(compiled.error ?? compiled.stderr));
-    const result = spawnSync(runtime, [output], {
+    // Use the configured VPI path without deriving a short Windows path.
+    const vpi = library ? ['-M', '-', '-M', library] : [];
+    const result = spawnSync(runtime, [...vpi, output], {
       env,
       windowsHide: true,
       encoding: 'utf8',

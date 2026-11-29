@@ -119,3 +119,15 @@ test('fractional pan rounding does not change the ruler step at a 1/2/5 boundary
   }
   assert.equal(spacing(3.14, 201), 50, 'A real zoom change still selects the next readable step');
 });
+
+test('a short window far into a VCD has distinct in-bounds ticks and cursor times', () => {
+  const start = 1_000_000_000_000;
+  const end = start + 5;
+  const ticks = timeTicks({ start, end }, 1100);
+  assert.ok(ticks.length >= 5);
+  assert.deepEqual(ticks, [...new Set(ticks)]);
+  assert.ok(ticks.every((tick) => tick >= start && tick <= end));
+  assert.equal(formatWaveTime(start, 1e6, 5), '1000000000000 нс');
+  assert.equal(formatWaveTime(start + 1, 1e6, 5), '1000000000001 нс');
+  assert.notEqual(formatWaveTime(start + 0.1, 1e6, 5), formatWaveTime(start + 0.2, 1e6, 5));
+});

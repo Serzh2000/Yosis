@@ -1,3 +1,4 @@
+import { preventNativePinch } from '../../../../../../lib/no-page-zoom';
 // The bench: an orthographic camera at a fixed 43° elevation that turns in 90° steps, soft
 // shadows from a dedicated shadow light, an ink outline pass and on-demand rendering.
 import * as THREE from 'three';
@@ -234,6 +235,14 @@ const printed = (board: McuBoardId, label: string) => {
 };
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
+export function disposeBoardMarks(group: THREE.Group) {
+  for (const mesh of [...group.children] as (THREE.Mesh | THREE.LineSegments)[]) {
+    group.remove(mesh);
+    mesh.geometry.dispose();
+    (mesh.material as THREE.Material).dispose();
+  }
+}
+
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -261,6 +270,7 @@ export class Stage {
   private fitted = false;
   // Content.
   private board: BoardModel | null = null;
+  private releasePinch: () => void;
   private boardId = '';
   private parts = new Map<string, { model: Model; key: string; part: CircuitPart }>();
   private wires = new Map<string, { model: WireModel; key: string }>();
@@ -433,6 +443,7 @@ export class Stage {
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(host);
     this.resize();
+    this.releasePinch = preventNativePinch(canvas);
     canvas.addEventListener('pointerdown', this.onPointerDown);
     canvas.addEventListener('pointermove', this.onPointerMove);
     canvas.addEventListener('pointerup', this.onPointerUp);
@@ -832,10 +843,7 @@ export class Stage {
   /** Teal plates over the named parts that are hovered or pointed at by the lesson. */
   private drawMarks() {
     const marks = this.boardMarks;
-    for (const child of [...marks.children]) {
-      marks.remove(child);
-      (child as THREE.Mesh).geometry?.dispose();
-    }
+    disposeBoardMarks(marks);
     const ids = new Set([...this.lessonHot, this.boardHot]);
     for (const part of this.boardPartList) {
       if (!ids.has(part.id)) continue;
@@ -925,7 +933,9 @@ export class Stage {
     this.disposed = true;
     cancelAnimationFrame(this.frameRequest);
     this.observer.disconnect();
+    this.releasePinch();
     for (const id of [...this.polarity.keys()]) this.clearPolarity(id);
+    disposeBoardMarks(this.boardMarks);
     this.board?.dispose();
     for (const { model } of this.parts.values()) model.dispose();
     for (const { model } of this.wires.values()) model.dispose();

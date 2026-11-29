@@ -3,6 +3,10 @@ import { validateProject } from '../../shared/project-validation';
 import { materializeCircuitProject } from '../../shared/schematic';
 import type { Project } from '../../shared/types';
 import { t } from '../../shared/i18n';
+import { readSaylinxConstraints, SAYLINX_DIAGNOSTIC_LIMIT } from './saylinx-constraints';
+import { checkSaylinxPins } from './saylinx-pins';
+
+export { readSaylinxConstraints, saylinxPinStatement } from './saylinx-constraints';
 
 export const saylinxSchematic =
   'https://github.com/yuri-panchul/basics-graphics-music/blob/main/boards/saylinx/PIAX301-V2%20SCH.pdf';
@@ -119,43 +123,6 @@ endmodule
   ],
 };
 
-export const saylinxPinStatement =
-  /^set_location_assignment\s+PIN_([A-Z]{1,2}[1-9][0-9]?)\s+-to\s+(?:\{([\w$]+(?:\[\d+\])?)\}|"([\w$]+(?:\[\d+\])?)"|([\w$]+(?:\[\d+\])?))$/;
-
-/** In Yosis .qsf files contain pin assignments. Quartus project settings are generated at export. */
-export function readSaylinxConstraints(files: Project['files']) {
-  const pins: { pin: string; signal: string }[] = [];
-  const issues: string[] = [];
-  const usedPins = new Set<string>();
-  const usedSignals = new Set<string>();
-  for (const file of files.filter(({ name }) => name.endsWith('.qsf'))) {
-    for (const [index, line] of file.content.split(/\r?\n/).entries()) {
-      const statement = line.trim();
-      if (!statement || statement.startsWith('#')) continue;
-      const match = saylinxPinStatement.exec(statement);
-      const location = `${file.name}:${index + 1}`;
-      if (!match) {
-        issues.push(
-          t('{location} — ожидается set_location_assignment PIN_… -to {port}.', { location }),
-        );
-        continue;
-      }
-      const pin = match[1];
-      const signal = match[2] ?? match[3] ?? match[4];
-      if (usedPins.has(pin) || usedSignals.has(signal)) {
-        issues.push(
-          t('{location} — вывод {pin} или порт {signal} уже назначен.', { location, pin, signal }),
-        );
-        continue;
-      }
-      pins.push({ pin, signal });
-      usedPins.add(pin);
-      usedSignals.add(signal);
-    }
-  }
-  return { pins, issues };
-}
-
 export function quartusProjectFiles(input: Project): Record<string, string> {
   const project = materializeCircuitProject(validateProject(input));
   if (project.board !== 'saylinx') throw new Error(t('Выберите проект Saylinx Cyclone IV.'));
@@ -164,6 +131,15 @@ export function quartusProjectFiles(input: Project): Record<string, string> {
   if (!pins.length) throw new Error(t('Добавьте назначения выводов в файл .qsf.'));
   if (project.top.includes('$') || pins.some(({ signal }) => signal.includes('$')))
     throw new Error(t('Имена верхнего модуля и выводов Saylinx должны быть без символа $.'));
+
+  const pinErrors = checkSaylinxPins(project, pins).filter(({ level }) => level === 'error');
+  if (pinErrors.length)
+    throw new Error(
+      pinErrors
+        .slice(0, SAYLINX_DIAGNOSTIC_LIMIT)
+        .map(({ message }) => message)
+        .join('\n'),
+    );
 
   const files: Record<string, string> = {};
   const assignments = [

@@ -1,5 +1,6 @@
 /** Английские тексты области «run». Ключ — русская фраза из кода. */
 export const run: Record<string, string> = {
+  'настройка интерфейса': 'interface setting',
   // Симуляция
   'Не удалось запустить симуляцию.': 'Could not start the simulation.',
   'Симуляция отменена': 'Simulation cancelled',
@@ -1497,6 +1498,14 @@ export const run: Record<string, string> = {
     'There is no saved course progress on the server yet.',
   'Настроить сценарий': 'Set up the scenario',
   // @@END
+  '… и ещё {count}.': '… and {count} more.',
+  'Введите имя порта без пробелов, например led или led[1].':
+    'Enter a port name without spaces, such as led or led[1].',
+  'В верхнем модуле больше {limit} битов портов. Назначьте выводы в файле .qsf.':
+    'The top module has more than {limit} port bits. Assign pins in the .qsf file.',
+  'Проект изменился. Соберите его снова перед загрузкой.':
+    'The project changed. Build it again before programming.',
+
   // Saylinx
   'Вывод {pin} служебный ({name}) и не доступен как обычный.':
     'Pin {pin} is a configuration pin ({name}) and cannot be used as ordinary I/O.',

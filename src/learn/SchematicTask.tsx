@@ -1,8 +1,9 @@
 import { t } from '../lib/i18n';
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Play } from 'lucide-react';
+import { parseCircuit } from '../../shared/schematic';
 import type { Project } from '../../shared/types';
-import { localStore } from '../lib/storage';
+import { exerciseDraft } from './drafts';
 import type { CircuitExercise } from './content/schema';
 import { useExerciseRun, type RunResult } from './useExerciseRun';
 import { Verdicts } from './Verdicts';
@@ -10,9 +11,6 @@ import { Verdicts } from './Verdicts';
 const CircuitEditor = lazy(() =>
   import('../components/CircuitEditor').then((module) => ({ default: module.CircuitEditor })),
 );
-
-const draftKey = (pageId: string) => `yosis.learn.v1.circuit.${pageId}`;
-const CODE_LIMIT = 200_000;
 
 const isSchematic = (name: string) => name.endsWith('.ysch');
 
@@ -22,11 +20,13 @@ const isSchematic = (name: string) => name.endsWith('.ysch');
  */
 export function SchematicTask({
   pageId,
+  owner,
   exercise,
   solved,
   onResult,
 }: {
   pageId: string;
+  owner: string | null;
   exercise: CircuitExercise;
   solved: boolean;
   onResult: (result: RunResult) => void;
@@ -36,16 +36,27 @@ export function SchematicTask({
     [exercise],
   );
   const [project, setProject] = useState<Project>(starter);
+  const draft = useMemo(() => exerciseDraft('circuit', pageId, owner), [pageId, owner]);
+  const [draftError, setDraftError] = useState('');
   const run = useExerciseRun(onResult);
   const { reset } = run;
 
-  // A page keeps the circuit the learner drew on it; a saved one that does not fit is dropped.
+  // Old drafts may contain truncated JSON.
   useEffect(() => {
     reset();
-    const saved = localStore.getItem(draftKey(pageId));
+    const saved = draft.load();
+    if (saved !== null) {
+      try {
+        parseCircuit(saved);
+      } catch {
+        setProject(starter);
+        setDraftError(t('Сохранённый черновик схемы повреждён.'));
+        return;
+      }
+    }
     const name = starter.files.find((file) => isSchematic(file.name))?.name;
     setProject(
-      typeof saved === 'string' && saved.length <= CODE_LIMIT && name
+      saved !== null && name
         ? {
             ...starter,
             files: starter.files.map((file) =>
@@ -54,7 +65,7 @@ export function SchematicTask({
           }
         : starter,
     );
-  }, [pageId, starter, reset]);
+  }, [draft, starter, reset]);
 
   const source = project.files.find((file) => isSchematic(file.name));
   if (!source) return <p className="learn-note">{t('В этом задании нет схемы.')}</p>;
@@ -62,7 +73,15 @@ export function SchematicTask({
     reset();
     setProject(next);
     const content = next.files.find((file) => isSchematic(file.name))?.content;
-    if (content) localStore.setItem(draftKey(pageId), content.slice(0, CODE_LIMIT));
+    if (content === undefined) return;
+    const result = draft.save(content);
+    setDraftError(
+      result === 'saved'
+        ? ''
+        : result === 'too-large'
+          ? t('Черновик слишком большой. Новая версия не сохранена.')
+          : t('Не удалось сохранить черновик в браузере.'),
+    );
   };
   return (
     <div className="learn-sim">
@@ -92,7 +111,8 @@ export function SchematicTask({
           className="button subtle"
           disabled={run.busy}
           onClick={() => {
-            localStore.removeItem(draftKey(pageId));
+            draft.clear();
+            setDraftError('');
             reset();
             setProject(starter);
           }}
@@ -103,6 +123,11 @@ export function SchematicTask({
           <span className="learn-ok">{t('Задание уже выполнено')}</span>
         ) : null}
       </div>
+      {draftError ? (
+        <p role="alert" className="learn-note">
+          {draftError}
+        </p>
+      ) : null}
       <Verdicts verdicts={run.verdicts} error={run.error} />
     </div>
   );

@@ -103,12 +103,7 @@ export class JobRetention {
           startedAt?: string;
           finishedAt?: string;
         };
-        if (
-          metadata.id !== id ||
-          !/^[0-9a-f]{64}$/.test(metadata.projectHash ?? '') ||
-          !Number.isFinite(Date.parse(metadata.startedAt ?? ''))
-        )
-          continue;
+        if (metadata.id !== id || !Number.isFinite(Date.parse(metadata.startedAt ?? ''))) continue;
         let marked = false;
         try {
           marked = (await readFile(path.join(directory, '.yosis-job'), 'utf8')) === id;
@@ -119,6 +114,12 @@ export class JobRetention {
           path.basename(root),
         );
         if (!marked && !legacyManagedRoot) continue;
+        const legacySaylinx =
+          marked &&
+          path.basename(root) === '.saylinx-builds' &&
+          metadata.projectHash === undefined &&
+          TERMINAL.has(metadata.status ?? '');
+        if (!legacySaylinx && !/^[0-9a-f]{64}$/.test(metadata.projectHash ?? '')) continue;
         // On startup only, nonterminal records from a dead service may expire too.
         if (!TERMINAL.has(metadata.status ?? '') && now - info.mtimeMs < this.policy.maxAgeMs)
           continue;

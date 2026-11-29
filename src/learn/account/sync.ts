@@ -32,8 +32,9 @@ export const emptyStamps = (): Stamps => ({ done: {}, skipped: {}, quiz: {} });
 
 const prefix = 'yosis.learn.v1.';
 export const stampsKey = (bookId: string) => `${prefix}book.${bookId}.stamps`;
-/** The account whose progress is in this browser; absent for a guest. */
-export const ownerKey = `${prefix}owner`;
+/** The old owner stays available for drafts stored without a user id. */
+export const legacyOwnerKey = `${prefix}owner`;
+export const ownerKey = 'yosis.learn.v2.owner';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -192,7 +193,7 @@ export class ProgressSync {
   async start(userId: string): Promise<void> {
     this.userId = userId;
     this.unsynced = false;
-    const owner = this.read(ownerKey);
+    const owner = this.read(ownerKey) ?? this.read(legacyOwnerKey);
     if (typeof owner === 'string' && owner !== userId) {
       this.wipe();
       this.dirty.clear();
@@ -203,16 +204,17 @@ export class ProgressSync {
     await this.flush();
   }
 
-  /** Sign-out: whatever is waiting goes out first, then the browser forgets the account's progress. */
-  async stop(): Promise<void> {
-    if (this.userId) await this.flush();
+  /** End local sync only after the server confirms sign-out. */
+  async signOut(logout = api.logout): Promise<void> {
+    await this.flush();
+    await logout();
     const sent = this.dirty.size === 0 && !this.unsynced;
     this.userId = null;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     if (sent) {
       this.wipe();
-      this.remove(ownerKey);
+      this.write(ownerKey, false);
       this.emit([...this.bookIds]);
     }
   }
@@ -251,6 +253,7 @@ export class ProgressSync {
   }
 
   private async send(keepalive: boolean) {
+    const userId = this.userId;
     const ids = [...this.dirty];
     this.dirty.clear();
     const now = this.clock();
@@ -259,6 +262,7 @@ export class ProgressSync {
       payload[id] = toWire(loadProgress(id, this.storage), this.loadStamps(id), now);
     try {
       const answer = await this.server.sync(payload, keepalive);
+      if (this.userId !== userId) return;
       const changed: string[] = [];
       for (const id of this.bookIds) {
         const remote = answer.books[id];
@@ -277,6 +281,7 @@ export class ProgressSync {
       this.emit(changed);
       if (this.dirty.size) this.arm(DEBOUNCE_MS);
     } catch (error) {
+      if (this.userId !== userId) return;
       if (error instanceof ApiError && error.status === 401) {
         this.detach();
         this.onSignedOut?.();

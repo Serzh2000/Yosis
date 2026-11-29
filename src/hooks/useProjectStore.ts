@@ -3,12 +3,14 @@ import type { Project } from '../../shared/types';
 import {
   deleteProject,
   duplicateProject,
+  getProjectRevision,
   getProjectSnapshot,
   identifyProject,
   listProjects,
   loadProject,
   renameProject,
   saveProject,
+  selectSavedProject,
 } from '../lib/projects';
 import type { ProjectSummary } from '../lib/projects';
 import { starterProject } from '../lib/starter-project';
@@ -23,6 +25,7 @@ export function useProjectStore(initialId?: string) {
   const [storageError, setStorageError] = useState('');
   const projectRef = useRef(project);
   const writeQueue = useRef(Promise.resolve());
+  const saved = useRef<Project | null>(null);
   projectRef.current = project;
   // The same snapshot is used by synthesis, missions and physical build freshness.
   const projectSnapshot = useMemo(() => getProjectSnapshot(project), [project]);
@@ -32,6 +35,7 @@ export function useProjectStore(initialId?: string) {
     void Promise.all([loadProject(initialProjectId), listProjects()])
       .then(([current, library]) => {
         if (disposed) return;
+        saved.current = getProjectRevision(current) === undefined ? null : current;
         setProject(current);
         setSavedProjects(library);
         setStorageError('');
@@ -46,7 +50,10 @@ export function useProjectStore(initialId?: string) {
         if (initialProjectId) {
           try {
             const current = await loadProject();
-            if (!disposed) setProject(current);
+            if (!disposed) {
+              saved.current = getProjectRevision(current) === undefined ? null : current;
+              setProject(current);
+            }
           } catch {
             /* The editor still opens with a fresh example. */
           }
@@ -62,24 +69,30 @@ export function useProjectStore(initialId?: string) {
   }, [initialProjectId]);
 
   const flushSave = useCallback((value = projectRef.current): Promise<Project> => {
-    setSaveState('saving');
-    const write = writeQueue.current.catch(() => {}).then(() => saveProject(value));
+    const write = writeQueue.current.then(async () => {
+      const base = saved.current?.id === value.id ? saved.current : null;
+      if (base && getProjectSnapshot(base) === getProjectSnapshot(value)) return base;
+      if (projectRef.current === value) setSaveState('saving');
+      const result = await saveProject(value, true, (base && getProjectRevision(base)) ?? null);
+      saved.current = result;
+      setSavedProjects((previous) => [
+        {
+          id: result.id!,
+          name: result.name,
+          top: result.top,
+          fileCount: result.files.length,
+          updatedAt: Date.now(),
+        },
+        ...previous.filter((item) => item.id !== result.id),
+      ]);
+      return result;
+    });
     writeQueue.current = write.then(
       () => {},
       () => {},
     );
     return write
       .then((saved) => {
-        setSavedProjects((previous) => [
-          {
-            id: saved.id!,
-            name: saved.name,
-            top: saved.top,
-            fileCount: saved.files.length,
-            updatedAt: Date.now(),
-          },
-          ...previous.filter((item) => item.id !== saved.id),
-        ]);
         if (projectRef.current === value) {
           setSaveState('saved');
           setStorageError('');
@@ -98,13 +111,13 @@ export function useProjectStore(initialId?: string) {
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || (saved.current && getProjectSnapshot(saved.current) === projectSnapshot)) return;
     setSaveState('saving');
     const timer = window.setTimeout(() => {
-      void flushSave(project).catch(() => {});
+      if (projectRef.current === project) void flushSave(project).catch(() => {});
     }, 350);
     return () => clearTimeout(timer);
-  }, [project, ready, flushSave]);
+  }, [project, projectSnapshot, ready, flushSave]);
 
   useEffect(() => {
     if (!ready) return;
@@ -122,6 +135,23 @@ export function useProjectStore(initialId?: string) {
     };
   }, [ready, flushSave]);
 
+  const selectProject = useCallback((next: Project) => {
+    const revision = getProjectRevision(next);
+    saved.current = revision === undefined ? null : next;
+    projectRef.current = next;
+    setProject(next);
+    setSaveState(revision === undefined ? 'saving' : 'saved');
+    setStorageError('');
+    if (revision !== undefined && next.id) {
+      const id = next.id;
+      const select = writeQueue.current.then(() => selectSavedProject(id));
+      writeQueue.current = select.catch(() => {});
+      void select.catch((cause: unknown) => {
+        setSaveState('error');
+        setStorageError(cause instanceof Error ? cause.message : t('Не удалось сохранить проект.'));
+      });
+    }
+  }, []);
   const remove = useCallback(async (id: string) => {
     await writeQueue.current;
     await deleteProject(id);
@@ -145,6 +175,7 @@ export function useProjectStore(initialId?: string) {
   return {
     project,
     setProject,
+    selectProject,
     projectRef,
     projectSnapshot,
     savedProjects,

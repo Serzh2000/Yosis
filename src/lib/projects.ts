@@ -1,5 +1,6 @@
 import type { Project } from '../../shared/types';
 import { validateProject } from '../../shared/project-validation';
+import { t } from '../../shared/i18n';
 import type { Example } from './examples';
 import { starterProject } from './starter-project';
 import { markExampleOrigin } from './example-origin';
@@ -16,9 +17,13 @@ export interface ProjectSummary {
 }
 interface ProjectRecord {
   id: string;
+  revision?: string;
   project: Project;
   updatedAt: number;
 }
+const revisions = new WeakMap<Project, string>();
+export const getProjectRevision = (project: Project) => revisions.get(project);
+
 interface SavedBuild {
   id: string;
   snapshot: string;
@@ -238,24 +243,54 @@ export async function loadProject(id?: string): Promise<Project> {
           ProjectRecord | undefined)
       : undefined;
     await done;
-    if (record) return validateProject(record.project);
+    if (record) {
+      const project = validateProject(record.project);
+      revisions.set(project, record.revision ?? '');
+      return project;
+    }
     if (id) throw new Error('Проект из ссылки не найден в этом браузере.');
     return identifyProject(starterProject(), true);
   });
 }
-export async function saveProject(project: Project, makeCurrent = true): Promise<Project> {
+export async function saveProject(
+  project: Project,
+  makeCurrent = true,
+  expectedRevision: string | null = getProjectRevision(project) ?? null,
+): Promise<Project> {
   const validated = identifyProject(validateProject(project));
   return withDatabase(async (database) => {
     const transaction = database.transaction(['projects', 'summaries', 'meta'], 'readwrite', {
       durability: 'strict',
     });
     const done = transactionDone(transaction);
-    const record = { id: validated.id!, project: validated, updatedAt: Date.now() };
-    transaction.objectStore('projects').put(record);
+    const projects = transaction.objectStore('projects');
+    const existing = await idbRequest<ProjectRecord | undefined>(projects.get(validated.id!));
+    if ((existing ? (existing.revision ?? '') : null) !== expectedRevision) {
+      await done;
+      throw new Error(
+        t(
+          'Проект изменён или удалён в другой вкладке. Скачайте текущую копию, чтобы сохранить свои правки.',
+        ),
+      );
+    }
+    const revision = crypto.randomUUID();
+    const record = { id: validated.id!, project: validated, updatedAt: Date.now(), revision };
+    projects.put(record);
     transaction.objectStore('summaries').put(summary(record));
     if (makeCurrent) transaction.objectStore('meta').put(record.id, 'current');
     await done;
+    revisions.set(validated, revision);
+    revisions.set(project, revision);
     return validated;
+  });
+}
+export async function selectSavedProject(id: string): Promise<void> {
+  return withDatabase(async (database) => {
+    const transaction = database.transaction(['projects', 'meta'], 'readwrite');
+    const done = transactionDone(transaction);
+    if (await idbRequest(transaction.objectStore('projects').getKey(id)))
+      transaction.objectStore('meta').put(id, 'current');
+    await done;
   });
 }
 export async function listProjects(): Promise<ProjectSummary[]> {
@@ -284,7 +319,7 @@ export async function deleteProject(id: string): Promise<void> {
 }
 export async function renameProject(id: string, name: string): Promise<Project> {
   const project = await loadProject(id);
-  return saveProject({ ...project, name }, false);
+  return saveProject({ ...project, name }, false, getProjectRevision(project));
 }
 export async function duplicateProject(id: string, name: string): Promise<Project> {
   const project = identifyProject(await loadProject(id), true);

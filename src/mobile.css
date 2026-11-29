@@ -18,12 +18,6 @@
   body {
     overscroll-behavior: none;
     -webkit-text-size-adjust: 100%;
-    touch-action: pan-x pan-y;
-  }
-  /* Double-tap must never zoom the page; canvases handle their own gestures. */
-  svg,
-  canvas {
-    touch-action: none;
   }
   body {
     padding-left: var(--safe-left);

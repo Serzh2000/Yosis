@@ -1,3 +1,4 @@
+import { headerByFpga } from '../../lib/lab/pads';
 // The schematic book: the same road as the Verilog book, but the device is drawn from blocks in
 // the schematic editor. A circuit is judged by the simulator like Verilog is, and the last
 // chapter takes it to the board: parts on the bench, wired to the pins.
@@ -120,11 +121,15 @@ const joined = (def: string) => (state: BenchState) => {
   const owners = new Set(partIds(state, def));
   return state.connections.wires.some((wire) => owners.has(wire.part));
 };
-const joinedPins = (def: string) => (state: BenchState) => {
-  const owners = new Set(partIds(state, def));
-  return new Set(state.connections.wires.filter((wire) => owners.has(wire.part)).map((w) => w.pin))
-    .size;
-};
+const ledWired = (state: BenchState) =>
+  partIds(state, 'led').some((id) => {
+    const pins = state.connections.wires.filter((wire) => wire.part === id);
+    const rail = (name: string) =>
+      headerByFpga.get(pins.find(({ pin }) => pin === name)?.fpga ?? 0)?.rail;
+    const vcc = rail('VCC');
+    const signal = headerByFpga.get(pins.find(({ pin }) => pin === 'A')?.fpga ?? 0);
+    return !!signal && !signal.rail && (vcc === '3V3' || vcc === '5V') && rail('GND') === 'GND';
+  });
 
 const ledPage: PageDef = {
   id: 'led-first',
@@ -133,7 +138,7 @@ const ledPage: PageDef = {
     {
       kind: 'text',
       md: t(
-        'Схема живёт в плате, но свет и кнопки — это детали вокруг неё. Светодиод светится, когда через него идёт ток в одну сторону. У него два вывода: плюс (A) и минус (K).\n\nНа столе плата уже стоит на макетке. Поставьте светодиод и соедините его выводы с контактами платы.',
+        'На столе уже стоит плата. Поставьте модуль со светодиодом и подключите VCC к 3V3 или 5V, GND к GND, а управляющий вход A к сигнальному выводу платы.',
       ),
     },
     { kind: 'parts', items: [{ def: 'led', count: 1 }] },
@@ -141,11 +146,11 @@ const ledPage: PageDef = {
   task: {
     kind: 'build',
     text: t('Поставь светодиод на стол и соедини его выводы с контактами платы.'),
-    until: (state) => joinedPins('led')(state) >= 2,
+    until: ledWired,
     checklist: [
       { text: t('Светодиод стоит на столе'), until: hasPart('led') },
       { text: t('Хотя бы один его вывод соединён с платой'), until: joined('led') },
-      { text: t('Оба вывода соединены с платой'), until: (state) => joinedPins('led')(state) >= 2 },
+      { text: t('Питание, земля и вход A подключены'), until: ledWired },
     ],
   },
 };

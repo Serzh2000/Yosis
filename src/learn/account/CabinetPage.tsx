@@ -47,7 +47,11 @@ export function CabinetFrame({
             <button
               type="button"
               className="acct-link"
-              onClick={() => void account.signOut().then(() => (location.href = '/learn'))}
+              onClick={() =>
+                void account.signOut().then((ok) => {
+                  if (ok) location.href = '/learn';
+                })
+              }
             >
               {t('Выйти')}
             </button>

@@ -2,7 +2,12 @@
 // Keep the WASM runtime in a separate process so cancellation also interrupts
 // synchronous synthesis and cannot block the HTTP server event loop.
 import { TextDecoder, stripVTControlCharacters } from 'node:util';
-import { compatibleProject, readCommand } from './verilog-compat.mjs';
+import {
+  compatibleProject,
+  hasProtectedVerilog,
+  readCommand,
+  reportRealParameters,
+} from './verilog-compat.mjs';
 import { createWorkerChannel, loadYosys } from './worker-ipc.mjs';
 
 /**
@@ -217,7 +222,7 @@ async function handle(/** @type {YosysRequest} */ request) {
     );
     // Vendor IP is often shipped encrypted. No open tool can read it, and Yosys reports only
     // an unknown directive: say what the matter is.
-    const sealed = project.files.find((file) => /`pragma\s+protect/.test(file.content));
+    const sealed = project.files.find(hasProtectedVerilog);
     if (sealed)
       throw new Error(
         `Файл ${sealed.name} зашифрован производителем (pragma protect). Это закрытый IP-блок Gowin: открытые инструменты его прочитать не могут, такой проект собирается только в Gowin EDA.`,
@@ -342,12 +347,14 @@ async function handle(/** @type {YosysRequest} */ request) {
     flush();
     // This build of Yosys overflows its stack instead of reporting some unsupported
     // constructs; real numbers in constant expressions are the usual cause.
+    if (request.project)
+      reportRealParameters(request.project, (text) => send({ type: 'log', text }));
     const failure = /** @type {Error | undefined} */ (error);
     const crashed = /Maximum call stack size exceeded/.test(failure?.message ?? '');
     send({
       type: 'failure',
       error: crashed
-        ? 'Yosys аварийно остановился на этой схеме. Частая причина — вещественные числа в выражениях (например, 0.85): синтез их не поддерживает. Замените их целыми: вместо N * 0.85 пишите N * 85 / 100.'
+        ? 'Yosys аварийно остановился на этой схеме. Частая причина — вещественные числа в выражениях (например, 0.85): синтез их не поддерживает. Если нужен целый результат, укажите в исходном коде правило преобразования.'
         : failure?.message || String(error),
     });
     // A cancelled parent can close IPC while WASM is still producing logs.

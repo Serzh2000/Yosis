@@ -1,5 +1,13 @@
 /** Английские тексты области «learn». Ключ — русская фраза из кода. */
 export const learn: Record<string, string> = {
+  'Не удалось подтвердить выход. Попробуй ещё раз.': 'Could not confirm sign-out. Try again.',
+  'Черновик слишком большой. Новая версия не сохранена.':
+    'Draft is too large. The new version was not saved.',
+  'Не удалось сохранить черновик в браузере.': 'Could not save the draft in this browser.',
+  'Сохранённый черновик схемы повреждён.': 'The saved schematic draft is damaged.',
+  'На столе уже стоит плата. Поставьте модуль со светодиодом и подключите VCC к 3V3 или 5V, GND к GND, а управляющий вход A к сигнальному выводу платы.':
+    'The board is already on the bench. Add an LED module and connect VCC to 3V3 or 5V, GND to GND, and the A control input to a signal pin on the board.',
+  'Питание, земля и вход A подключены': 'Power, ground, and input A are connected',
   'Стол учебника': 'Textbook bench',
   'Готовим стол…': 'Setting up the bench…',
   'В редактор': 'Insert into editor',

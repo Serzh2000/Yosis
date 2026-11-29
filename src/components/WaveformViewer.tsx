@@ -162,6 +162,7 @@ export function WaveformViewer({ trace, onRevealSignal, canRevealSignal }: Wavef
   const width = dimensions.width;
   const span = window.end - window.start;
   const ticks = useMemo(() => timeTicks(window, width), [window, width]);
+  const tickStep = ticks.length > 1 ? ticks[1] - ticks[0] : undefined;
   const toX = (time: number) => ((time - window.start) / span) * width;
   const cursorX = toX(cursor);
   const cursorVisible = cursorX >= 0 && cursorX <= width;
@@ -450,7 +451,7 @@ export function WaveformViewer({ trace, onRevealSignal, canRevealSignal }: Wavef
                   y="13"
                   textAnchor={toX(time) < 32 ? 'start' : toX(time) > width - 32 ? 'end' : 'middle'}
                 >
-                  {formatWaveTime(time, trace.timescaleFs, span)}
+                  {formatWaveTime(time, trace.timescaleFs, span, tickStep)}
                 </text>
               </g>
             ))}

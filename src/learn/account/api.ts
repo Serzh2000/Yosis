@@ -116,7 +116,11 @@ export const api = {
     request<{ user: PublicUser }>('POST', '/api/auth/login', { login, password }),
   register: (login: string, displayName: string, password: string) =>
     request<{ user: PublicUser }>('POST', '/api/auth/register', { login, displayName, password }),
-  logout: () => request<{ ok: true }>('POST', '/api/auth/logout', {}),
+  logout: async () => {
+    const reply = await request<{ ok: true }>('POST', '/api/auth/logout', {});
+    if (reply?.ok !== true)
+      throw new ApiError(0, t('Не удалось подтвердить выход. Попробуй ещё раз.'));
+  },
   rename: (displayName: string) =>
     request<{ user: PublicUser }>('PATCH', '/api/auth/profile', { displayName }),
   password: (current: string, password: string) =>

@@ -7,8 +7,19 @@ import {
   saylinxResourceByPin,
   saylinxResources,
 } from '../shared/saylinx-board';
-import { readSaylinxConstraints, saylinxDemo, saylinxPins } from '../src/lib/saylinx';
-import { assignSaylinxPin, checkSaylinxPins, releaseSaylinxPin } from '../src/lib/saylinx-pins';
+import { parsePortsFromSource } from '../src/lib/pin-hints';
+import {
+  quartusProjectFiles,
+  readSaylinxConstraints,
+  saylinxDemo,
+  saylinxPins,
+} from '../src/lib/saylinx';
+import {
+  assignSaylinxPin,
+  checkSaylinxPins,
+  releaseSaylinxPin,
+  saylinxPortPlan,
+} from '../src/lib/saylinx-pins';
 
 const qsf = (project: typeof saylinxDemo) =>
   project.files.find((file) => file.name === 'board.qsf')!;
@@ -58,6 +69,44 @@ test('assigning moves a port, replaces a taken pin and keeps comments', () => {
   assert.equal(pins.filter((item) => item.pin === 'T2').length, 1);
   assert.ok(!pins.some((item) => item.signal === 'led[0]'));
   assert.equal(start.content.includes('PIN_E10 -to led[0]'), true, 'the input is not mutated');
+});
+
+test('an invalid manual signal leaves the existing assignment intact', () => {
+  const files = structuredClone(saylinxDemo.files);
+  const existing = readSaylinxConstraints(files).pins.find(({ signal }) => signal === 'led[0]')!;
+  for (const signal of ['led [1]', '"led[1]"', 'led[1][0]', 'led[-1]'])
+    assert.throws(() => assignSaylinxPin(files, signal, existing.pin), /led\[1\]/);
+  assert.deepEqual(files, saylinxDemo.files);
+});
+
+test('Quartus export rejects pin errors and accepts warnings', () => {
+  for (const pin of ['N13', 'H4']) {
+    const files = assignSaylinxPin(saylinxDemo.files, 'led[0]', pin).files;
+    assert.throws(() => quartusProjectFiles({ ...saylinxDemo, files }));
+  }
+  const pin = Object.keys(saylinxConfigurationPins)[0];
+  const files = assignSaylinxPin(saylinxDemo.files, 'led[0]', pin).files;
+  assert.ok(
+    quartusProjectFiles({ ...saylinxDemo, files })['yosis.qsf'].includes(`PIN_${pin} -to led[0]`),
+  );
+});
+
+test('the Saylinx pin table caps total bus bits while pin validation can still check large ranges', () => {
+  const withPorts = (ports: string) => ({
+    ...saylinxDemo,
+    files: [{ name: 'top.v', content: `module top(${ports}); endmodule` }],
+  });
+  assert.equal(saylinxPortPlan(withPorts('output [255:0] a, b')).ports?.length, 512);
+  assert.equal(saylinxPortPlan(withPorts('output [255:0] a, b, input c')).tooMany, true);
+  const wide = withPorts('output [1000000:0] a');
+  assert.equal(saylinxPortPlan(wide).tooMany, true);
+  const files = assignSaylinxPin(wide.files, 'a[1000000]', 'N13').files;
+  const issues = checkSaylinxPins({ ...wide, files });
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].level, 'error');
+  assert.match(issues[0].message, /K1 \/ RESET/);
+  const tang = { ...withPorts('output [512:0] a'), board: 'tangnano20k' } as const;
+  assert.equal(parsePortsFromSource(tang)?.length, 513);
 });
 
 test('releasing removes only that port, and a missing .qsf is created', () => {

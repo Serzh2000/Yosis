@@ -199,3 +199,43 @@ endmodule`);
   assert.equal(read(sim, shake, 'state'), 2);
   assert.equal(sim.values[line], 1, 'both let go: pull-up');
 });
+
+test('probes measure both halves of direct and gated clock outputs', async () => {
+  const direct = await design(
+    'module top(input clk, output clk_out); assign clk_out = clk; endmodule',
+  );
+  const gated = await design(
+    'module top(input clk, input en, output clk_out); assign clk_out = clk & en; endmodule',
+  );
+  for (const value of [direct, gated]) {
+    const sim = new LabSim(value, port(value, 'clk').bits[0]);
+    if (value === gated) sim.setInput(port(value, 'en').bits[0], 1);
+    const edges: number[] = [];
+    const probe = sim.probe(port(value, 'clk_out').bits[0], (_, time) => edges.push(time));
+    sim.run(100);
+    assert.equal(probe.rises, 100);
+    assert.equal(probe.period, 1);
+    assert.equal(probe.pulse, 0.5);
+    assert.equal(sim.highUntilNow(probe), 50);
+    assert.deepEqual(edges.slice(0, 4), [0.5, 1, 1.5, 2]);
+  }
+});
+
+test('synthesis uses Verilog rounding and keeps an input used in a <= comparison', async () => {
+  const value = await design(`// The vendor documents the \`pragma protect marker.
+module top(input reg d, output y, output [3:0] a, b, c);
+  parameter integer A = 1.2, B = 1.5, C = -1.5;
+  assign y = d <= 1'b0;
+  assign a = A;
+  assign b = B;
+  assign c = C;
+endmodule`);
+  assert.equal(port(value, 'd').direction, 'input');
+  const sim = new LabSim(value, null);
+  assert.equal(read(sim, value, 'a'), 1);
+  assert.equal(read(sim, value, 'b'), 2);
+  assert.equal(read(sim, value, 'c'), 14);
+  sim.setInput(port(value, 'd').bits[0], 1);
+  sim.refresh();
+  assert.equal(read(sim, value, 'y'), 0);
+});

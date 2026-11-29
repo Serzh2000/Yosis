@@ -4,6 +4,7 @@ import { SAYLINX_JTAG_ID, SAYLINX_RBF_BYTES } from '../shared/saylinx-programmin
 import { saylinxClockConstraints } from '../server/saylinx-builds';
 import type { JtagTransport } from '../src/lib/gowin-jtag';
 import { SaylinxJtag } from '../src/lib/saylinx-jtag';
+import { newFileContent } from '../src/lib/file-templates';
 
 class CycloneTransport implements JtagTransport {
   readonly writes: Uint8Array[] = [];
@@ -21,8 +22,9 @@ class CycloneTransport implements JtagTransport {
       response[7] = 254;
       response[8] = 128;
     } else {
-      assert.equal(length, 109);
-      if (this.configured) response[20] = 8;
+      assert.equal(length, 77);
+      response[20] = this.configured ? 0 : 1 << 3; // Bit 163 disagrees with CONF_DONE.
+      response[28] = this.configured ? 1 << 2 : 0;
     }
     return response;
   }
@@ -68,6 +70,13 @@ test('Saylinx refuses wrong, multi-chip and truncated data before configuration'
   transport.extraDevice = true;
   await assert.rejects(() => jtag.program(new Uint8Array(SAYLINX_RBF_BYTES)), /0x020F10DD/);
   assert.equal(transport.writes.length, 2);
+});
+
+test('new SDC files are accepted by the Quartus clock parser', () => {
+  const text = newFileContent('constraints/board.sdc');
+  assert.match(text, /^# create_clock/);
+  assert.equal(saylinxClockConstraints('board.sdc', text), '\n');
+  assert.match(newFileContent('board.qsf'), /^# set_location_assignment/);
 });
 
 test('Quartus server rewrites only literal SDC clocks and discards comments', () => {

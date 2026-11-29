@@ -1,3 +1,4 @@
+import { HEADER as TANG_HEADER, boardNet, padTerminal } from '../../../../lib/lab/pads';
 import { type ModuleVariant } from './pin-layout';
 import { validateScenario, type Scenario } from './scenario';
 import { validateRadio, type RadioEnvironment, type RadioState } from './radio';
@@ -328,9 +329,13 @@ export interface McuBuildResult {
 }
 export const boardTerminal = (id: string) => `board:${id}`;
 export const partTerminal = (id: string, pin: string) => `${id}:${pin}`;
+const tangContacts = TANG_HEADER.map(({ fpga }) => padTerminal(fpga)).filter(
+  (terminal) => terminal !== boardNet(terminal),
+);
 export function allTerminals(project: McuProject) {
   return [
     ...mcuBoards[project.board].pins.map((pin) => boardTerminal(pin.id)),
+    ...(project.board === 'tangnano20k' ? tangContacts : []),
     ...project.parts.flatMap((part) => partPinNames(part).map((pin) => partTerminal(part.id, pin))),
   ];
 }

@@ -26,6 +26,22 @@ export type Turn = 0 | 1 | 2 | 3;
  * header pin.
  */
 type Lead = number | [number, number];
+const segmentLeads: Record<string, Lead> = {
+  a: 0,
+  b: 1,
+  c: [0, -1],
+  d: [-2, -1],
+  e: [-3, -1],
+  f: -2,
+  g: -3,
+  dp: [1, -1],
+  GND: -1,
+  VCC: [-1, -1],
+};
+export function setSegmentLeads(kind: PartKind, pins: string[]) {
+  leadColumns[kind] = pins.map((pin) => segmentLeads[pin]);
+}
+export const hasLeadOffsets = (kind: PartKind) => Object.hasOwn(leadColumns, kind);
 /** DIP package: pin 1 bottom-left (row f side), counting anticlockwise seen from above. */
 const dip = (pins: number): Lead[] =>
   Array.from({ length: pins }, (_, i) =>

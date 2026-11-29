@@ -6,6 +6,7 @@ import path from 'node:path';
 import { SAYLINX_RBF_BYTES, type SaylinxBuildResult } from '../shared/saylinx-programming';
 import type { Project } from '../shared/types';
 import { quartusProjectFiles } from '../src/lib/saylinx';
+import { environmentApiOptions, LOOPBACK_HOSTS, type ApiOptions } from './api-security';
 import { TERMINAL } from './job-constants';
 import { JobManager, type JobRecord } from './job-manager';
 import { captureTool, stopProcess } from './process-limits';
@@ -16,6 +17,15 @@ type Record = JobRecord<SaylinxBuildResult> & { key: string };
 const bitstream = 'design.rbf';
 const artifacts = new Set([bitstream]);
 const unavailable = 'Сборка Saylinx недоступна на сервере.';
+
+export function allowsLocalQuartus(
+  host: string,
+  { publicOrigin, standalone, users }: Pick<ApiOptions, 'publicOrigin' | 'standalone' | 'users'>,
+): boolean {
+  return (
+    LOOPBACK_HOSTS.has(host) && !publicOrigin && !standalone && !Object.keys(users ?? {}).length
+  );
+}
 
 // Generated QSF is constrained separately. Accept literal clock definitions only,
 // and re-emit them so no user-supplied Tcl runs inside Quartus.
@@ -116,15 +126,26 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
   private readonly quartusRoot = process.env.YOSIS_QUARTUS_ROOT;
   private readonly sandbox = process.env.YOSIS_BWRAP ?? '/usr/bin/bwrap';
   /** Windows without a sandbox: set YOSIS_QUARTUS_LOCAL=1 for a single-user PC. */
-  private readonly local = process.platform === 'win32' && process.env.YOSIS_QUARTUS_LOCAL === '1';
+  protected readonly local =
+    process.platform === 'win32' && process.env.YOSIS_QUARTUS_LOCAL === '1';
   private check?: Promise<string>;
   private readonly cache: BitstreamCache;
   /** Builds in progress by sources: an identical one waits for it instead of running Quartus. */
   private readonly building = new Map<string, Promise<void>>();
 
-  constructor(root: string) {
+  constructor(
+    root: string,
+    private readonly localAllowed = allowsLocalQuartus(
+      process.env.YOSIS_LISTEN_HOST ?? '127.0.0.1',
+      environmentApiOptions(),
+    ),
+  ) {
     super(root, { capacity: 3, executor: 'saylinx', timeoutMs: 300_000 });
     this.cache = new BitstreamCache(path.join(path.dirname(this.root), '.saylinx-cache'));
+    if (this.localBlocked)
+      console.error(
+        'Saylinx Quartus: YOSIS_QUARTUS_LOCAL=1 requires a single-user loopback server.',
+      );
   }
 
   private quartusEnv(root: string, temp: string): NodeJS.ProcessEnv {
@@ -161,7 +182,12 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
     return root;
   }
 
-  private toolchain(): Promise<string> {
+  private get localBlocked() {
+    return this.local && !this.localAllowed;
+  }
+
+  protected toolchain(): Promise<string> {
+    if (this.localBlocked) return Promise.reject(new RequestError(unavailable, 503));
     if (this.local)
       return (this.check ??= this.localToolchain().catch((error: unknown) => {
         console.error('Saylinx Quartus:', error);
@@ -212,6 +238,7 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
 
   /** `available`: Quartus builds any project. `demo`: the shipped demo needs no Quartus. */
   async health() {
+    if (this.localBlocked) return { available: false, demo: false };
     return {
       available: await this.toolchain().then(
         () => true,
@@ -248,6 +275,7 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
       persistence: Promise.resolve(),
       result: {
         id,
+        projectHash: key,
         status: 'success',
         stage: 'Битстрим Cyclone IV готов (без Quartus)',
         startedAt: now,
@@ -260,10 +288,12 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
     this.records.set(id, record);
     await this.save(record);
     this.trimMemory(record);
+    void this.retention.sweep();
     return structuredClone(record.result);
   }
 
   async create(project: Project) {
+    if (this.localBlocked) throw new RequestError(unavailable, 503);
     if (project.board !== 'saylinx') throw new RequestError('Выберите проект Saylinx Cyclone IV.');
     const sources = this.projectSources(project);
     const key = bitstreamKey(sources);
@@ -279,6 +309,7 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
         persistence: Promise.resolve(),
         result: {
           id,
+          projectHash: key,
           status: 'queued',
           stage: 'Ожидает сборки Quartus',
           startedAt: new Date().toISOString(),
@@ -292,6 +323,10 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
 
   protected start(record: Record) {
     void this.compile(record);
+  }
+
+  protected async copyLocalSources(sources: string, work: string) {
+    await cp(sources, work, { recursive: true });
   }
 
   private async compile(record: Record) {
@@ -327,11 +362,13 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
       }
       record.result.stage = 'Сборка Quartus';
       const root = await this.toolchain();
+      if (TERMINAL.has(record.result.status)) return;
       await writeFile(artifact, '', { flag: 'wx' });
       if (TERMINAL.has(record.result.status)) return;
       if (this.local) {
         const work = path.join(record.directory, 'work');
-        await cp(sources, work, { recursive: true });
+        await this.copyLocalSources(sources, work);
+        if (TERMINAL.has(record.result.status)) return;
         const bin = path.join(root, 'bin64');
         const env = this.quartusEnv(root, work);
         const failure = (tool: string, code: number | null) =>
@@ -372,6 +409,7 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
             ].join('\n'),
           ],
         );
+        if (TERMINAL.has(record.result.status)) return;
         await this.runTool(record, this.sandbox, args, {
           env: {},
           addressSpaceMb: 8192,
@@ -395,7 +433,7 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
         await file.close();
       }
       // A failed store only costs a rebuild later; it must not fail this build.
-      await this.cache.store(record.key, artifact).catch((error: unknown) => {
+      await this.cache.store(record.key, artifact, record.result.sha256).catch((error: unknown) => {
         console.error('Saylinx cache:', error);
       });
       await this.finish(record, 'success', 'Битстрим Cyclone IV готов');

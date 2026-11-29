@@ -11,13 +11,17 @@ const TMS = 0x02;
 const NCE = 0x04;
 const NCS = 0x08;
 const TDI = 0x10;
+const OE = 0x20;
 const READ = 0x40;
 const SHIFT = 0x80;
-const IDLE = NCE | NCS;
+const DISABLED = NCE | NCS;
+const IDLE = DISABLED | OE;
 const MAX_SHIFT = 63;
 const MAX_OUT = 4096;
 const FTDI_RESET = 0x00;
 const FTDI_SET_LATENCY = 0x09;
+
+const openingDevices = new WeakSet<WebUsbDevice>();
 
 type Step = { packet: Uint8Array; read: number; decode?: (bytes: Uint8Array) => number[] };
 
@@ -163,12 +167,23 @@ export class UsbBlasterWebUsbTransport implements JtagTransport {
   }
 
   private async open() {
-    if (this.used || this.device.opened)
+    if (this.used || this.device.opened || openingDevices.has(this.device))
       throw new Error(t('USB-сессия уже открыта. Выберите плату заново.'));
     this.used = true;
     this.busy = true;
     try {
-      await this.timed(this.device.open(), t('открытие'));
+      const opening = this.device.open();
+      openingDevices.add(this.device);
+      try {
+        await this.timed(opening, t('открытие'));
+      } catch (cause) {
+        void opening
+          .then(() => this.device.close())
+          .catch(() => {})
+          .finally(() => openingDevices.delete(this.device));
+        throw cause;
+      }
+      openingDevices.delete(this.device);
       this.owned = true;
       if (this.device.configuration?.configurationValue !== this.endpoints.configuration)
         await this.timed(
@@ -177,6 +192,14 @@ export class UsbBlasterWebUsbTransport implements JtagTransport {
         );
       await this.timed(this.device.claimInterface(0), t('захват USB-Blaster'));
       this.claimed = true;
+      const active =
+        this.device.configuration?.interfaces.find((item) => item.interfaceNumber === 0)?.alternate
+          ?.alternateSetting ?? 0;
+      if (active !== this.endpoints.alternate)
+        await this.timed(
+          this.device.selectAlternateInterface(0, this.endpoints.alternate),
+          t('настройка интерфейса'),
+        );
       // Best effort: purge buffers and shorten the FT245 latency timer. Clones may refuse these.
       for (const [request, value] of [
         [FTDI_RESET, 0],
@@ -328,7 +351,7 @@ export class UsbBlasterWebUsbTransport implements JtagTransport {
     if (this.claimed) {
       try {
         await this.timed(
-          this.device.transferOut(this.endpoints.output, Uint8Array.of(IDLE | TMS)),
+          this.device.transferOut(this.endpoints.output, Uint8Array.of(DISABLED | TMS)),
           'idle',
         );
       } catch {

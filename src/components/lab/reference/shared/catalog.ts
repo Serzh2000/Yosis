@@ -87,6 +87,7 @@ export interface PartDefinition {
   family?: string;
   /** The kind whose model draws this part (kinds the laboratory adds borrow a model). */
   look?: PartKind;
+  segmentDigits?: number;
   emit?: { anodes: string[]; cathode: string; resistor: boolean; swappable?: boolean };
   drive?: Record<string, DriveFn>;
   joins?: (part: PartContext) => [string, string][];

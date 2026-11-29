@@ -44,7 +44,7 @@ export function useExerciseRun(onResult: (result: RunResult) => void) {
     setVerdicts(null);
     try {
       const checked = await checkExercise(project, exercise, controller.signal);
-      if (mine !== run.current) return;
+      if (mine !== run.current || controller.signal.aborted) return;
       setVerdicts(checked);
       report.current({
         total: checked.length,

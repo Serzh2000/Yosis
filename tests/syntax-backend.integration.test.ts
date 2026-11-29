@@ -15,6 +15,29 @@ test('syntax check accepts valid Verilog and returns actual file/line diagnostic
     const valid = await manager.check('alice', project, new AbortController().signal);
     assert.equal(valid.error, undefined);
     assert.deepEqual(valid.diagnostics, []);
+    const comparison = await manager.check(
+      'alice',
+      {
+        ...project,
+        files: [
+          {
+            name: 'top.v',
+            content: "module top(input reg d, output y);\nassign y = d <= 1'b0;\nendmodule",
+          },
+        ],
+      },
+      new AbortController().signal,
+    );
+    assert.equal(comparison.error, undefined);
+    assert.ok(
+      comparison.diagnostics.some(
+        ({ file, line, severity, message }) =>
+          file === 'top.v' &&
+          line === 1 &&
+          severity === 'warning' &&
+          message.includes('направление «input» сохранено'),
+      ),
+    );
     const invalid = await manager.check(
       'alice',
       {

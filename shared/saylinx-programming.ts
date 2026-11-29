@@ -6,6 +6,7 @@ export const SAYLINX_JTAG_ID = 0x020f10dd;
 
 export interface SaylinxBuildResult {
   id: string;
+  projectHash?: string;
   status: BuildStatus;
   stage: string;
   startedAt: string;

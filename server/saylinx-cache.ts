@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat, utimes } from 'node:fs/promises';
 import path from 'node:path';
 import { SAYLINX_RBF_BYTES } from '../shared/saylinx-programming';
@@ -36,16 +36,28 @@ export class BitstreamCache {
 
   /** A verified bitstream for these sources, from the cache or the shipped set. */
   async find(key: string): Promise<CachedBitstream | undefined> {
-    const cached = path.join(this.directory, `${key}.rbf`);
-    try {
-      const stats = await stat(cached);
-      if (stats.isFile() && stats.size === SAYLINX_RBF_BYTES) {
-        const now = new Date();
-        await utimes(cached, now, now).catch(() => {});
-        return { file: cached, sha256: sha256(await readFile(cached)) };
+    const prefix = `${key}.`;
+    const names = await this.entries();
+    for (const name of names) {
+      if (!name.startsWith(prefix)) continue;
+      const file = path.join(this.directory, name);
+      const expected = name.slice(prefix.length, -4);
+      try {
+        if (/^[0-9a-f]{64}$/.test(expected)) {
+          const stats = await stat(file);
+          if (stats.isFile() && stats.size === SAYLINX_RBF_BYTES) {
+            const bytes = await readFile(file);
+            if (bytes.length === SAYLINX_RBF_BYTES && sha256(bytes) === expected) {
+              const now = new Date();
+              await utimes(file, now, now).catch(() => {});
+              return { file, sha256: expected };
+            }
+          }
+        }
+        await rm(file, { force: true });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
     return this.shipped(key);
   }
@@ -74,11 +86,11 @@ export class BitstreamCache {
     );
   }
 
-  /** Keep a finished bitstream (already size-checked by the caller). */
-  async store(key: string, source: string) {
+  /** Publish the bitstream and its expected digest in one rename. */
+  async store(key: string, source: string, digest: string) {
     await mkdir(this.directory, { recursive: true });
-    const target = path.join(this.directory, `${key}.rbf`);
-    const temporary = `${target}.${process.pid}.${Date.now()}.tmp`;
+    const target = path.join(this.directory, `${key}.${digest}.rbf`);
+    const temporary = `${target}.${randomUUID()}.tmp`;
     try {
       await copyFile(source, temporary);
       await rename(temporary, target);
@@ -88,8 +100,19 @@ export class BitstreamCache {
     await this.evict();
   }
 
+  private async entries() {
+    try {
+      return (await readdir(this.directory, { withFileTypes: true }))
+        .filter((entry) => entry.isFile() && entry.name.endsWith('.rbf'))
+        .map((entry) => entry.name);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw error;
+    }
+  }
+
   private async evict() {
-    const names = (await readdir(this.directory)).filter((name) => name.endsWith('.rbf'));
+    const names = await this.entries();
     if (names.length <= this.limit) return;
     const aged = await Promise.all(
       names.map(async (name) => ({

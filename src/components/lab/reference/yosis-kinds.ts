@@ -1,7 +1,7 @@
-import { partPins, type PartDef, type PartOptions } from '../../../lib/lab/catalog';
+import { partPins, propValue, type PartDef, type PartOptions } from '../../../lib/lab/catalog';
 import { partCatalog, type PartKind } from './shared/catalog';
 import { cabledKinds, instrumentKinds, moduleProfiles } from './shared/physical';
-import { standaloneKinds, uprightKinds } from './shared/mount';
+import { standaloneKinds, uprightKinds, setSegmentLeads } from './shared/mount';
 
 /**
  * Which model of the reference draws each part of the laboratory. The laboratory's parts keep
@@ -115,6 +115,7 @@ export function kindFor(def: PartDef, opts: PartOptions): PartKind {
     name: def.title,
     pins,
     look,
+    segmentDigits: def.id === 'segn' ? Number(propValue(def, opts, 'digits')) : undefined,
     supply: { vcc: 'VCC', gnd: 'GND', min: 2.7 },
     // What the electrical solver of the reference would do with it is the laboratory's job.
     drive: undefined,
@@ -126,7 +127,9 @@ export function kindFor(def: PartDef, opts: PartOptions): PartKind {
     spi: undefined,
   };
   const profile = moduleProfiles[look];
-  if (profile) moduleProfiles[key] = profile;
+  if (profile)
+    moduleProfiles[key] = def.id === 'adc-mcp3008' ? { ...profile, marking: 'MCP3008' } : profile;
+  if (def.id === 'seg1') setSegmentLeads(key, pins);
   if (cabledKinds.has(look)) cabledKinds.add(key);
   if (instrumentKinds.has(look)) instrumentKinds.add(key);
   if (standaloneKinds.has(look)) standaloneKinds.add(key);

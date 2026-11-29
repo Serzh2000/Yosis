@@ -49,21 +49,30 @@ export function instructionCommand(opcode: number): Uint8Array {
     tmsCommands([0, 0, 0, 0, 0, 0]),
   );
 }
-export function registerReadCommand(width: 32 | 64 | 864, tdi: 0 | 1 = 1): Uint8Array {
-  const whole = width / 8 - 1;
-  return bytes(
-    tmsCommands([1, 0, 0], tdi),
-    [0x39, whole - 1, 0],
-    new Uint8Array(whole).fill(tdi ? 255 : 0),
-    [0x3b, 6, tdi ? 0x7f : 0, 0x6b, 0, tdi ? 0x83 : 3],
-    tmsCommands([1, 0], tdi),
-    [0x87],
-  );
+export function registerReadLength(width: number): number {
+  return Math.ceil((width - 1) / 8) + 1;
 }
-export function decodeRegister(raw: Uint8Array, width: 32 | 64 | 864): Uint8Array {
-  if (raw.length !== width / 8 + 1) throw new Error(t('Неполный ответ регистра JTAG.'));
-  const result = raw.slice(0, -1);
-  result[result.length - 1] = (raw[raw.length - 2] >>> 1) | (raw[raw.length - 1] & 0x80);
+export function registerReadCommand(width: number, tdi: 0 | 1 = 1): Uint8Array {
+  const whole = Math.floor((width - 1) / 8);
+  const tail = (width - 1) % 8;
+  const data = new Uint8Array(whole).fill(tdi ? 255 : 0);
+  const commands: (number[] | Uint8Array)[] = [tmsCommands([1, 0, 0], tdi)];
+  for (let offset = 0; offset < whole; offset += 65536) {
+    const chunk = data.subarray(offset, offset + 65536);
+    const count = chunk.length - 1;
+    commands.push([0x39, count & 255, count >>> 8], chunk);
+  }
+  if (tail) commands.push([0x3b, tail - 1, tdi ? (1 << tail) - 1 : 0]);
+  return bytes(...commands, [0x6b, 0, tdi ? 0x83 : 3], tmsCommands([1, 0], tdi), [0x87]);
+}
+export function decodeRegister(raw: Uint8Array, width: number): Uint8Array {
+  if (raw.length !== registerReadLength(width)) throw new Error(t('Неполный ответ регистра JTAG.'));
+  const whole = Math.floor((width - 1) / 8);
+  const tail = (width - 1) % 8;
+  const result = new Uint8Array(whole + 1);
+  result.set(raw.subarray(0, whole));
+  const partial = tail ? raw[whole] >>> (8 - tail) : 0;
+  result[whole] = partial | ((raw[raw.length - 1] >>> 7) << tail);
   return result;
 }
 export function* dataWriteCommands(data: Uint8Array): Generator<Uint8Array> {

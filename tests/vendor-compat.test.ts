@@ -2,27 +2,26 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { dropUnconstrainedPads } from '../server/unconstrained';
 // @ts-expect-error The runner helpers are plain JavaScript modules.
-import { compatibleProject, integerRealParameters } from '../server/verilog-compat.mjs';
+import * as compat from '../server/verilog-compat.mjs';
 
-test('real-valued parameters are rounded up for synthesis, everything else is untouched', () => {
+const { compatibleProject, hasProtectedVerilog, reportRealParameters } = compat;
+
+test('real parameters and their dependent expressions reach Yosys unchanged', () => {
   const source = `module top;
-parameter CLK = 27_000_000;        // 0.5 in a comment stays
-parameter HIGH = (CLK / 1_000_000 * 0.85) - 1;
-localparam A = 1.5, B = 3, C = A * 2;
+parameter integer T = 1.2, B = -1.5;
+parameter HIGH = 27_000_000 / 1_000_000 * 0.85;
+localparam A = 1.5, C = A * 2;
 parameter NAME = "v1.5";
-parameter WIDTH = 8;
 endmodule
 `;
-  const { text, rounded } = integerRealParameters(source) as { text: string; rounded: string[] };
-  assert.deepEqual(rounded, ['HIGH', 'A']);
-  assert.match(text, /parameter HIGH = \$rtoi\(\$ceil\(\(CLK \/ 1_000_000 \* 0\.85\) - 1\)\);/);
-  assert.match(text, /localparam A = \$rtoi\(\$ceil\(1\.5\)\), B = 3, C = A \* 2;/);
-  assert.ok(text.includes('// 0.5 in a comment stays') && text.includes('"v1.5"'));
-  assert.equal(text.split('\n').length, source.split('\n').length, 'line numbers are kept');
-  assert.equal(integerRealParameters(text).rounded.length, 0, 'a second pass changes nothing');
+  const original = { files: [{ name: 'top.v', content: source }] };
+  assert.equal(compatibleProject(original, () => {}).files[0].content, source);
+  const notes: string[] = [];
+  reportRealParameters(original, (text: string) => notes.push(text));
+  assert.match(notes[0], /top\.v:3: Warning: параметр HIGH/);
 });
 
-test('an input declared as reg is read as an output, with a note in the log', () => {
+test('procedural writes never change a port declared as an input', () => {
   const notes: string[] = [];
   const project = compatibleProject(
     {
@@ -37,12 +36,23 @@ test('an input declared as reg is read as an output, with a note in the log', ()
     },
     (text: string) => notes.push(text),
   ) as { files: { content: string }[] };
-  assert.equal(
-    project.files[0].content,
-    'module a(input clk, output reg out); // input reg here\nalways @(posedge clk) out <= 1;\nendmodule',
-  );
+  assert.match(project.files[0].content, /input\s+out\); \/\/ input reg here/);
+  assert.doesNotMatch(project.files[0].content, /output/);
   assert.equal(project.files[1].content, 'input reg');
   assert.equal(notes.length, 1);
+});
+
+test('pragma protect is recognized only as a directive in an HDL file', () => {
+  const directive = '`pragma protect begin_protected';
+  for (const content of [
+    '// ' + directive,
+    '/* ' + directive + ' */',
+    'localparam S = "' + directive + '";',
+  ]) {
+    assert.equal(hasProtectedVerilog({ name: 'top.v', content }), false);
+  }
+  assert.equal(hasProtectedVerilog({ name: 'board.cst', content: directive }), false);
+  assert.equal(hasProtectedVerilog({ name: 'core.svh', content: directive }), true);
 });
 
 test('ports without a pin are left out of the bitstream and unplaced inputs read zero', () => {
@@ -153,9 +163,9 @@ test('an input with a stray reg that the module only reads stays an input', () =
     },
     (text: string) => notes.push(text),
   ) as { files: { content: string }[] };
-  assert.match(project.files[0].content, /module a\(input clk, input d, output reg q\)/);
+  assert.match(project.files[0].content, /module a\(input clk, input\s+d, output reg q\)/);
   assert.equal(notes.length, 1);
-  assert.match(notes[0], /обычный «input»/);
+  assert.match(notes[0], /направление «input» сохранено/);
 });
 
 test('a byte-order mark at the start of a source file is removed', () => {

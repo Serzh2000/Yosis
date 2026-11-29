@@ -1,18 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Diagnostic, Project } from '../../shared/types';
+import { syntaxSourceKey } from '../../shared/syntax-sources';
 import { request } from '../lib/api';
 import { getProjectSnapshot, validateProject } from '../lib/projects';
 
 /** Answers already received, by the sources they were for: going back to earlier text needs no request. */
 const answered = new Map<string, Diagnostic[]>();
 const MAX_ANSWERED = 30;
-const sourcesOf = (project: Project) =>
-  JSON.stringify([
-    project.top,
-    project.files
-      .filter((file) => !/\.(cst|sdc)$/i.test(file.name))
-      .map((file) => [file.name, file.content]),
-  ]);
 
 export function useSyntaxCheck(project: Project, enabled: boolean, synthesisBusy: boolean) {
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
@@ -34,7 +28,7 @@ export function useSyntaxCheck(project: Project, enabled: boolean, synthesisBusy
       return () => controller.abort();
     }
     const snapshot = getProjectSnapshot(validated);
-    const key = sourcesOf(validated);
+    const key = syntaxSourceKey(validated);
     const known = answered.get(key);
     if (known) {
       setDiagnostics(known);

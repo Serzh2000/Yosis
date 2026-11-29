@@ -87,7 +87,7 @@ for (const [name, content] of [
     );
   });
 
-test('input reg becomes output only where this module assigns it', () => {
+test('input reg preserves both port directions across module boundaries', () => {
   const project = {
     id: 'p',
     name: 'p',
@@ -102,6 +102,6 @@ test('input reg becomes output only where this module assigns it', () => {
     ],
   };
   const text = compatibleProject(project as never, () => undefined).files[0].content;
-  assert.ok(text.includes('module a(input clk, output reg q)'));
-  assert.ok(text.includes('module b(input clk, input q)'));
+  assert.match(text, /module a\(input clk, input\s+q\)/);
+  assert.match(text, /module b\(input clk, input\s+q\)/);
 });

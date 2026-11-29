@@ -12,7 +12,7 @@ import { captureTool, stopProcess } from './process-limits';
 import { RequestError, projectHash } from './validation';
 import { fixCarryHeads } from './carry-head';
 import { dropUnconstrainedPads, reservedPinsUsed, usesConfigurationPins } from './unconstrained';
-import { pllClockConstraints, retargetToBufferNets, sanitizeSdc } from './sdc';
+import { pllClockConstraints, prepareSdc } from './sdc';
 import { workspace } from './paths';
 import { atomicWrite } from './atomic-write';
 
@@ -49,6 +49,18 @@ export function validatePhysicalConfig(value: unknown, project: Project): Physic
   )
     throw new RequestError('Целевая частота должна быть от 1 до 500 МГц.');
   return { cstFile: config.cstFile, frequencyMHz: config.frequencyMHz };
+}
+
+export function timingFailures(log: string): string[] {
+  const clocks = new Map<string, { line: string; failed: boolean }>();
+  for (const match of log.matchAll(
+    /^.*Max frequency for clock '([^']+)'.*\((PASS|FAIL) at [^\r\n]*$/gm,
+  )) {
+    clocks.set(match[1], { line: match[0], failed: match[2] === 'FAIL' });
+  }
+  return Array.from(clocks.values())
+    .filter(({ failed }) => failed)
+    .map(({ line }) => line);
 }
 
 export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
@@ -353,22 +365,9 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
       await writeFile(path.join(job.directory, 'flat.json'), flat);
       // The constraints nextpnr reads: the pupil's file plus pins for the N side of LVDS pairs.
       await writeFile(path.join(job.directory, 'placement.cst'), placedCst, 'utf8');
-      const sdcFile = job.project.files.find((file) => file.name.endsWith('.sdc'));
-      let userSdc = '';
-      if (sdcFile) {
-        const reduced = sanitizeSdc(sdcFile.content);
-        userSdc = retargetToBufferNets(reduced.text, flat, job.project.top, (port) =>
-          this.appendLog(
-            job,
-            `\nПредупреждение: в ${sdcFile.name} порт ${port} не найден среди входов проекта, ограничение для него не применено.\n`,
-          ),
-        );
-        if (reduced.skipped.length)
-          this.appendLog(
-            job,
-            `\nПредупреждение: из ${sdcFile.name} применены только create_clock; пропущены команды: ${reduced.skipped.join('; ')}\n`,
-          );
-      }
+      const userSdc = prepareSdc(job.project.files, flat, job.project.top, (line) =>
+        this.appendLog(job, line),
+      );
       // Outputs of a PLL run at their own frequency, which nextpnr cannot work out by itself.
       const constrained = new Set(
         [...userSdc.matchAll(/get_nets \{([^}]+)\}/g)].map((match) => match[1]),
@@ -402,10 +401,7 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
         ...(sdc ? ['--sdc', 'placement.sdc'] : []),
       ]);
       // nextpnr prints the figure twice (after placement and after routing): the last one counts.
-      const slowest = new Map<string, string>();
-      for (const line of job.result.logs.match(/^.*Max frequency for clock.*\(FAIL at .*$/gm) ?? [])
-        slowest.set(/clock '([^']*)'/.exec(line)?.[1] ?? line, line);
-      for (const line of slowest.values())
+      for (const line of timingFailures(job.result.logs))
         this.appendLog(
           job,
           `\nПредупреждение: схема не успевает на заданной частоте: ${line.replace(/^\s*Info:\s*/, '')}\n`,

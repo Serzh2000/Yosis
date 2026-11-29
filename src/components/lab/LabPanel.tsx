@@ -34,7 +34,7 @@ import {
   turnPart,
 } from '../../lib/lab/layout-ops';
 import { defaultBench } from '../../lib/lab/bench';
-import { headerByFpga } from '../../lib/lab/pads';
+import { boardNet, headerByFpga } from '../../lib/lab/pads';
 import {
   BOARD_BUTTONS,
   BOARD_UART,
@@ -546,7 +546,9 @@ export function LabPanel({
   const boardTime = runtime ? runtime.sim.cycle / BOARD_CLOCK_HZ : 0;
   const pendingText = pending
     ? t('Выбран вывод {pin}. Теперь нажмите второй вывод.', {
-        pin: pending.replace('board:', `${t('платы')} `).replace(/^(\w+):/, '$1, '),
+        pin: boardNet(pending)
+          .replace('board:', `${t('платы')} `)
+          .replace(/^(\w+):/, '$1, '),
       })
     : '';
 

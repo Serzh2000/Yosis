@@ -185,7 +185,7 @@ export default function App() {
     busyRef,
     flushSave,
     resetBuild,
-    setProject,
+    selectProject: store.selectProject,
     invalidatePendingImports: imports.invalidatePendingImports,
     onOpened: resetSelectionFor,
     onError: setError,

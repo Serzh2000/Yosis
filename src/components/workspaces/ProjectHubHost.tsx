@@ -60,7 +60,8 @@ export function ProjectHubHost({
           await openProject(identified, false);
         }}
         onOpen={async (id) => {
-          await openProject(await loadProject(id));
+          await flushSave();
+          await openProject(await loadProject(id), false);
         }}
         onImport={onImport}
         onImportFolder={onImportFolder}

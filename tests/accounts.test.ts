@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  rmdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
@@ -286,4 +294,32 @@ test('attempts keep the code of the last few tries only', async () => {
   assert.equal(user.attempts.length, 60);
   assert.equal(user.attempts.filter((item) => item.code).length, 15);
   assert.equal(user.attempts.at(-1)!.code, 'c69');
+});
+
+test('disk failure leaves the published password, session, accounts and progress intact', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'cl-write-'));
+  const file = path.join(dir, 'accounts.json');
+  const store = new AccountStore(file);
+  const user = await store.createUser('student', 'Аня', 'anya', 'secret1');
+  const token = await store.startSession(user);
+  const temp = file + '.' + process.pid + '.tmp';
+  mkdirSync(temp);
+  try {
+    await assert.rejects(store.setPassword(user, 'changed2', true));
+    await assert.rejects(store.endSession(token));
+    await assert.rejects(store.createUser('student', 'Вера', 'vera', 'secret2'));
+    await assert.rejects(store.credit(user, 'book', 'page', 'credit'));
+    assert.equal(await checkPassword(user, 'secret1'), true);
+    assert.equal(store.userForToken(token)?.id, user.id);
+    assert.equal(store.findByLogin('vera'), undefined);
+    assert.deepEqual(user.books, {});
+
+    rmdirSync(temp);
+    await store.credit(user, 'book', 'page', 'credit');
+    await store.endSession(token);
+    assert.equal(new AccountStore(file).userForToken(token), undefined);
+    assert.equal(new AccountStore(file).findById(user.id)?.books.book?.done.page?.note, 'credit');
+  } finally {
+    if (existsSync(temp)) rmdirSync(temp);
+  }
 });

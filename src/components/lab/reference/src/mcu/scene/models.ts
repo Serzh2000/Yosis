@@ -17,7 +17,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { partCatalog, partPinNames, lookOf } from '../../../shared/catalog';
 import { PS2_KEY_LAYOUT } from '../../../shared/ps2-layout';
 import { breadboardRows } from '../../../shared/breadboard';
-import { discreteKinds, leadOffsets, uprightKinds } from '../../../shared/mount';
+import { discreteKinds, hasLeadOffsets, leadOffsets, uprightKinds } from '../../../shared/mount';
 import {
   formatOhm,
   mcuBoards,
@@ -67,7 +67,6 @@ import {
   paintPcb,
   paintSilkscreen,
   sevenSegmentScreen,
-  tm1637Screen,
   segmentScreen,
   waveScreen,
   tftScreen,
@@ -1893,7 +1892,16 @@ const kitDetail: Partial<Record<string, Detail>> = {
   },
   tm1637: (b) => {
     add(b, box(31, 6, 14, mat('#1b1d22', 0.5), 0, b.top, -3), 31, 14);
-    screenPlane(b, tm1637Screen(b.part.color), 30, 12, 0, b.top + 6.02, -3);
+    const digits = partCatalog[b.part.kind].segmentDigits;
+    screenPlane(
+      b,
+      segmentScreen(b.part.color, digits ?? 4, digits === undefined),
+      30,
+      12,
+      0,
+      b.top + 6.02,
+      -3,
+    );
   },
   hx711: (b) => {
     chipBlock(b, 'HX711', 10, 6, -3, -2, 1.5);
@@ -1957,7 +1965,7 @@ const kitDetail: Partial<Record<string, Detail>> = {
     b.group.add(cylinder(1.6, 0.2, mat('#1d2230', 0.3), 0, b.top + 4.4, -4, 20));
   },
   pcf8591: (b) => chipBlock(b, 'PCF8591', 20, 6.4, 0, -4, 3.2),
-  ads1115: (b) => chipBlock(b, 'ADS1115', 3, 3, 0, -4, 1),
+  ads1115: (b) => chipBlock(b, moduleProfiles[b.part.kind]?.marking ?? 'ADS1115', 3, 3, 0, -4, 1),
   mcp4725: (b) => chipBlock(b, '4725', 3, 3, 0, -4, 1),
   mcp23017: (b) => chipBlock(b, 'MCP23017', 35, 7.6, 0, -6, 3.2),
   bicolor: (b) => {
@@ -3256,10 +3264,12 @@ function mountedDiscrete(layout: PartLayout, build: Build) {
     layout.mounted || layout.contacts
       ? centred(contacts).map((point) => turnOffset(point.x, point.z, turnBack))
       : centred(
-          leadOffsets(lookOf(part.kind)).map(([column, row]) => ({
-            x: column * PITCH,
-            z: row * 7.62,
-          })),
+          leadOffsets(hasLeadOffsets(part.kind) ? part.kind : lookOf(part.kind)).map(
+            ([column, row]) => ({
+              x: column * PITCH,
+              z: row * 7.62,
+            }),
+          ),
         );
   for (const [index, pin] of contacts.entries()) {
     const local = leads[index] ?? { x: (index - contacts.length / 2) * PITCH, z: 0 };

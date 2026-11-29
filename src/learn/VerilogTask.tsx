@@ -4,7 +4,7 @@ import { Play } from 'lucide-react';
 import type { Project } from '../../shared/types';
 import { useTheme } from '../hooks/useTheme';
 import { guidedLessons } from '../lib/learning-course';
-import { localStore } from '../lib/storage';
+import { exerciseDraft } from './drafts';
 import { useExerciseRun, type RunResult } from './useExerciseRun';
 import type { Exercise } from './content/schema';
 import { Verdicts } from './Verdicts';
@@ -13,8 +13,6 @@ const SourceEditor = lazy(() =>
   import('../components/SourceEditor').then((module) => ({ default: module.SourceEditor })),
 );
 
-const draftKey = (lessonId: string) => `yosis.learn.v1.draft.${lessonId}`;
-const CODE_LIMIT = 100_000;
 export type { RunResult as SimResult };
 
 /**
@@ -23,6 +21,7 @@ export type { RunResult as SimResult };
  */
 export function VerilogTask({
   pageId,
+  owner,
   lessonId,
   given,
   solved,
@@ -31,6 +30,7 @@ export function VerilogTask({
 }: {
   /** The page: its draft is kept under this id. */
   pageId: string;
+  owner: string | null;
   /** A lesson of the guided course whose exercise this is… */
   lessonId?: string;
   /** …or an exercise written in the book itself. */
@@ -46,18 +46,16 @@ export function VerilogTask({
   );
   const { theme } = useTheme();
   const [code, setCode] = useState('');
+  const draft = useMemo(() => exerciseDraft('draft', pageId, owner), [pageId, owner]);
+  const [draftError, setDraftError] = useState('');
   const run = useExerciseRun(onResult);
   const { reset } = run;
 
   useEffect(() => {
     reset();
-    const saved = localStore.getItem(draftKey(pageId));
-    setCode(
-      typeof saved === 'string' && saved.length <= CODE_LIMIT
-        ? saved
-        : (exercise?.project.files[0]?.content ?? ''),
-    );
-  }, [pageId, exercise, reset]);
+    const saved = draft.load();
+    setCode(saved !== null ? saved : (exercise?.project.files[0]?.content ?? ''));
+  }, [draft, exercise, reset]);
   useEffect(() => {
     if (insert) setCode(insert.code);
   }, [insert]);
@@ -81,7 +79,14 @@ export function VerilogTask({
   const edit = (value: string) => {
     reset();
     setCode(value);
-    localStore.setItem(draftKey(pageId), value.slice(0, CODE_LIMIT));
+    const result = draft.save(value);
+    setDraftError(
+      result === 'saved'
+        ? ''
+        : result === 'too-large'
+          ? t('Черновик слишком большой. Новая версия не сохранена.')
+          : t('Не удалось сохранить черновик в браузере.'),
+    );
   };
   return (
     <div className="learn-sim">
@@ -94,7 +99,7 @@ export function VerilogTask({
             synthesisBusy={false}
             projectId={project.id!}
             theme={theme}
-            saveState="saved"
+            saveState={draftError ? 'error' : 'saved'}
             diagnostics={[]}
             onChange={edit}
             onMount={() => undefined}
@@ -123,6 +128,11 @@ export function VerilogTask({
           <span className="learn-ok">{t('Задание уже выполнено')}</span>
         ) : null}
       </div>
+      {draftError ? (
+        <p role="alert" className="learn-note">
+          {draftError}
+        </p>
+      ) : null}
       <Verdicts verdicts={run.verdicts} error={run.error} />
     </div>
   );

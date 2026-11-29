@@ -4,12 +4,14 @@ import {
   dataWriteCommands,
   decodeRegister,
   registerReadCommand,
+  registerReadLength,
   tmsCommands,
   type JtagTransport,
   type ProgrammingProgress,
 } from './gowin-jtag';
 
-const CONF_DONE_BIT = 163;
+const STATUS_BITS = 603;
+const CONF_DONE_BIT = 226;
 
 /** Cyclone IV E SRAM sequence, from the Altera SVF sequence documented in
  * openFPGALoader src/altera.cpp (programMem). RBF bytes are sent LSB first. */
@@ -112,9 +114,12 @@ export class SaylinxJtag {
       signal?.throwIfAborted();
       progress({ stage: t('Проверка результата'), percent: 98 });
       await this.shiftInstruction(0x04);
-      await this.runIdle(60);
-      await this.transport.write(registerReadCommand(864, 0));
-      const status = decodeRegister(await this.transport.readExact(109), 864);
+      await this.runIdle(50);
+      await this.transport.write(registerReadCommand(STATUS_BITS, 0));
+      const status = decodeRegister(
+        await this.transport.readExact(registerReadLength(STATUS_BITS)),
+        STATUS_BITS,
+      );
       if (!(status[CONF_DONE_BIT >>> 3] & (1 << (CONF_DONE_BIT & 7))))
         throw new Error(t('Cyclone IV не подтвердила загрузку (CONF_DONE).'));
       await this.shiftInstruction(0x03);

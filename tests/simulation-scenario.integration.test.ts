@@ -170,6 +170,8 @@ test('real Icarus applies sparse events at fractional ns, settles checks and per
         (event) => (event.time * trace.timescaleFs) / 1e6 === 3.555 && event.value === '1',
       ),
     );
+    // Closing waits for the metadata on disk; a fresh manager reads that file.
+    await manager.close();
     const restored = await new SimulationManager(root).get(result.id);
     assert.deepEqual(restored.checks, result.checks);
   } finally {

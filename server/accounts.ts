@@ -258,22 +258,45 @@ export class AccountStore {
       session.expiresAt = Math.min(session.expiresAt, limit);
   }
 
-  /** Writes the file whole through a temporary one, so a crash leaves the old or the new, never half. */
-  private save(): Promise<void> {
-    if (!this.file) return Promise.resolve();
-    const file = this.file;
-    const json = JSON.stringify(this.data);
-    this.writing = this.writing
+  private change<T>(apply: (draft: Data) => T): Promise<T> {
+    const operation = this.writing
+      .catch(() => {})
       .then(async () => {
-        await mkdir(path.dirname(file), { recursive: true });
-        const temp = `${file}.${process.pid}.tmp`;
-        await writeFile(temp, json, { mode: 0o600 });
-        await rename(temp, file);
-      })
-      .catch((error) => {
-        console.error('[accounts] не удалось сохранить файл аккаунтов', error);
+        const draft = structuredClone(this.data);
+        const result = apply(draft);
+        if (this.file) {
+          await mkdir(path.dirname(this.file), { recursive: true });
+          const temp = `${this.file}.${process.pid}.tmp`;
+          await writeFile(temp, JSON.stringify(draft), { mode: 0o600 });
+          await rename(temp, this.file);
+        }
+        // Keep request references valid and retain activity recorded during the write.
+        const sessions = new Map(this.data.sessions.map((item) => [item.tokenHash, item]));
+        for (const session of draft.sessions)
+          session.expiresAt = Math.max(
+            session.expiresAt,
+            sessions.get(session.tokenHash)?.expiresAt ?? 0,
+          );
+        const users = new Map(this.data.users.map((user) => [user.id, user]));
+        draft.users = draft.users.map((next) => {
+          const user = users.get(next.id);
+          if (!user) return next;
+          if ((user.lastActiveAt ?? 0) > (next.lastActiveAt ?? 0))
+            next.lastActiveAt = user.lastActiveAt;
+          if (!next.mustChangePassword) delete user.mustChangePassword;
+          if (next.note === undefined) delete user.note;
+          return Object.assign(user, next);
+        });
+        const classes = new Map(this.data.classes.map((group) => [group.id, group]));
+        draft.classes = draft.classes.map((next) =>
+          Object.assign(classes.get(next.id) ?? next, next),
+        );
+        this.data = draft;
+        return result;
       });
-    return this.writing;
+    this.writing = operation.then(() => {});
+    void this.writing.catch(() => {});
+    return operation;
   }
 
   /** Resolves when everything queued so far is on disk. */
@@ -281,9 +304,15 @@ export class AccountStore {
     if (this.touchTimer) {
       clearTimeout(this.touchTimer);
       this.touchTimer = null;
-      return this.save();
+      return this.change(() => {});
     }
     return this.writing;
+  }
+
+  private draftUser(draft: Data, id: string): User {
+    const user = draft.users.find((item) => item.id === id);
+    if (!user) throw new AccountError(404, 'Ученик не найден.');
+    return user;
   }
 
   get classes(): readonly ClassGroup[] {
@@ -307,28 +336,33 @@ export class AccountStore {
   }
 
   async createClass(name: string): Promise<ClassGroup> {
-    if (this.data.classes.some((item) => item.name.toLowerCase() === name.toLowerCase()))
-      throw new AccountError(409, 'Класс с таким названием уже есть.');
-    const group = { id: crypto.randomUUID(), name, createdAt: Date.now() };
-    this.data.classes.push(group);
-    await this.save();
-    return group;
+    return this.change((draft) => {
+      if (draft.classes.some((item) => item.name.toLowerCase() === name.toLowerCase()))
+        throw new AccountError(409, 'Класс с таким названием уже есть.');
+      const group = { id: crypto.randomUUID(), name, createdAt: Date.now() };
+      draft.classes.push(group);
+      return group;
+    });
   }
   async renameClass(group: ClassGroup, name: string): Promise<void> {
-    if (
-      this.data.classes.some(
-        (item) => item.id !== group.id && item.name.toLowerCase() === name.toLowerCase(),
+    await this.change((draft) => {
+      if (
+        draft.classes.some(
+          (item) => item.id !== group.id && item.name.toLowerCase() === name.toLowerCase(),
+        )
       )
-    )
-      throw new AccountError(409, 'Класс с таким названием уже есть.');
-    group.name = name;
-    await this.save();
+        throw new AccountError(409, 'Класс с таким названием уже есть.');
+      const current = draft.classes.find((item) => item.id === group.id);
+      if (!current) throw new AccountError(404, 'Класс не найден.');
+      current.name = name;
+    });
   }
   /** Learners stay, without a class. */
   async deleteClass(group: ClassGroup): Promise<void> {
-    this.data.classes = this.data.classes.filter((item) => item.id !== group.id);
-    for (const user of this.data.users) if (user.classId === group.id) user.classId = null;
-    await this.save();
+    await this.change((draft) => {
+      draft.classes = draft.classes.filter((item) => item.id !== group.id);
+      for (const user of draft.users) if (user.classId === group.id) user.classId = null;
+    });
   }
 
   async createUser(
@@ -351,59 +385,77 @@ export class AccountStore {
       attempts: [],
     };
     if (extra.mustChangePassword) user.mustChangePassword = true;
-    // The check above ran before the hash: look again so two requests cannot take one login.
-    if (this.findByLogin(login)) throw new AccountError(409, 'Такой логин уже занят.');
-    this.data.users.push(user);
-    await this.save();
-    return user;
+    return this.change((draft) => {
+      if (draft.users.some((item) => item.login.toLowerCase() === login.toLowerCase()))
+        throw new AccountError(409, 'Такой логин уже занят.');
+      if (user.classId && !draft.classes.some((group) => group.id === user.classId))
+        throw new AccountError(400, 'Такого класса нет.');
+      draft.users.push(user);
+      return user;
+    });
   }
 
   async setPassword(user: User, password: string, temporary: boolean): Promise<void> {
-    Object.assign(user, await hashPassword(password));
-    if (temporary) user.mustChangePassword = true;
-    else delete user.mustChangePassword;
-    // Every other login of this account ends with the password.
-    this.data.sessions = this.data.sessions.filter((session) => session.userId !== user.id);
-    await this.save();
+    const credentials = await hashPassword(password);
+    await this.change((draft) => {
+      const next = this.draftUser(draft, user.id);
+      Object.assign(next, credentials);
+      if (temporary) next.mustChangePassword = true;
+      else delete next.mustChangePassword;
+      draft.sessions = draft.sessions.filter((session) => session.userId !== user.id);
+    });
   }
 
   async update(
     user: User,
     changes: { displayName?: string; classId?: string | null; note?: string },
   ): Promise<void> {
-    if (changes.displayName !== undefined) user.displayName = changes.displayName;
-    if (changes.classId !== undefined) user.classId = changes.classId;
-    if (changes.note !== undefined) {
-      if (changes.note) user.note = changes.note;
-      else delete user.note;
-    }
-    await this.save();
+    await this.change((draft) => {
+      const next = this.draftUser(draft, user.id);
+      if (changes.displayName !== undefined) next.displayName = changes.displayName;
+      if (changes.classId !== undefined) {
+        if (changes.classId && !draft.classes.some((group) => group.id === changes.classId))
+          throw new AccountError(400, 'Такого класса нет.');
+        next.classId = changes.classId;
+      }
+      if (changes.note !== undefined) {
+        if (changes.note) next.note = changes.note;
+        else delete next.note;
+      }
+    });
   }
 
   async deleteUser(user: User): Promise<void> {
-    this.data.users = this.data.users.filter((item) => item.id !== user.id);
-    this.data.sessions = this.data.sessions.filter((session) => session.userId !== user.id);
-    await this.save();
+    await this.change((draft) => {
+      draft.users = draft.users.filter((item) => item.id !== user.id);
+      draft.sessions = draft.sessions.filter((session) => session.userId !== user.id);
+    });
   }
 
-  async startSession(user: User): Promise<string> {
+  async startSession(user: User, expectedHash = user.hash): Promise<string> {
     const token = crypto.randomBytes(32).toString('hex');
-    const now = Date.now();
-    this.data.sessions = this.data.sessions.filter((session) => session.expiresAt > now);
-    this.data.sessions.push({
-      tokenHash: sha256(token),
-      userId: user.id,
-      expiresAt: now + SESSION_TTL_MS,
+    return this.change((draft) => {
+      const next = draft.users.find((item) => item.id === user.id);
+      if (!next || next.hash !== expectedHash)
+        throw new AccountError(401, 'Неверный логин или пароль.');
+      const now = Date.now();
+      draft.sessions = draft.sessions.filter((session) => session.expiresAt > now);
+      draft.sessions.push({
+        tokenHash: sha256(token),
+        userId: user.id,
+        expiresAt: now + SESSION_TTL_MS,
+      });
+      next.lastActiveAt = now;
+      return token;
     });
-    user.lastActiveAt = now;
-    await this.save();
-    return token;
   }
 
   async endSession(token: string): Promise<void> {
     const hash = sha256(token);
-    this.data.sessions = this.data.sessions.filter((session) => session.tokenHash !== hash);
-    await this.save();
+    if (!this.data.sessions.some((session) => session.tokenHash === hash)) return;
+    await this.change((draft) => {
+      draft.sessions = draft.sessions.filter((session) => session.tokenHash !== hash);
+    });
   }
 
   /** The user of a token. A live session is extended to two hours from this request. */
@@ -412,10 +464,7 @@ export class AccountStore {
     const hash = sha256(token);
     const session = this.data.sessions.find((item) => item.tokenHash === hash);
     if (!session) return undefined;
-    if (session.expiresAt <= now) {
-      this.data.sessions = this.data.sessions.filter((item) => item !== session);
-      return undefined;
-    }
+    if (session.expiresAt <= now) return undefined;
     session.expiresAt = now + SESSION_TTL_MS;
     const user = this.findById(session.userId);
     if (user && now - (user.lastActiveAt ?? 0) > ACTIVE_TOUCH_MS) user.lastActiveAt = now;
@@ -428,41 +477,47 @@ export class AccountStore {
     if (this.touchTimer || !this.file) return;
     this.touchTimer = setTimeout(() => {
       this.touchTimer = null;
-      void this.save();
+      void this.change(() => {}).catch((error: unknown) => {
+        console.error('[accounts] не удалось сохранить файл аккаунтов', error);
+      });
     }, SESSION_SAVE_DELAY_MS);
     this.touchTimer.unref?.();
   }
 
   /** Merges the learner's copy into the stored one and returns everything stored. */
   async syncProgress(user: User, incoming: WireProgress): Promise<WireProgress> {
-    for (const [bookId, book] of Object.entries(incoming))
-      user.books[bookId] = mergeBook(user.books[bookId] ?? emptyWireBook(), book);
-    await this.save();
-    return user.books;
+    return this.change((draft) => {
+      const next = this.draftUser(draft, user.id);
+      for (const [bookId, book] of Object.entries(incoming))
+        next.books[bookId] = mergeBook(next.books[bookId] ?? emptyWireBook(), book);
+      return next.books;
+    });
   }
 
   async addAttempt(user: User, attempt: Attempt): Promise<void> {
-    user.attempts.push(attempt);
-    if (user.attempts.length > ATTEMPTS_KEPT)
-      user.attempts.splice(0, user.attempts.length - ATTEMPTS_KEPT);
-    // Old code is dropped first: the file stays small however long a learner tries.
-    for (const old of user.attempts.slice(0, -ATTEMPTS_WITH_CODE)) delete old.code;
-    user.lastActiveAt = attempt.at;
-    await this.save();
+    await this.change((draft) => {
+      const next = this.draftUser(draft, user.id);
+      next.attempts.push(attempt);
+      if (next.attempts.length > ATTEMPTS_KEPT)
+        next.attempts.splice(0, next.attempts.length - ATTEMPTS_KEPT);
+      for (const old of next.attempts.slice(0, -ATTEMPTS_WITH_CODE)) delete old.code;
+      next.lastActiveAt = attempt.at;
+    });
   }
 
   /** The teacher credits a page, with a comment. A page already done keeps its time. */
   async credit(user: User, bookId: string, pageId: string, note: string): Promise<void> {
-    const book = (user.books[bookId] ??= emptyWireBook());
-    const have = book.done[pageId];
-    const entry: { at: number; by: 'teacher'; note?: string } = {
-      at: have?.at ?? Date.now(),
-      by: 'teacher',
-    };
-    if (note) entry.note = note;
-    book.done[pageId] = entry;
-    delete book.skipped[pageId];
-    await this.save();
+    await this.change((draft) => {
+      const next = this.draftUser(draft, user.id);
+      const book = (next.books[bookId] ??= emptyWireBook());
+      const entry: { at: number; by: 'teacher'; note?: string } = {
+        at: book.done[pageId]?.at ?? Date.now(),
+        by: 'teacher',
+      };
+      if (note) entry.note = note;
+      book.done[pageId] = entry;
+      delete book.skipped[pageId];
+    });
   }
 }
 
@@ -675,13 +730,14 @@ export function createAccountsRouter(
       const user = store.findByLogin(login);
       const password = typeof input.password === 'string' ? input.password.slice(0, 128) : '';
       // A missing account costs the same time as a wrong password.
-      const ok = await checkPassword(user ?? fakeUser, password);
+      const credentials = user ? { salt: user.salt, hash: user.hash } : fakeUser;
+      const ok = await checkPassword(credentials, password);
       if (!user || !ok) {
         // Only failures count: a class that signs in together from one address is not a flood.
         keys.forEach((key) => limiter.hit(key));
         throw new AccountError(401, 'Неверный логин или пароль.');
       }
-      setSessionCookie(req, res, await store.startSession(user), SESSION_TTL_MS);
+      setSessionCookie(req, res, await store.startSession(user, credentials.hash), SESSION_TTL_MS);
       res.json({ user: publicUser(user) });
     }),
   );

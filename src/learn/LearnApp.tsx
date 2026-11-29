@@ -335,11 +335,16 @@ function DesignDesk({
   insert: { code: string; stamp: number } | null;
   onResult: (result: RunResult) => void;
 }) {
+  const { status, user } = useAccount();
+  const owner = user?.id ?? null;
   const task = page.task;
+  if (status === 'loading' && (task?.kind === 'sim' || task?.kind === 'circuit')) return null;
   if (task?.kind === 'sim')
     return (
       <VerilogTask
+        key={JSON.stringify([owner, page.id])}
         pageId={page.id}
+        owner={owner}
         lessonId={task.lessonId}
         given={task.exercise}
         solved={done}
@@ -349,7 +354,14 @@ function DesignDesk({
     );
   if (task?.kind === 'circuit')
     return (
-      <SchematicTask pageId={page.id} exercise={task.exercise} solved={done} onResult={onResult} />
+      <SchematicTask
+        key={JSON.stringify([owner, page.id])}
+        owner={owner}
+        pageId={page.id}
+        exercise={task.exercise}
+        solved={done}
+        onResult={onResult}
+      />
     );
   return (
     <div className="desk-empty">

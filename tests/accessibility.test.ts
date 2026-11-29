@@ -1,3 +1,4 @@
+import { preventNativePinch } from '../src/lib/no-page-zoom';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
@@ -119,4 +120,17 @@ test('workspace styles have a 12px floor for labels and diagram text', () => {
     for (const match of sizes)
       assert.ok(Number(match[1] ?? match[2]) >= 12, `${file.pathname}: ${match[0]}`);
   }
+});
+
+test('native pinch is cancelled only on the interactive drawing surface', () => {
+  const canvas = new EventTarget();
+  const text = new EventTarget();
+  const detach = preventNativePinch(canvas);
+  for (const name of ['gesturestart', 'gesturechange', 'gestureend']) {
+    const gesture = () => new Event(name, { cancelable: true });
+    assert.equal(text.dispatchEvent(gesture()), true);
+    assert.equal(canvas.dispatchEvent(gesture()), false);
+  }
+  detach();
+  assert.equal(canvas.dispatchEvent(new Event('gesturestart', { cancelable: true })), true);
 });

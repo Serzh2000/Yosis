@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -28,15 +28,28 @@ test('the cache keeps finished bitstreams, rejects truncated ones and drops the 
     assert.equal(await cache.find('a'.repeat(64)), undefined);
     for (const [index, key] of ['1', '2', '3'].entries()) {
       await writeFile(source, image(index));
-      await cache.store(key.repeat(64), source);
+      const digest = sha(image(index));
+      await cache.store(key.repeat(64), source, digest);
       const old = new Date(Date.now() - (10 - index) * 1000);
-      await utimes(path.join(dir, 'cache', `${key.repeat(64)}.rbf`), old, old).catch(() => {});
+      await utimes(path.join(dir, 'cache', `${key.repeat(64)}.${digest}.rbf`), old, old).catch(
+        () => {},
+      );
     }
     assert.equal(await cache.find('1'.repeat(64)), undefined, 'the oldest is dropped');
     const hit = await cache.find('3'.repeat(64));
     assert.equal(hit?.sha256, sha(image(2)));
-    await writeFile(path.join(dir, 'cache', `${'4'.repeat(64)}.rbf`), new Uint8Array(10));
+    assert.ok(hit);
+    await writeFile(hit.file, image(42));
+    assert.equal(await cache.find('3'.repeat(64)), undefined);
+    await assert.rejects(stat(hit.file), { code: 'ENOENT' });
+    const truncated = path.join(dir, 'cache', `${'4'.repeat(64)}.${sha(image(2))}.rbf`);
+    await writeFile(truncated, new Uint8Array(10));
     assert.equal(await cache.find('4'.repeat(64)), undefined);
+    await assert.rejects(stat(truncated), { code: 'ENOENT' });
+    const legacy = path.join(dir, 'cache', `${'5'.repeat(64)}.rbf`);
+    await writeFile(legacy, image(0));
+    assert.equal(await cache.find('5'.repeat(64)), undefined);
+    await assert.rejects(stat(legacy), { code: 'ENOENT' });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

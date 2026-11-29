@@ -16,10 +16,16 @@ export function sanitizeSdc(source: string): { text: string; skipped: string[] }
       skipped.push(line);
       continue;
     }
-    const period = /-period\s+([0-9.]+)/.exec(line)?.[1];
+    const period = /(?:^|\s)-period\s+(\S+)/.exec(line)?.[1];
     const target = /\[\s*get_(ports|nets)\s+(?:\{([^}]+)\}|([^\s\]]+))\s*\]/.exec(line);
     // «1.2.3», «.» or a zero period would make nextpnr stop with an error of its own.
-    if (!period || !(Number(period) > 0) || !target) {
+    if (
+      !period ||
+      !/^\+?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(period) ||
+      !Number.isFinite(Number(period)) ||
+      Number(period) <= 0 ||
+      !target
+    ) {
       skipped.push(line);
       continue;
     }
@@ -146,4 +152,28 @@ export function pllClockConstraints(
     }
   }
   return lines.length ? `${lines.join('\n')}\n` : '';
+}
+
+export function prepareSdc(
+  files: readonly { name: string; content: string }[],
+  flat: string,
+  top: string,
+  report: (text: string) => void,
+): string {
+  const sdcFiles = files.filter((file) => file.name.endsWith('.sdc'));
+  let userSdc = '';
+  for (const sdcFile of sdcFiles) {
+    const reduced = sanitizeSdc(sdcFile.content);
+    userSdc += retargetToBufferNets(reduced.text, flat, top, (port) =>
+      report(
+        `\nПредупреждение: в ${sdcFile.name} порт ${port} не найден среди входов проекта, ограничение для него не применено.\n`,
+      ),
+    );
+    if (reduced.text) report('\nSDC: ' + sdcFile.name + '\n');
+    if (reduced.skipped.length)
+      report(
+        `\nПредупреждение: из ${sdcFile.name} применены только create_clock; пропущены команды: ${reduced.skipped.join('; ')}\n`,
+      );
+  }
+  return userSdc;
 }

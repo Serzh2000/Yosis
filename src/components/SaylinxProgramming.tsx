@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Download, ExternalLink, Usb, Workflow } from 'lucide-react';
 import type { Project } from '../../shared/types';
 import { SAYLINX_RBF_BYTES, type SaylinxBuildResult } from '../../shared/saylinx-programming';
@@ -29,8 +29,7 @@ export function SaylinxProgramming({ project }: { project: Project }) {
   const [available, setAvailable] = useState<boolean>();
   const [demoOnly, setDemoOnly] = useState(false);
   const [job, setJob] = useState<SaylinxBuildResult>();
-  const [builtSource, setBuiltSource] = useState('');
-  const [image, setImage] = useState<Uint8Array>();
+  const [image, setImage] = useState<{ source: string; bytes: Uint8Array }>();
   const [device, setDevice] = useState<WebUsbDevice>();
   const [idCode, setIdCode] = useState<number>();
   const [progress, setProgress] = useState<ProgrammingProgress>();
@@ -38,8 +37,14 @@ export function SaylinxProgramming({ project }: { project: Project }) {
   const [error, setError] = useState('');
   const work = useRef<AbortController>(null);
   const source = JSON.stringify([project.id, project.top, project.files]);
-  const canLoad = !!image && builtSource === source;
+  const currentSource = useRef(source);
+  const canLoad = image?.source === source;
   const usbAvailable = !!webUsb();
+
+  useLayoutEffect(() => {
+    currentSource.current = source;
+  }, [source]);
+  useLayoutEffect(() => () => work.current?.abort(), []);
 
   useEffect(() => {
     const check = new AbortController();
@@ -54,10 +59,7 @@ export function SaylinxProgramming({ project }: { project: Project }) {
         if (!check.signal.aborted) setAvailable(false);
       },
     );
-    return () => {
-      check.abort();
-      work.current?.abort();
-    };
+    return () => check.abort();
   }, []);
 
   function begin(kind: 'build' | 'usb') {
@@ -104,8 +106,7 @@ export function SaylinxProgramming({ project }: { project: Project }) {
       const hash = Array.from(digest, (value) => value.toString(16).padStart(2, '0')).join('');
       if (hash !== result.sha256) throw new Error(t('Контрольная сумма битстрима не совпала.'));
       signal.throwIfAborted();
-      setBuiltSource(source);
-      setImage(bytes);
+      setImage({ source, bytes });
     } catch (cause) {
       if (!signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -129,8 +130,12 @@ export function SaylinxProgramming({ project }: { project: Project }) {
       transport = await UsbBlasterWebUsbTransport.open(selected);
       signal.throwIfAborted();
       const jtag = new SaylinxJtag(transport);
-      if (action === 'program' && image && canLoad) {
-        await jtag.program(image, setProgress, signal);
+      if (action === 'program') {
+        if (!image || image.source !== currentSource.current) {
+          setError(t('Проект изменился. Соберите его снова перед загрузкой.'));
+          return;
+        }
+        await jtag.program(image.bytes, setProgress, signal);
       } else {
         const id = await jtag.probe();
         signal.throwIfAborted();

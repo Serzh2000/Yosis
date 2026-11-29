@@ -1,6 +1,6 @@
 // @ts-check
 import { TextDecoder, stripVTControlCharacters } from 'node:util';
-import { compatibleProject, readCommand } from './verilog-compat.mjs';
+import { compatibleProject, readCommand, reportRealParameters } from './verilog-compat.mjs';
 import { createWorkerChannel, loadYosys } from './worker-ipc.mjs';
 
 const { send, disconnect } =
@@ -22,8 +22,7 @@ async function check(
   };
   try {
     const runYosys = await loadYosys();
-    // The same rewrites as for synthesis; the notes belong to the build log, not to a check.
-    const project = compatibleProject(original, () => {});
+    const project = compatibleProject(original, (text) => send({ type: 'log', text }));
     const files = Object.create(null);
     for (const file of project.files) {
       const components = file.name.split('/'),
@@ -55,6 +54,7 @@ async function check(
     });
     send({ type: 'success' });
   } catch (error) {
+    reportRealParameters(original, (text) => send({ type: 'log', text }));
     const message = error instanceof Error ? error.message : String(error);
     // A worker that ran out of stack or memory is not trusted with the next check.
     fatal = /RangeError|out of memory|unreachable|call stack/i.test(message);

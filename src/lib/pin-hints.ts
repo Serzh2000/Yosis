@@ -200,11 +200,15 @@ export function pinDetails(
   };
 }
 
-function numericRange(text: string): { low: number; width: number } | null {
+type PortRange = { low: number; width: number };
+type PortDeclaration = PlannerSignal & { range: PortRange | null };
+
+function numericRange(text: string): PortRange | null {
   const match = /^\[\s*(\d+)\s*:\s*(\d+)\s*\]$/.exec(text.trim());
   if (!match) return null;
   const a = Number(match[1]);
   const b = Number(match[2]);
+  if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b)) return null;
   return { low: Math.min(a, b), width: Math.abs(a - b) + 1 };
 }
 function stripComments(text: string) {
@@ -223,7 +227,7 @@ function matchingParen(text: string, open: number): number {
  * Read the ports of the top module from the Verilog text (ANSI-style header, numeric ranges only),
  * so that the list is useful before the first synthesis. Returns null when unsure.
  */
-export function parsePortsFromSource(project: Project): PlannerSignal[] | null {
+export function parsePortDeclarations(project: Project): PortDeclaration[] | null {
   for (const file of project.files.filter((item) => /\.(v|sv)$/i.test(item.name))) {
     const text = stripComments(file.content);
     const header = new RegExp(`\\bmodule\\s+${project.top.replace(/[$]/g, '\\$')}\\b`).exec(text);
@@ -253,9 +257,9 @@ export function parsePortsFromSource(project: Project): PlannerSignal[] | null {
         start = i + 1;
       }
     }
-    const signals: PlannerSignal[] = [];
+    const ports: PortDeclaration[] = [];
     let direction: PlannerSignal['direction'] | null = null;
-    let range: { low: number; width: number } | null = null;
+    let range: PortRange | null = null;
     for (const raw of items) {
       let item = raw.trim();
       if (!item) continue;
@@ -273,12 +277,25 @@ export function parsePortsFromSource(project: Project): PlannerSignal[] | null {
       }
       const name = /^([A-Za-z_][A-Za-z0-9_$]*)\s*(?:=.*)?$/s.exec(item);
       if (!direction || !name) return null;
-      if (!range) signals.push({ name: name[1], direction });
-      else
-        for (let bit = 0; bit < range.width; bit++)
-          signals.push({ name: `${name[1]}[${range.low + bit}]`, direction });
+      ports.push({ name: name[1], direction, range });
     }
-    return signals;
+    return ports;
   }
   return null;
+}
+
+export function expandPortDeclarations(ports: PortDeclaration[]): PlannerSignal[] {
+  const signals: PlannerSignal[] = [];
+  for (const { name, direction, range } of ports) {
+    if (!range) signals.push({ name, direction });
+    else
+      for (let bit = 0; bit < range.width; bit++)
+        signals.push({ name: `${name}[${range.low + bit}]`, direction });
+  }
+  return signals;
+}
+
+export function parsePortsFromSource(project: Project): PlannerSignal[] | null {
+  const declarations = parsePortDeclarations(project);
+  return declarations && expandPortDeclarations(declarations);
 }

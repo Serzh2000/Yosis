@@ -26,6 +26,7 @@ export function newFileContent(name: string): string {
   if (name.endsWith('.cst'))
     return '// IO_LOC "port_name" номер_вывода_FPGA;\n// IO_PORT "port_name" IO_TYPE=LVCMOS33;\n';
   if (name.endsWith('.qsf')) return '# set_location_assignment PIN_E1 -to clk\n';
+  if (name.endsWith('.sdc')) return '# create_clock -name clk -period 20 [get_ports {clk}]\n';
   if (/\.(vh|svh)$/.test(name)) return '// Общие параметры и определения Verilog\n';
   return `module ${moduleNameForFile(name)} (\n    // Добавьте входы и выходы\n);\n\nendmodule\n`;
 }

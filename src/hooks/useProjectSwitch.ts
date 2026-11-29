@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import type { Dispatch, RefObject, SetStateAction } from 'react';
+import type { RefObject } from 'react';
 import type { Project } from '../../shared/types';
 import { identifyProject } from '../lib/projects';
 import { t } from '../../shared/i18n';
@@ -14,7 +14,7 @@ export function useProjectSwitch({
   busyRef,
   flushSave,
   resetBuild,
-  setProject,
+  selectProject,
   invalidatePendingImports,
   onOpened,
   onError,
@@ -22,7 +22,7 @@ export function useProjectSwitch({
   busyRef: RefObject<boolean>;
   flushSave: () => Promise<unknown>;
   resetBuild: () => void;
-  setProject: Dispatch<SetStateAction<Project>>;
+  selectProject: (project: Project) => void;
   invalidatePendingImports: () => void;
   /** Вызывается после установки нового проекта; должна быть стабильной (useCallback). */
   onOpened: (project: Project) => void;
@@ -44,14 +44,14 @@ export function useProjectSwitch({
           return;
         }
       }
-      const identified = identifyProject(next);
+      const identified = next.id ? next : identifyProject(next);
       resetBuild();
-      setProject(identified);
+      selectProject(identified);
       setProjectSession((value) => value + 1);
       onOpened(identified);
       onError('');
     },
-    [busyRef, invalidatePendingImports, flushSave, resetBuild, setProject, onOpened, onError],
+    [busyRef, invalidatePendingImports, flushSave, resetBuild, selectProject, onOpened, onError],
   );
   return { openProject, projectSession };
 }

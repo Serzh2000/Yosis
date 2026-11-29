@@ -4,10 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { BuildManager } from './builds';
 import { SimulationManager } from './simulations';
 import { PhysicalManager } from './physical';
-import { SaylinxBuildManager } from './saylinx-builds';
+import { allowsLocalQuartus, SaylinxBuildManager } from './saylinx-builds';
 import { RequestError, validateProject, validateSimulationConfig } from './validation';
 import {
   ApiSecurity,
+  LOOPBACK_HOSTS,
   createJobLimits,
   claimJob,
   requireJobOwner,
@@ -21,7 +22,6 @@ import { SyntaxManager } from './syntax';
 import { LabManager } from './lab';
 import { AccountStore, createAccountsRouter, ensureTeacher, resolveAccountsFile } from './accounts';
 
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const DEVELOPMENT_ORIGINS = new Set(['http://127.0.0.1:5173', 'http://localhost:5173']);
 
 export function createApp(
@@ -31,7 +31,10 @@ export function createApp(
   physical = new PhysicalManager(path.join(path.dirname(manager.root), '.physical'), manager),
   options: ApiOptions = environmentApiOptions(),
   accounts?: AccountStore,
-  saylinx = new SaylinxBuildManager(path.join(path.dirname(manager.root), '.saylinx-builds')),
+  saylinx = new SaylinxBuildManager(
+    path.join(path.dirname(manager.root), '.saylinx-builds'),
+    allowsLocalQuartus(process.env.YOSIS_LISTEN_HOST ?? '127.0.0.1', options),
+  ),
 ) {
   const app = express();
   const security = new ApiSecurity(options);
@@ -389,7 +392,10 @@ export function startServer() {
   const manager = new BuildManager(path.join(dataDirectory, '.builds'));
   const simulations = new SimulationManager(path.join(dataDirectory, '.simulations'));
   const physical = new PhysicalManager(path.join(dataDirectory, '.physical'), manager);
-  const saylinx = new SaylinxBuildManager(path.join(dataDirectory, '.saylinx-builds'));
+  const saylinx = new SaylinxBuildManager(
+    path.join(dataDirectory, '.saylinx-builds'),
+    allowsLocalQuartus(host, options),
+  );
   if (process.env.YOSIS_PREWARM !== '0') {
     manager.prewarm();
   }

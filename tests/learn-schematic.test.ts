@@ -1,3 +1,6 @@
+import { resolveConnections } from '../src/components/lab/reference/bridge';
+import { judgeBench } from '../src/learn/BenchTask';
+import type { LabLayout } from '../src/lib/lab/runtime';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { previewInit, previewSetInput, previewSettle } from '../shared/circuit-eval';
@@ -128,4 +131,30 @@ test('the starter of a circuit page is empty of logic and compiles once it is wi
     for (const item of task.exercise.cases)
       assert.deepEqual(Object.keys(item.inputs).sort(), inputs.sort(), page.id);
   }
+});
+
+test('the LED lesson requires signal, power and ground on the same module', () => {
+  const page = books.flatMap(flattenBook).find(({ page }) => page.id === 'led-first')?.page;
+  assert.equal(page?.task?.kind, 'build');
+  if (page?.task?.kind !== 'build') throw new Error('Missing LED exercise');
+  const task = page.task;
+  const parts: LabLayout['parts'] = ['a', 'b'].map((uid) => ({
+    uid,
+    def: 'led',
+    opts: {},
+    turn: 0,
+    x: 600,
+    y: 400,
+  }));
+  const vcc = { id: 'v', from: 'a:VCC', to: 'board:3V3' };
+  const gnd = { id: 'g', from: 'a:GND', to: 'board:GND' };
+  const signal = { id: 's', from: 'a:A', to: 'board:75' };
+  const done = (wires: LabLayout['wires']) => {
+    const layout = { parts, wires };
+    return judgeBench(task, { layout, connections: resolveConnections(layout) }).done;
+  };
+  assert.equal(done([vcc, gnd]), false);
+  assert.equal(done([vcc, gnd, { ...signal, to: 'board:GND' }]), false);
+  assert.equal(done([vcc, gnd, { ...signal, from: 'b:A' }]), false);
+  assert.equal(done([vcc, gnd, signal]), true);
 });

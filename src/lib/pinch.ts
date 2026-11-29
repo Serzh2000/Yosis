@@ -1,4 +1,5 @@
 import { zoomCanvas, type CanvasView } from './canvas-view';
+import { preventNativePinch } from './no-page-zoom';
 
 /**
  * Two-finger pinch/pan on an SVG surface. Runs in the capture phase and swallows the pointer
@@ -54,11 +55,13 @@ export function attachPinch(
     if (start) event.stopPropagation();
     if (touches.size < 2) start = null;
   };
+  const releasePinch = preventNativePinch(surface);
   surface.addEventListener('pointerdown', down, true);
   surface.addEventListener('pointermove', move, true);
   surface.addEventListener('pointerup', up, true);
   surface.addEventListener('pointercancel', up, true);
   return () => {
+    releasePinch();
     surface.removeEventListener('pointerdown', down, true);
     surface.removeEventListener('pointermove', move, true);
     surface.removeEventListener('pointerup', up, true);

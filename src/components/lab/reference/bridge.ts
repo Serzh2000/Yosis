@@ -1,5 +1,5 @@
 import { partById, propValue } from '../../../lib/lab/catalog';
-import { terminalPad, padTerminal, BOARD_TERMINAL } from '../../../lib/lab/pads';
+import { terminalPad, padTerminal, BOARD_TERMINAL, boardNet } from '../../../lib/lab/pads';
 import type { LabLayout, LabPart, ResolvedWire } from '../../../lib/lab/runtime';
 import { breadboardJoins } from './shared/breadboard';
 import { partCatalog } from './shared/catalog';
@@ -61,7 +61,8 @@ export interface Connections {
 export function resolveConnections(layout: LabLayout): Connections {
   const parts = layout.parts.map(circuitPart);
   const parent = new Map<string, string>();
-  const find = (node: string): string => {
+  const find = (terminal: string): string => {
+    const node = boardNet(terminal);
     let root = node;
     while (parent.has(root) && parent.get(root) !== root) root = parent.get(root)!;
     parent.set(node, root);

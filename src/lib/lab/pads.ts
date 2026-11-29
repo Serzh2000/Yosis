@@ -26,16 +26,20 @@ export const headerByFpga = new Map(HEADER.map((pad) => [pad.fpga, pad] as const
 
 /** The prefix of the terminals of the FPGA board in wires: `board:75`, `board:3V3`. */
 export const BOARD_TERMINAL = 'board';
-/** The terminal of a pad. Every supply pad of one kind is the same terminal: there is one 3V3. */
+/** The first pad keeps the original terminal id for saved wires. */
 export const padTerminal = (fpga: number): string => {
-  const rail = headerByFpga.get(fpga)?.rail;
-  return `${BOARD_TERMINAL}:${rail ?? fpga}`;
+  const pad = headerByFpga.get(fpga);
+  if (!pad?.rail) return `${BOARD_TERMINAL}:${fpga}`;
+  const first = HEADER.find((item) => item.rail === pad.rail);
+  const suffix = first === pad ? '' : `@${pad.row}-${pad.index}`;
+  return `${BOARD_TERMINAL}:${pad.rail}${suffix}`;
 };
-/** The pad a board terminal stands for; a supply terminal stands for its first pad. */
-export function terminalPad(terminal: string): Pad | undefined {
-  if (!terminal.startsWith(`${BOARD_TERMINAL}:`)) return undefined;
-  const name = terminal.slice(BOARD_TERMINAL.length + 1);
-  const rail = HEADER.find((pad) => pad.rail === name);
-  return rail ?? headerByFpga.get(Number(name));
+const padsByTerminal = new Map(HEADER.map((pad) => [padTerminal(pad.fpga), pad]));
+export const terminalPad = (terminal: string): Pad | undefined => padsByTerminal.get(terminal);
+
+/** Contacts on the same rail share one electrical net. */
+export function boardNet(terminal: string): string {
+  const rail = terminalPad(terminal)?.rail;
+  return rail ? `${BOARD_TERMINAL}:${rail}` : terminal;
 }
 export const padLabel = (pad: Pad) => pad.rail ?? String(pad.fpga);

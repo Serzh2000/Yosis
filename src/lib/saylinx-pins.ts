@@ -3,13 +3,16 @@ import {
   saylinxConfigurationPins,
   saylinxDedicatedPins,
   saylinxResourceByPin,
-  type PinDirection,
   type SaylinxResource,
 } from '../../shared/saylinx-board';
 import type { Project, SourceFile } from '../../shared/types';
 import { t } from '../../shared/i18n';
-import { parsePortsFromSource } from './pin-hints';
-import { readSaylinxConstraints, saylinxPinStatement } from './saylinx';
+import { expandPortDeclarations, parsePortDeclarations } from './pin-hints';
+import {
+  readSaylinxConstraints,
+  saylinxPinStatement,
+  saylinxSignalName,
+} from './saylinx-constraints';
 
 /** The name of a board resource in the current language. */
 export function resourceLabel(resource: SaylinxResource): string {
@@ -25,9 +28,14 @@ export interface PinIssue {
 
 const isQsf = (file: SourceFile) => file.name.endsWith('.qsf');
 
-/** Ports of the top module with their directions; null when the header cannot be read. */
-export function saylinxPorts(project: Project): { name: string; direction: PinDirection }[] | null {
-  return parsePortsFromSource(project);
+export const SAYLINX_PORT_LIMIT = 512;
+
+export function saylinxPortPlan(project: Project) {
+  const declarations = parsePortDeclarations(project);
+  const count = declarations?.reduce((total, { range }) => total + (range?.width ?? 1), 0) ?? 0;
+  const tooMany = count > SAYLINX_PORT_LIMIT;
+  const ports = declarations && !tooMany ? expandPortDeclarations(declarations) : null;
+  return { declarations, ports, tooMany };
 }
 
 function pinLine(signal: string, pin: string) {
@@ -43,6 +51,8 @@ export function assignSaylinxPin(
   signal: string,
   pin: string,
 ): { files: SourceFile[]; displaced?: string } {
+  if (!saylinxSignalName.test(signal))
+    throw new Error(t('Введите имя порта без пробелов, например led или led[1].'));
   let displaced: string | undefined;
   let home: string | undefined;
   const cleaned = files.map((file) => {
@@ -86,11 +96,20 @@ export function releaseSaylinxPin(files: SourceFile[], signal: string): SourceFi
 }
 
 /** Problems of the current pin plan: ports and pins that cannot work together on this board. */
-export function checkSaylinxPins(project: Project): PinIssue[] {
+export function checkSaylinxPins(
+  project: Project,
+  pins = readSaylinxConstraints(project.files).pins,
+  { declarations, ports } = saylinxPortPlan(project),
+): PinIssue[] {
   const issues: PinIssue[] = [];
-  const { pins } = readSaylinxConstraints(project.files);
-  const ports = saylinxPorts(project);
-  const direction = new Map(ports?.map((port) => [port.name, port.direction]));
+  const byName = new Map(declarations?.map((port) => [port.name, port]));
+  const direction = (signal: string) => {
+    const indexed = /^(.*)\[(0|[1-9]\d*)\]$/.exec(signal);
+    const port = byName.get(indexed?.[1] ?? signal);
+    if (!port?.range) return indexed ? undefined : port?.direction;
+    const bit = indexed ? Number(indexed[2]) - port.range.low : -1;
+    if (bit >= 0 && bit < port.range.width) return port.direction;
+  };
   for (const { signal, pin } of pins) {
     const dedicated = saylinxDedicatedPins[pin];
     if (dedicated) {
@@ -119,7 +138,8 @@ export function checkSaylinxPins(project: Project): PinIssue[] {
           },
         ),
       });
-    if (ports && !direction.has(signal))
+    const port = direction(signal);
+    if (declarations && !port)
       issues.push({
         level: 'error',
         signal,
@@ -140,7 +160,6 @@ export function checkSaylinxPins(project: Project): PinIssue[] {
         });
       continue;
     }
-    const port = direction.get(signal);
     if (port && !directionFits(port, resource.direction))
       issues.push({
         level: 'error',

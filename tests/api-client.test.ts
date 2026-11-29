@@ -1,3 +1,4 @@
+import { api as accounts } from '../src/learn/account/api';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -127,4 +128,19 @@ test('external requests bypass the session gate and use the current global fetch
   assert.deepEqual(calls, ['/api/session', 'http://127.0.0.1:3211/health']);
   session.resolve(Response.json({}));
   await opening;
+});
+
+test('account sign-out requires an explicit successful acknowledgement', async (context) => {
+  let outcome: Response | null = null;
+  context.mock.method(globalThis, 'fetch', async () => {
+    if (!outcome) throw new Error('offline');
+    return outcome;
+  });
+  await assert.rejects(accounts.logout(), { status: 0 });
+  outcome = Response.json({ error: 'write failed' }, { status: 500 });
+  await assert.rejects(accounts.logout(), { status: 500 });
+  outcome = new Response('<html>');
+  await assert.rejects(accounts.logout(), { status: 0 });
+  outcome = Response.json({ ok: true });
+  await accounts.logout();
 });

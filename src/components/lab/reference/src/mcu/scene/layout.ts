@@ -1,6 +1,7 @@
 // Physical layout of the bench in millimetres. Pure data, no three.js, so it can be unit-tested.
 // World axes: x to the right, y up, z towards the viewer. Project coordinates (part.x/part.y)
 // keep their historic units; PX converts them to millimetres on the table.
+import { HEADER as TANG_HEADER, padTerminal } from '../../../../../../lib/lab/pads';
 import { headerPins } from '../../../shared/pin-layout';
 import { partPinNames, partSize, type PartKind, lookOf } from '../../../shared/catalog';
 import {
@@ -9,7 +10,13 @@ import {
   breadboardStrip,
   parseHole,
 } from '../../../shared/breadboard';
-import { discreteKinds, leadHoles, leadOffsets, contactHoles } from '../../../shared/mount';
+import {
+  discreteKinds,
+  leadHoles,
+  leadOffsets,
+  hasLeadOffsets,
+  contactHoles,
+} from '../../../shared/mount';
 import {
   cabledKinds,
   moduleProfiles,
@@ -112,9 +119,14 @@ export function boardLayout(board: McuBoardId, shift?: Vec3): BoardLayout {
   const anchor = boardBox(board),
     center = { x: anchor.x + (shift?.x ?? 0), y: shift?.y ?? 0, z: anchor.z + (shift?.z ?? 0) },
     y = (shift?.y ?? 0) + STANDOFF + PCB + (board === 'uno' ? HEADER : MALE_BASE + 6);
-  const spot = (label: string, x: number, z: number): PinSpot => {
+  const spot = (label: string, x: number, z: number, fpga?: number): PinSpot => {
     // A board exposes one terminal per signal; repeated GND holes stay decorative.
-    const terminal = known.has(label) && !claimed.has(label) ? boardTerminal(label) : '';
+    const terminal =
+      fpga !== undefined
+        ? padTerminal(fpga)
+        : known.has(label) && !claimed.has(label)
+          ? boardTerminal(label)
+          : '';
     if (terminal) claimed.add(label);
     return {
       terminal,
@@ -147,10 +159,20 @@ export function boardLayout(board: McuBoardId, shift?: Vec3): BoardLayout {
     rotation: BOARD_ROTATION,
     pins: [
       ...layout.left.map((label, i) =>
-        spot(label || printed?.left[i] || '', first + direction * i * PITCH, spacing / 2),
+        spot(
+          label || printed?.left[i] || '',
+          first + direction * i * PITCH,
+          spacing / 2,
+          board === 'tangnano20k' ? TANG_HEADER[i]?.fpga : undefined,
+        ),
       ),
       ...layout.right.map((label, i) =>
-        spot(label || printed?.right[i] || '', first + direction * i * PITCH, -spacing / 2),
+        spot(
+          label || printed?.right[i] || '',
+          first + direction * i * PITCH,
+          -spacing / 2,
+          board === 'tangnano20k' ? TANG_HEADER[layout.left.length + i]?.fpga : undefined,
+        ),
       ),
     ],
   };
@@ -316,7 +338,9 @@ export function partLayout(part: CircuitPart, center = partCenter(part), bare = 
   const top = STANDOFF + PCB,
     y = top + MALE_BASE,
     ends = partCatalog[part.kind].layout === 'ends';
-  const physical = leadOffsets(lookOf(part.kind)).map(([c, r]) => ({ x: c * PITCH, z: r * 7.62 }));
+  const physical = leadOffsets(hasLeadOffsets(part.kind) ? part.kind : lookOf(part.kind)).map(
+    ([c, r]) => ({ x: c * PITCH, z: r * 7.62 }),
+  );
   const meanX = physical.reduce((sum, p) => sum + p.x, 0) / physical.length,
     meanZ = physical.reduce((sum, p) => sum + p.z, 0) / physical.length;
   const tactile = !adapter && ['button', 'tact12', 'latchbtn'].includes(lookOf(part.kind));

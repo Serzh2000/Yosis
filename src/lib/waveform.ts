@@ -130,6 +130,7 @@ export function initialWindow(trace: VcdTrace): TimeWindow {
 
 export function timeTicks(window: TimeWindow, pixelWidth: number): number[] {
   const span = window.end - window.start;
+  if (!Number.isFinite(span) || span <= 0) return [];
   const count = Math.max(2, Math.floor(pixelWidth / 110));
   const desired = span / count;
   const magnitude = 10 ** Math.floor(Math.log10(desired));
@@ -150,17 +151,24 @@ export function timeTicks(window: TimeWindow, pixelWidth: number): number[] {
         : relative <= 5 + roundingAllowance
           ? 5
           : 10) * magnitude;
+  if (!(step > 0)) return [];
   const ticks: number[] = [];
-  for (
-    let value = Math.ceil(window.start / step) * step;
-    value <= window.end + step * 1e-8 && ticks.length < 100;
-    value += step
-  )
-    ticks.push(Number(value.toPrecision(12)));
+  const first = (step - (window.start % step)) % step;
+  for (let index = 0; index < 100; index++) {
+    const offset = first + index * step;
+    if (offset > span + step * 1e-8) break;
+    const time = window.start + offset;
+    if (time <= window.end && time !== ticks.at(-1)) ticks.push(time);
+  }
   return ticks;
 }
 
-export function formatWaveTime(time: number, timescaleFs: number, span: number): string {
+export function formatWaveTime(
+  time: number,
+  timescaleFs: number,
+  span: number,
+  precision = Math.min(span / 1000, 1),
+): string {
   const units = [
     { factor: 1e15, label: t('с') },
     { factor: 1e12, label: t('мс') },
@@ -170,6 +178,9 @@ export function formatWaveTime(time: number, timescaleFs: number, span: number):
     { factor: 1, label: t('фс') },
   ];
   const unit = units.find((candidate) => span * timescaleFs >= candidate.factor) || units.at(-1)!;
-  const value = Number(((time * timescaleFs) / unit.factor).toPrecision(10));
-  return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 4, useGrouping: false }).format(value)} ${unit.label}`;
+  const scale = timescaleFs / unit.factor;
+  const value = time * scale;
+  const resolution = precision * scale;
+  const digits = Math.max(0, Math.min(20, Math.ceil(-Math.log10(resolution))));
+  return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: digits, useGrouping: false }).format(value)} ${unit.label}`;
 }

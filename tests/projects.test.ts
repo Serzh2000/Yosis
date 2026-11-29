@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   deleteProject,
   duplicateProject,
+  getProjectRevision,
   getProjectSnapshot,
   identifyProject,
   listProjects,
@@ -115,7 +116,7 @@ test('IndexedDB writes isolate projects with identical names and rename preserve
       ...first,
       files: first.files.map((file) => ({ ...file, content: file.content + '\n// edit' })),
     };
-    await saveProject(firstEdited);
+    await saveProject(firstEdited, true, getProjectRevision(first));
     assert.deepEqual(await loadProject(second.id), second);
     const renamed = await renameProject(second.id!, '__proto__');
     assert.equal(renamed.id, second.id);
@@ -223,4 +224,26 @@ test('project snapshots remain fresh across validation and become stale only aft
     ),
   };
   assert.notEqual(before, getProjectSnapshot(edited));
+});
+
+test('competing tabs cannot overwrite a migrated project or recreate a deleted project', async () => {
+  await withStorage(async (entries) => {
+    entries.set('yosis.current.v1', JSON.stringify(createProject('existing', 'blank')));
+    const a = await loadProject();
+    const b = await loadProject(a.id);
+    const first = { ...a, name: 'saved in A' };
+    const second = { ...b, name: 'edited in B' };
+    const results = await Promise.allSettled([
+      saveProject(first, true, getProjectRevision(a)),
+      saveProject(second, true, getProjectRevision(b)),
+    ]);
+    assert.deepEqual(results.map(({ status }) => status).sort(), ['fulfilled', 'rejected']);
+    const saved = await loadProject(a.id);
+    assert.equal(saved.name, results[0].status === 'fulfilled' ? first.name : second.name);
+    assert.deepEqual(saved.files, a.files);
+
+    await deleteProject(saved.id!);
+    await assert.rejects(saveProject(saved), /изменён или удалён/);
+    assert.deepEqual(await listProjects(), []);
+  });
 });
