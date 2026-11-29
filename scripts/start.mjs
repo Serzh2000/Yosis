@@ -18,8 +18,10 @@ process.env.YOSIS_STANDALONE ??= '1';
 
 let child;
 let stopping = false;
+const bootstrap = new AbortController();
 function stopBootstrap() {
   stopping = true;
+  bootstrap.abort();
   if (child) {
     if (process.platform === 'win32') child.kill();
     else {
@@ -82,15 +84,17 @@ try {
     const { startServer } = await import(
       pathToFileURL(path.join(root, '.server-dist', 'index.mjs'))
     );
-    if (!stopping) startServer();
+    if (!stopping) await startServer(bootstrap.signal);
   }
   process.removeListener('SIGINT', stopBootstrap);
   process.removeListener('SIGTERM', stopBootstrap);
   process.removeListener('message', shutdownMessage);
   if (stopping && process.connected) process.disconnect();
 } catch (error) {
-  console.error(`Logra не запущен: ${error.message}`);
-  process.exitCode = 1;
+  if (!stopping) {
+    console.error(`Logra не запущен: ${error.message}`);
+    process.exitCode = 1;
+  }
   process.removeListener('SIGINT', stopBootstrap);
   process.removeListener('SIGTERM', stopBootstrap);
   process.removeListener('message', shutdownMessage);

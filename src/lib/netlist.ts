@@ -97,10 +97,15 @@ export function resourceCategory(type: string): Exclude<keyof ResourceCounts, 't
   return 'other';
 }
 
-export function getResources(netlist: YosysNetlist, moduleName: string): ResourceCounts {
+function resourceCounter(netlist: YosysNetlist) {
   const cache = new Map<string, ResourceCounts>();
+  let cycles = 0;
   function count(name: string, ancestors: Set<string>): ResourceCounts {
-    if (ancestors.has(name)) return emptyResources();
+    if (ancestors.has(name)) {
+      cycles++;
+      return emptyResources();
+    }
+    const cyclesBefore = cycles;
     const cached = cache.get(name);
     if (cached) return { ...cached };
     const module = netlist.modules[name];
@@ -117,14 +122,20 @@ export function getResources(netlist: YosysNetlist, moduleName: string): Resourc
         result.total += 1;
       }
     }
-    cache.set(name, result);
+    if (cycles === cyclesBefore) cache.set(name, result);
     return { ...result };
   }
-  return count(moduleName, new Set());
+  return (moduleName: string) => count(moduleName, new Set());
+}
+
+export function getResources(netlist: YosysNetlist, moduleName: string): ResourceCounts {
+  return resourceCounter(netlist)(moduleName);
 }
 
 export function getHierarchy(netlist: YosysNetlist, top: string): HierarchyNode {
   let remaining = 2000;
+  const resources = resourceCounter(netlist);
+  const children = new Map<string, [string, YosysCell][]>();
   function visit(
     moduleName: string,
     instance: string,
@@ -137,7 +148,7 @@ export function getHierarchy(netlist: YosysNetlist, top: string): HierarchyNode 
       id: path,
       name: instance,
       moduleName,
-      resources: getResources(netlist, moduleName),
+      resources: resources(moduleName),
       children: [],
       source: source ?? getSourceLocations(module?.attributes),
     };
@@ -146,22 +157,27 @@ export function getHierarchy(netlist: YosysNetlist, top: string): HierarchyNode 
     if (!isExpandableModule(module)) return node;
     if (remaining <= 0) return { ...node, truncated: true };
     const nextAncestors = new Set(ancestors).add(moduleName);
-    for (const [name, cell] of Object.entries(module.cells)) {
+    let instances = children.get(moduleName);
+    if (!instances) {
+      instances = Object.entries(module.cells).filter(([, cell]) =>
+        isExpandableModule(netlist.modules[cell.type]),
+      );
+      children.set(moduleName, instances);
+    }
+    for (const [name, cell] of instances) {
       if (remaining <= 0) {
         node.truncated = true;
         break;
       }
-      if (isExpandableModule(netlist.modules[cell.type])) {
-        node.children.push(
-          visit(
-            cell.type,
-            name,
-            `${path}/${name}`,
-            nextAncestors,
-            getSourceLocations(cell.attributes),
-          ),
-        );
-      }
+      node.children.push(
+        visit(
+          cell.type,
+          name,
+          `${path}/${name}`,
+          nextAncestors,
+          getSourceLocations(cell.attributes),
+        ),
+      );
     }
     return node;
   }

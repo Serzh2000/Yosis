@@ -53,7 +53,7 @@ export interface Learning {
   books: { id: string; title: string; available: boolean; done: number; total: number }[];
   onPickBook: (bookId: string) => void;
   onAnswer: (pageId: string, choice: number) => void;
-  onInsert: (code: string) => void;
+  onInsert?: (code: string) => void;
 }
 
 /**

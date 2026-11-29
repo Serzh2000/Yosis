@@ -44,7 +44,6 @@ export class LabSim {
   private dPrev: Uint8Array;
   private next: Uint8Array;
   private probes: LabProbe[] = [];
-  private clockProbes = 0;
   private timed: TimedInput[] = [];
   private dirty = true;
   /** Every flip-flop is clocked by the board clock itself and nothing else reads that net. */
@@ -167,14 +166,12 @@ export class LabSim {
       listener,
     };
     this.probes.push(probe);
-    if (net === this.clockNet) this.clockProbes++;
     return probe;
   }
   removeProbe(probe: LabProbe) {
     const index = this.probes.indexOf(probe);
     if (index < 0) return;
     this.probes.splice(index, 1);
-    if (probe.net === this.clockNet) this.clockProbes--;
   }
   /** Cycles a probe has been high up to now, including the level it currently holds. */
   highUntilNow(probe: LabProbe) {
@@ -211,15 +208,18 @@ export class LabSim {
       }
     }
     if (this.simple) {
-      if (this.dirty) this.settle();
+      if (this.dirty) {
+        this.settle();
+        this.watch();
+      }
       const { values, dffD, dffQ, next } = this;
       const count = dffQ.length;
       for (let i = 0; i < count; i++) next[i] = values[dffD[i]];
       for (let i = 0; i < count; i++) values[dffQ[i]] = next[i];
       this.settle();
-      if (this.clockNet !== null && this.clockProbes) {
+      if (this.clockNet !== null && this.probes.length) {
         this.values[this.clockNet] = 1;
-        this.watch(this.cycle + 0.5, this.clockNet);
+        this.watch(this.cycle + 0.5);
         this.values[this.clockNet] = 0;
       }
     } else {
@@ -312,14 +312,13 @@ export class LabSim {
     this.dirty = false;
   }
 
-  private watch(cycle = this.cycle, onlyNet?: number) {
+  private watch(cycle = this.cycle) {
     const { probes, values } = this;
     let fired = 0;
     // Bring every probe up to date before any listener runs, so that a part which looks at
     // several of its pins from one callback sees one consistent instant whatever the order.
     for (let i = 0; i < probes.length; i++) {
       const probe = probes[i];
-      if (onlyNet !== undefined && probe.net !== onlyNet) continue;
       const level = values[probe.net] as 0 | 1;
       if (level === probe.level) continue;
       if (level) {

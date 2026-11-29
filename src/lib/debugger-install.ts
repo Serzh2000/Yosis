@@ -105,7 +105,7 @@ export async function prepareDebuggerInstall(
     const flash = session.identity,
       bytes = await session.readFlash(0, flash.size);
     await session.verify(0, bytes);
-    let imported: DebuggerBackup | null = await earliestServerBackup(flash);
+    let imported: DebuggerBackup | null;
     if (mode === 'restore' && extra.restoreFile) {
       const file = extra.restoreFile;
       if (file.chipId !== flash.boot.chipId)
@@ -117,9 +117,10 @@ export async function prepareDebuggerInstall(
         );
       if (file.bytes.length !== flash.size)
         throw new Error(t('Размер файла отличается от flash этой платы.'));
-      // Stored before the current state: in a fresh browser profile the file stays the earliest copy.
+      if ((await firmwareHash(file.bytes)) !== file.hash)
+        throw new Error(t('SHA-256 файла не совпал с именем. Копия повреждена или переименована.'));
       imported = await saveDebuggerBackup(flash, file.bytes);
-    }
+    } else imported = await earliestServerBackup(flash);
     const backup = await saveDebuggerBackup(flash, bytes),
       original = imported ?? (await originalDebuggerBackup(flash.boot.chipId));
     if (original) await retainServerBackup(original);

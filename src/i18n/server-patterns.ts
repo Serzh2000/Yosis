@@ -92,6 +92,10 @@ export const serverPatterns: ServerPattern[] = [
     'Warning: in {0} the port {1} was not found among the project inputs; the constraint for it was not applied.',
   ),
   pat(
+    'Предупреждение: в {0} для порта {1} не найдена однозначная скалярная тактовая сеть, ограничение не применено.',
+    'Warning: in {0} no unambiguous scalar clock net was found for port {1}; its constraint was skipped.',
+  ),
+  pat(
     'Предупреждение: из {0} применены только create_clock; пропущены команды: {1}',
     'Warning: only create_clock was applied from {0}; skipped commands: {1}',
   ),

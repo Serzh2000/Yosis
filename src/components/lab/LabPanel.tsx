@@ -69,6 +69,7 @@ interface Props {
   onChange: (project: Project) => void;
   onOpenPins: () => void;
   /** A textbook page looks at the bench: it is told the layout and the wires after every change. */
+  layoutStorageKey?: string;
   onBench?: (state: { layout: LabLayout; connections: Connections }) => void;
   /** The parts the library offers; all of them when absent. */
   allowedParts?: readonly string[];
@@ -111,6 +112,7 @@ export function LabPanel({
   onChange,
   onOpenPins,
   onBench,
+  layoutStorageKey,
   allowedParts,
   sceneOnly = false,
 }: Props) {
@@ -147,8 +149,8 @@ export function LabPanel({
   projectRef.current = project;
 
   const history = useLabHistory(
-    () => loadLayout(project),
-    (next) => saveLayout(projectRef.current, next),
+    () => loadLayout(project, layoutStorageKey),
+    (next) => saveLayout(projectRef.current, next, layoutStorageKey),
   );
   const layout = history.layout;
   const historyRef = useRef(history);
@@ -168,12 +170,12 @@ export function LabPanel({
   useEffect(() => {
     if (loadedFor.current === projectKey) return;
     loadedFor.current = projectKey;
-    historyRef.current.reset(loadLayout(projectRef.current));
+    historyRef.current.reset(loadLayout(projectRef.current, layoutStorageKey));
     setSelectedId('');
     setPending('');
     setPropertiesOf(null);
     setPopover('');
-  }, [projectKey]);
+  }, [projectKey, layoutStorageKey]);
 
   // Undo, a deleted part or a new project can leave the selection pointing at nothing.
   useEffect(() => {
@@ -346,7 +348,7 @@ export function LabPanel({
     (part: string, name: string, value?: unknown) => {
       runtime?.devices.get(part)?.act(name, value);
       // Parts keep their running state in the layout's own option objects.
-      saveLayout(projectRef.current, layoutRef.current);
+      saveLayout(projectRef.current, layoutRef.current, layoutStorageKey);
       poke();
     },
     [runtime, poke],
@@ -855,7 +857,7 @@ export function LabPanel({
             if (!part || !device) return;
             for (const [name, argument] of actionFor(part, device, value, index))
               device.act(name, argument);
-            saveLayout(projectRef.current, layoutRef.current);
+            saveLayout(projectRef.current, layoutRef.current, layoutStorageKey);
             poke();
           }}
           cancel={() => setPending('')}

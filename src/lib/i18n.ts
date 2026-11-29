@@ -46,8 +46,19 @@ export async function loadEnglish(): Promise<void> {
 }
 
 /** Готовит выбранный язык: для английского подгружает словари. */
-export async function loadLanguage(): Promise<void> {
-  if (readLanguage() === 'en') await loadEnglish();
+export async function loadLanguage(load = loadEnglish): Promise<boolean> {
+  const selected = readLanguage();
+  let active = selected;
+  if (selected === 'en') {
+    try {
+      await load();
+    } catch {
+      active = 'ru';
+    }
+  }
+  setLanguage(active);
+  if (typeof document !== 'undefined') document.documentElement.lang = active;
+  return active === selected;
 }
 
 /** Перевод одной строки серверного сообщения; пробелы по краям сохраняются. */

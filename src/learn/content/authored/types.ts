@@ -113,11 +113,12 @@ export interface BenchStep {
   /** What the learner sees in the checklist. */
   text: string;
   /** `placed`: at least `count` parts of the kind stand on the table. `wired`: at least `count`
-   *  of them have a pin joined to the board. `pins`: at least `count` pins in all are joined. */
+   *  of them have a pin joined to the board. `pins`: at least `count` signal pins are joined. */
   check: 'placed' | 'wired' | 'pins';
   /** Id of a part of the lab library (`led`, `button`, `sw-toggle`, …). */
   part: string;
   count: number;
+  pins?: string[];
 }
 export interface BenchLessonSpec extends LessonBase {
   /** Parts the shelf offers on the page. */

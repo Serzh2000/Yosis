@@ -1,0 +1,173 @@
+import { expect, test, type Page } from '@playwright/test';
+
+async function accounts(page: Page, owner = () => null as string | null) {
+  await page.route('**/api/auth/me', (route) => {
+    const id = owner();
+    return route.fulfill({
+      json: { user: id ? { id, login: id, displayName: id, role: 'student' } : null },
+    });
+  });
+  await page.route('**/api/learn-progress/sync', (route) =>
+    route.fulfill({ json: route.request().postDataJSON() }),
+  );
+}
+
+test('inserting a sample edits its practice once and preserves a different page draft', async ({
+  page,
+}) => {
+  await accounts(page);
+  const secondDraft = 'yosis.learn.v2.draft.guest.and-practice';
+  await page.addInitScript((key) => localStorage.setItem(key, '// keep this draft'), secondDraft);
+
+  await page.goto('/learn/verilog/not-invert');
+  const example = await page.locator('.learn-code pre code').textContent();
+  await page.getByRole('button', { name: 'В редактор' }).click();
+  await expect(page).toHaveURL(/\/learn\/verilog\/not-practice$/);
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('yosis.learn.v2.draft.guest.not-practice')),
+    )
+    .toBe(example);
+
+  await page.evaluate(() => {
+    history.pushState(null, '', '/learn/verilog/and-practice');
+    dispatchEvent(new PopStateEvent('popstate'));
+  });
+  const editor = page.locator('.learn-sim-editor');
+  await expect(editor.locator('.view-lines')).toContainText('// keep this draft');
+  await expect
+    .poll(() => page.evaluate((key) => localStorage.getItem(key), secondDraft))
+    .toBe('// keep this draft');
+});
+
+test('arrow keys in the circuit canvas move the selected node without turning the page', async ({
+  page,
+}) => {
+  await accounts(page);
+  await page.goto('/learn/schematic/circuit-not');
+  const button = page.getByRole('button', { name: /^Элемент a:/ });
+  await button.press('Enter');
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  const node = page.locator('.circuit-node.selected');
+  const before = await node.getAttribute('transform');
+  await button.press('ArrowLeft');
+  await expect(node).not.toHaveAttribute('transform', before!);
+  await expect(page).toHaveURL(/\/learn\/schematic\/circuit-not$/);
+  await button.press('ArrowRight');
+  await expect(node).toHaveAttribute('transform', before!);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+});
+
+test('the migrated bench credits the original learner and a clean bench opens for the next account', async ({
+  page,
+}) => {
+  let user = 'alice';
+  await accounts(page, () => user);
+  await page.route('**/api/lab', (route) => route.fulfill({ status: 503 }));
+  await page.addInitScript(() => {
+    localStorage.setItem('yosis.learn.v2.owner', JSON.stringify('alice'));
+    localStorage.setItem(
+      'yosis.lab.v1.00000000-0000-4000-8000-00000000b001',
+      JSON.stringify({
+        parts: [{ uid: 'led', def: 'led', x: 20, y: 20, turn: 0, opts: {} }],
+        wires: [
+          { id: 'power', from: 'led:VCC', to: 'board:3V3' },
+          { id: 'ground', from: 'led:GND', to: 'board:GND' },
+          { id: 'signal', from: 'led:A', to: 'board:15' },
+        ],
+      }),
+    );
+  });
+  await page.goto('/learn/schematic/led-first');
+  await expect(page.locator('.lc-body')).toHaveAttribute('data-done', 'true', { timeout: 20_000 });
+  user = 'bob';
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Кабинет: bob' })).toBeVisible();
+  await expect(page.getByRole('application', { name: /Монтажный стол/ })).toBeVisible();
+  await expect(page.getByText('Светодиод стоит на столе', { exact: true })).toBeVisible();
+  await expect(page.locator('.lc-body')).not.toHaveAttribute('data-done', 'true');
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem('yosis.learn.v3.user:bob.book.schematic.progress'),
+    ),
+  ).toBeNull();
+});
+
+test('an unidentified old draft is only opened after account login and confirmation', async ({
+  page,
+}) => {
+  let user: string | null = null;
+  await accounts(page, () => user);
+  const legacy = 'yosis.learn.v1.draft.not-practice';
+  await page.addInitScript((key) => localStorage.setItem(key, '// old computer draft'), legacy);
+  await page.route('**/api/auth/login', (route) => {
+    user = 'alice';
+    return route.fulfill({
+      json: { user: { id: user, login: user, displayName: user, role: 'student' } },
+    });
+  });
+  await page.goto('/learn/verilog/not-practice');
+  const editor = page.locator('.learn-sim-editor .view-lines');
+  const restore = page.getByRole('button', {
+    name: 'Восстановить старый черновик этого компьютера',
+  });
+  await expect(editor).not.toContainText('old computer draft');
+  await expect(restore).toHaveCount(0);
+  await page.getByRole('button', { name: 'Войти в аккаунт' }).click();
+  await page.getByLabel('Логин').fill('alice');
+  await page.getByLabel('Пароль').fill('password');
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
+  await expect(restore).toBeVisible();
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await restore.click();
+  await expect(editor).not.toContainText('old computer draft');
+  page.once('dialog', (dialog) => dialog.accept());
+  await restore.click();
+  await expect(editor).toContainText('old computer draft');
+  await page.getByRole('textbox', { name: 'Editor content', exact: true }).press('End');
+  await page.keyboard.insertText(' (edited)');
+  await expect(editor).toContainText('old computer draft (edited)');
+  page.once('dialog', (dialog) => dialog.accept());
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Скачать старый черновик этого компьютера' }).click();
+  expect((await downloaded).suggestedFilename()).toBe('not-practice-old.v');
+  await expect(editor).toContainText('old computer draft (edited)');
+  expect(await page.evaluate((key) => localStorage.getItem(key), legacy)).toBe(
+    '// old computer draft',
+  );
+});
+
+test('undo before the autosave debounce restores the saved editor status', async ({ page }) => {
+  await page.goto('/');
+  const projects = page.getByRole('dialog', { name: 'Проекты' });
+  await expect(projects).toBeVisible();
+  await page.keyboard.press('Escape');
+  const status = page.locator('.editor-status');
+  await expect(status).toContainText('Автосохранено');
+  const editor = page.getByRole('textbox', { name: 'Editor content', exact: true });
+  await editor.press('Control+End');
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 100));
+  await page.keyboard.insertText(' ');
+  await expect(status).toContainText('Сохраняем…');
+  await editor.press('Control+z');
+  await expect(status).toContainText('Автосохранено');
+});
+
+test('a missing English chunk leaves the textbook usable and the retry restores English', async ({
+  page,
+}) => {
+  await accounts(page);
+  await page.addInitScript(() => localStorage.setItem('yosis.language.v1', 'en'));
+  const english = /\/assets\/en-[^/]+\.js$|\/src\/i18n\/en\.ts(?:\?|$)/;
+  await page.route(english, (route) => route.abort());
+  await page.goto('/learn/verilog/not-practice');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await expect(page.getByRole('button', { name: 'Проверить', exact: true })).toBeVisible();
+  const retry = page.getByRole('button', { name: 'Повторить загрузку перевода' });
+  await expect(retry).toBeVisible();
+  await page.unroute(english);
+  await retry.click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(retry).toHaveCount(0);
+});

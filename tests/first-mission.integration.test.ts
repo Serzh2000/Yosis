@@ -74,7 +74,11 @@ test(
           result = await manager.get(result.id);
         }
         assert.equal(result.status, 'success', result.error);
-        const verdicts = checkLessonTrace(missionExercise, parseVcd(result.vcd!));
+        const verdicts = checkLessonTrace(
+          missionExercise,
+          parseVcd(result.vcd!),
+          result.ports ?? {},
+        );
         assert.equal(
           verdicts.every((item) => item.passed),
           pass,

@@ -98,7 +98,7 @@ export function LessonsPanel({
         if (run === generation.current) setResult(progress);
       });
       if (run !== generation.current) return;
-      const checked = checkLessonTrace(lesson, parseVcd(simulation.vcd!));
+      const checked = checkLessonTrace(lesson, parseVcd(simulation.vcd!), simulation.ports ?? {});
       setVerdicts(checked);
       if (checked.length && checked.every((item) => item.passed))
         setCompleted((current) =>

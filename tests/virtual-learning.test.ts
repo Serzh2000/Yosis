@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Project, YosysNetlist } from '../shared/types';
+import type { YosysPort, Project, YosysNetlist } from '../shared/types';
 import {
   bitLevel,
   boardPorts,
@@ -100,12 +100,14 @@ test('clock stepping uses positive edges and includes end of trace', () => {
   assert.equal(nextStep(stepTimes(trace, 'clk'), 5), 15);
   assert.equal(nextStep(stepTimes(trace, 'clk'), 20), 20);
 });
+const outputPorts = { y: { direction: 'output' as const, bits: [2] } };
+
 test('lessons check all truth table rows at the actual VCD timescale', () => {
   const lesson = lessons.find((item) => item.id === 'and')!;
   const trace = parseVcd(
     '$timescale 1ps $end $scope module dut $end $var wire 1 ! y $end $upscope $end $enddefinitions $end #0 0! #30001 1! #50000',
   );
-  const verdicts = checkLessonTrace(lesson, trace);
+  const verdicts = checkLessonTrace(lesson, trace, outputPorts);
   assert.equal(verdicts.length, 4);
   assert.equal(
     verdicts.every((item) => item.passed),
@@ -113,7 +115,7 @@ test('lessons check all truth table rows at the actual VCD timescale', () => {
   );
   trace.signals[0].changes = [{ time: 0, value: '0' }];
   assert.deepEqual(
-    checkLessonTrace(lesson, trace).map((item) => item.passed),
+    checkLessonTrace(lesson, trace, outputPorts).map((item) => item.passed),
     [true, true, true, false],
   );
 });
@@ -127,7 +129,7 @@ test('lesson checks reject missing signal, wrong width, unknown and truncated si
     warnings: [],
   };
   assert.equal(
-    checkLessonTrace(lesson, trace).some((item) => item.passed),
+    checkLessonTrace(lesson, trace, outputPorts).some((item) => item.passed),
     false,
   );
   trace.signals = [
@@ -143,13 +145,13 @@ test('lesson checks reject missing signal, wrong width, unknown and truncated si
     },
   ];
   assert.equal(
-    checkLessonTrace(lesson, trace).some((item) => item.passed),
+    checkLessonTrace(lesson, trace, outputPorts).some((item) => item.passed),
     false,
   );
   trace.signals[0].width = 1;
   trace.signals[0].changes = [{ time: 0, value: 'x' }];
   assert.equal(
-    checkLessonTrace(lesson, trace).some((item) => item.passed),
+    checkLessonTrace(lesson, trace, outputPorts).some((item) => item.passed),
     false,
   );
   trace.signals[0].changes = [
@@ -158,7 +160,7 @@ test('lesson checks reject missing signal, wrong width, unknown and truncated si
   ];
   trace.endTime = 12;
   assert.deepEqual(
-    checkLessonTrace(lesson, trace).map((item) => item.passed),
+    checkLessonTrace(lesson, trace, outputPorts).map((item) => item.passed),
     [true, false],
   );
 });
@@ -207,7 +209,7 @@ test('missing top-level lesson output cannot be substituted by a child output', 
   };
   assert.equal(topSignal(trace, 'y'), undefined);
   assert.equal(
-    checkLessonTrace(lesson, trace).some((item) => item.passed),
+    checkLessonTrace(lesson, trace, outputPorts).some((item) => item.passed),
     false,
   );
 });
@@ -313,4 +315,19 @@ test('diagram starter scenarios never change interactive virtual-board defaults'
     ]),
     null,
   );
+});
+
+test('an internal signal or input called y cannot count as the required output', () => {
+  const lesson = lessons.find((item) => item.id === 'not')!;
+  const trace = parseVcd(
+    '$timescale 1ns $end $scope module dut $end $var wire 1 ! y $end $upscope $end $enddefinitions $end #0 1! #10 0! #30',
+  );
+  assert.ok(checkLessonTrace(lesson, trace, outputPorts).every((item) => item.passed));
+  const invalid: Record<string, YosysPort>[] = [
+    {},
+    { y: { direction: 'input' as const, bits: [2] } },
+    { y: { direction: 'output' as const, bits: [2, 3] } },
+  ];
+  for (const ports of invalid)
+    assert.ok(checkLessonTrace(lesson, trace, ports).every((item) => !item.passed));
 });

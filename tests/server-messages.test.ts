@@ -57,6 +57,10 @@ const samples: Array<[string, string]> = [
     '\nWarning: in t.sdc the port clk was not found among the project inputs; the constraint for it was not applied.\n',
   ],
   [
+    '\nПредупреждение: в t.sdc для порта clk не найдена однозначная скалярная тактовая сеть, ограничение не применено.\n',
+    '\nWarning: in t.sdc no unambiguous scalar clock net was found for port clk; its constraint was skipped.\n',
+  ],
+  [
     '\nПредупреждение: из t.sdc применены только create_clock; пропущены команды: set_false_path; set_input_delay\n',
     '\nWarning: only create_clock was applied from t.sdc; skipped commands: set_false_path; set_input_delay\n',
   ],

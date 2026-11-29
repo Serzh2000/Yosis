@@ -345,7 +345,7 @@ export function LearningPanel({
       )
         return;
       const wave = parseVcd(result.vcd!);
-      const checked = checkLessonTrace(exercise, wave);
+      const checked = checkLessonTrace(exercise, wave, result.ports ?? {});
       setTrace(wave);
       setVerdicts(checked);
       setProgress((current) => recordCourseExerciseResult(current, lessonId, checked, hash));

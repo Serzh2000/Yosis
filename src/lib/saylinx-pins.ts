@@ -7,7 +7,7 @@ import {
 } from '../../shared/saylinx-board';
 import type { Project, SourceFile } from '../../shared/types';
 import { t } from '../../shared/i18n';
-import { expandPortDeclarations, parsePortDeclarations } from './pin-hints';
+import { expandPortDeclarations, parsePortDeclarations, stripVerilogComments } from './pin-hints';
 import {
   readSaylinxConstraints,
   saylinxPinStatement,
@@ -35,7 +35,14 @@ export function saylinxPortPlan(project: Project) {
   const count = declarations?.reduce((total, { range }) => total + (range?.width ?? 1), 0) ?? 0;
   const tooMany = count > SAYLINX_PORT_LIMIT;
   const ports = declarations && !tooMany ? expandPortDeclarations(declarations) : null;
-  return { declarations, ports, tooMany };
+  const conditional = project.files.some(
+    ({ name, content }) =>
+      /\.(v|sv|vh|svh)$/i.test(name) &&
+      /\x60(?!(?:timescale|default_nettype|resetall)\b)[A-Za-z_]\w*/.test(
+        stripVerilogComments(content),
+      ),
+  );
+  return { declarations, ports, tooMany, conditional };
 }
 
 function pinLine(signal: string, pin: string) {
@@ -99,9 +106,10 @@ export function releaseSaylinxPin(files: SourceFile[], signal: string): SourceFi
 export function checkSaylinxPins(
   project: Project,
   pins = readSaylinxConstraints(project.files).pins,
-  { declarations, ports } = saylinxPortPlan(project),
+  { declarations, ports, conditional } = saylinxPortPlan(project),
 ): PinIssue[] {
   const issues: PinIssue[] = [];
+  const portIssue = conditional ? 'warning' : 'error';
   const byName = new Map(declarations?.map((port) => [port.name, port]));
   const direction = (signal: string) => {
     const indexed = /^(.*)\[(0|[1-9]\d*)\]$/.exec(signal);
@@ -141,7 +149,7 @@ export function checkSaylinxPins(
     const port = direction(signal);
     if (declarations && !port)
       issues.push({
-        level: 'error',
+        level: portIssue,
         signal,
         pin,
         message: t('Порта {signal} нет у верхнего модуля.', { signal }),
@@ -162,7 +170,7 @@ export function checkSaylinxPins(
     }
     if (port && !directionFits(port, resource.direction))
       issues.push({
-        level: 'error',
+        level: portIssue,
         signal,
         pin,
         message:

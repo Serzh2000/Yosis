@@ -233,8 +233,10 @@ export const lessons: Lesson[] = [
 export function checkLessonTrace(
   lesson: Pick<Lesson, 'output' | 'cases' | 'config'>,
   trace: VcdTrace,
+  ports: Record<string, import('../../shared/types').YosysPort>,
 ): LessonVerdict[] {
-  const signal = topSignal(trace, lesson.output);
+  const port = Object.hasOwn(ports, lesson.output) ? ports[lesson.output] : undefined;
+  const signal = port?.direction === 'output' ? topSignal(trace, lesson.output) : undefined;
   return lesson.cases.map((item) => {
     const sample = ((item.cycle + 0.75) * lesson.config.periodNs * 1e6) / trace.timescaleFs;
     const actual = signal && sample <= trace.endTime ? valueAt(signal, sample) : t('нет сигнала');
@@ -246,6 +248,7 @@ export function checkLessonTrace(
       actual,
       passed:
         !!signal &&
+        port?.bits.length === item.expected.length &&
         signal.width === item.expected.length &&
         sample <= trace.endTime &&
         actual === expected,

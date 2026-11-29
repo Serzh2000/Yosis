@@ -373,17 +373,17 @@ test('standalone keeps public job quotas and accepts its opt-in only from the ex
   }
 });
 
-test('startup validates PORT and explicit YOSIS_API_PORT before allocating workers', () => {
+test('startup validates PORT and explicit YOSIS_API_PORT before allocating workers', async () => {
   const original = { PORT: process.env.PORT, YOSIS_API_PORT: process.env.YOSIS_API_PORT };
   try {
     delete process.env.YOSIS_API_PORT;
     for (const port of ['0', '-1', '65536', 'no', '4444.5']) {
       process.env.PORT = port;
-      assert.throws(startServer, /PORT/);
+      await assert.rejects(startServer(), /PORT/);
     }
     process.env.PORT = '4444';
     process.env.YOSIS_API_PORT = 'wrong';
-    assert.throws(startServer, /PORT/, 'explicit application port takes precedence');
+    await assert.rejects(startServer(), /PORT/, 'explicit application port takes precedence');
   } finally {
     for (const [key, value] of Object.entries(original)) {
       if (value === undefined) delete process.env[key];
@@ -441,6 +441,57 @@ test('an occupied production port exits with failure even while the PM2 IPC chan
     assert.match(logs, /EADDRINUSE/);
   } finally {
     await new Promise<void>((resolve) => occupied.close(() => resolve()));
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('teacher bootstrap write failure exits without sending PM2 ready', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'yosis-teacher-startup-'));
+  try {
+    const blocked = path.join(directory, 'file-not-directory');
+    await writeFile(blocked, '');
+    const child = fork(fileURLToPath(new URL('../server/index.ts', import.meta.url)), [], {
+      execArgv: ['--import', 'tsx'],
+      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+      windowsHide: true,
+      env: {
+        ...process.env,
+        YOSIS_API_PORT: '55349',
+        YOSIS_LISTEN_HOST: '127.0.0.1',
+        YOSIS_PUBLIC_ORIGIN: undefined,
+        YOSIS_USERS_JSON: undefined,
+        YOSIS_STANDALONE: '1',
+        YOSIS_PREWARM: '0',
+        YOSIS_DATA_DIR: directory,
+        YOSIS_ACCOUNTS_FILE: path.join(blocked, 'accounts.json'),
+        YOSIS_TEACHER_LOGIN: 'test-teacher',
+        YOSIS_TEACHER_PASSWORD: 'teacher-test-password',
+      },
+    });
+    const messages: unknown[] = [];
+    let errors = '';
+    child.on('message', (message) => messages.push(message));
+    child.stderr?.on('data', (part) => {
+      errors += String(part);
+    });
+    const code = await new Promise<number | null>((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        child.kill();
+        reject(new Error('Teacher bootstrap did not exit'));
+      }, 15_000);
+      child.once('error', (error) => {
+        clearTimeout(timeout);
+        reject(error);
+      });
+      child.once('close', (value) => {
+        clearTimeout(timeout);
+        resolve(value);
+      });
+    });
+    assert.equal(code, 1, errors);
+    assert.match(errors, /file-not-directory/);
+    assert.ok(!messages.includes('ready'));
+  } finally {
     await rm(directory, { recursive: true, force: true });
   }
 });

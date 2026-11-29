@@ -18,7 +18,7 @@ export async function checkExercise(
   signal: AbortSignal,
 ): Promise<LessonVerdict[]> {
   const result = await runSimulation(project, exercise.config, signal);
-  return checkLessonTrace(exercise, parseVcd(result.vcd!));
+  return checkLessonTrace(exercise, parseVcd(result.vcd!), result.ports ?? {});
 }
 
 /** The first failed check in words, for the teacher's view of an attempt. */

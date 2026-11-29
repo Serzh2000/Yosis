@@ -9,11 +9,43 @@ export type StorageGetter = () => Pick<Storage, 'getItem' | 'setItem' | 'removeI
 /** The browser's storage through the studio's guarded wrapper: a full or blocked one never throws. */
 export const defaultStorage: StorageGetter = () => ({
   getItem: (key) => localStore.getItem(key),
-  setItem: (key, value) => void localStore.setItem(key, value),
+  setItem: (key, value) => localStore.setItemStrict(key, value),
   removeItem: (key) => localStore.removeItem(key),
 });
 
 const prefix = 'yosis.learn.v1.';
+export const legacyOwnerKey = prefix + 'owner';
+export const ownerKey = 'yosis.learn.v2.owner';
+export const learnerScope = (owner: string | null) =>
+  owner ? 'user:' + encodeURIComponent(owner) : 'guest';
+
+export function legacyLearner(storage = defaultStorage): string | null {
+  const owner = read(storage, ownerKey) ?? read(storage, legacyOwnerKey);
+  return typeof owner === 'string' && owner ? owner : null;
+}
+
+/** Copies old records only for their previous owner. New writes always have an owner. */
+export function learnerStorage(owner: string | null, storage = defaultStorage): StorageGetter {
+  const keyFor = (key: string) =>
+    'yosis.learn.v3.' + learnerScope(owner) + '.' + key.slice(prefix.length);
+  return () => ({
+    getItem(key) {
+      const scoped = storage().getItem(keyFor(key));
+      if (scoped !== null || legacyLearner(storage) !== owner) return scoped;
+      const legacy = storage().getItem(key);
+      if (legacy !== null) {
+        try {
+          storage().setItem(keyFor(key), legacy);
+        } catch {
+          // The original remains readable for this owner.
+        }
+      }
+      return legacy;
+    },
+    setItem: (key, value) => storage().setItem(keyFor(key), value),
+    removeItem: (key) => storage().removeItem(keyFor(key)),
+  });
+}
 export const currentKey = `${prefix}current`;
 export const progressKey = (bookId: string) => `${prefix}book.${bookId}.progress`;
 export const uiKey = `${prefix}ui`;

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { runYosys } from '@yowasp/yosys';
+import type { YosysNetlist } from '../shared/types';
 import { dropUnconstrainedPads } from '../server/unconstrained';
 // @ts-expect-error The runner helpers are plain JavaScript modules.
 import * as compat from '../server/verilog-compat.mjs';
@@ -189,4 +191,23 @@ test('a one-bit port constrained as x[0] is read as x by nextpnr', () => {
   assert.deepEqual(result.dropped, []);
   assert.match(result.cst, /IO_LOC "led" 10;/);
   assert.doesNotMatch(result.cst, /led\[0\]/);
+});
+
+test('compatibility preserves the synthesized connection of a port named reg$flag', async () => {
+  const content = 'module top(input reg$flag, output y); assign y = reg$flag; endmodule';
+  const project = { files: [{ name: 'top.v', content }] };
+  const adapted = compatibleProject(project, () => assert.fail('a port name was rewritten'));
+  for (const source of [content, adapted.files[0].content]) {
+    const files = await runYosys(
+      ['-p', 'read_verilog top.v; hierarchy -top top; write_json out.json'],
+      { 'top.v': source },
+      { stdout: () => {}, stderr: () => {}, decodeASCII: true },
+    );
+    const json = files!['out.json'];
+    assert.ok(typeof json === 'string' || json instanceof Uint8Array);
+    const { ports } = (
+      JSON.parse(typeof json === 'string' ? json : new TextDecoder().decode(json)) as YosysNetlist
+    ).modules.top;
+    assert.deepEqual(ports['reg$flag'].bits, ports.y.bits);
+  }
 });

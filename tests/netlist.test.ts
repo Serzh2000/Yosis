@@ -27,6 +27,28 @@ function netlist(modules: YosysNetlist['modules']): YosysNetlist {
   return { creator: 'test', modules };
 }
 
+test('hierarchy reuses counts and child lists across instances of a large module', () => {
+  let scans = 0;
+  const elements = Object.fromEntries(
+    Array.from({ length: 250 }, (_, i) => ['lut' + i, cell('LUT4')]),
+  );
+  const shared = new Proxy(elements, {
+    ownKeys(target) {
+      scans++;
+      return Reflect.ownKeys(target);
+    },
+  });
+  const instances = Object.fromEntries(
+    Array.from({ length: 300 }, (_, i) => ['instance' + i, cell('unit')]),
+  );
+  const tree = getHierarchy(netlist({ top: module(instances), unit: module(shared) }), 'top');
+  assert.equal(tree.children.length, 300);
+  assert.equal(tree.resources.LUT, 75_000);
+  assert.equal(tree.children[299].id, 'top/instance299');
+  assert.equal(tree.children[299].resources.LUT, 250);
+  assert.ok(scans <= 2, 'shared cell table scans: ' + scans);
+});
+
 test('LUT4 binary INIT implements (I0 & I1) | I2 and treats I0 as the address LSB', () => {
   const rows = getLutTruthTable(cell('LUT4', { parameters: { INIT: '1111100011111000' } }));
   assert.ok(rows);

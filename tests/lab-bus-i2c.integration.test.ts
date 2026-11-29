@@ -143,7 +143,7 @@ test('DS1307 starts halted, keeps BCD time against the board clock and rolls ove
   lab = await bench(
     i2cScript([
       // 31 December 2025, 23:59:55, clock running (CH clear).
-      ...writes(0x68, 0x00, 0x55, 0x59, 0x23, 0x03, 0x31, 0x12, 0x25),
+      ...writes(0x68, 0x00, 0x55, 0x59, 0x23, 0x07, 0x31, 0x12, 0x25),
       STOP,
       { wait: 100 },
       ...writes(0x68, 0x00),
@@ -158,7 +158,7 @@ test('DS1307 starts halted, keeps BCD time against the board clock and rolls ove
   const bytes = Array.from({ length: 7 }, (_, i) => Number((rx >> BigInt(8 * (6 - i))) & 0xffn));
   assert.deepEqual(
     bytes.map((b) => b.toString(16).padStart(2, '0')),
-    ['05', '00', '00', '03', '01', '01', '26'],
+    ['05', '00', '00', '01', '01', '01', '26'],
   );
 });
 

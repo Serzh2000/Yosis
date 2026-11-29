@@ -1,9 +1,8 @@
 import { localStore, type KeyValueStore } from '../lib/storage';
-import { legacyOwnerKey } from './account/sync';
+import { learnerScope, legacyOwnerKey } from './progress';
 
 type DraftKind = 'draft' | 'circuit';
 type Storage = Pick<KeyValueStore, 'getItem' | 'setItem' | 'removeItem'>;
-const scope = (user: string | null) => (user ? `user:${encodeURIComponent(user)}` : 'guest');
 
 export function exerciseDraft(
   kind: DraftKind,
@@ -11,20 +10,25 @@ export function exerciseDraft(
   user: string | null,
   store: Storage = localStore,
 ) {
-  const owner = scope(user);
+  const owner = learnerScope(user);
   const key = `yosis.learn.v2.${kind}.${owner}.${page}`;
   const legacy = `yosis.learn.v1.${kind}.${page}`;
-  const ownsLegacy = () => {
+  const legacyUser = (): string | null => {
     try {
-      const legacyUser: unknown = JSON.parse(store.getItem(legacyOwnerKey) ?? 'null');
-      return scope(typeof legacyUser === 'string' ? legacyUser : null) === owner;
+      const value: unknown = JSON.parse(store.getItem(legacyOwnerKey) ?? 'null');
+      return typeof value === 'string' && value ? value : null;
     } catch {
-      return false;
+      return null;
     }
   };
+  const ownsLegacy = () => user !== null && legacyUser() === user;
+  const canRecover = () => user !== null && legacyUser() === null;
   const limit = kind === 'draft' ? 100_000 : 200_000;
   return {
     load: () => store.getItem(key) ?? (ownsLegacy() ? store.getItem(legacy) : null),
+    hasRecovery: () => canRecover() && store.getItem(legacy) !== null,
+    recover: () => (canRecover() ? store.getItem(legacy) : null),
+    recoveryFilename: page + '-old.' + (kind === 'draft' ? 'v' : 'ysch'),
     save(value: string): 'saved' | 'too-large' | 'unavailable' {
       if (value.length > limit) return 'too-large';
       if (!store.setItem(key, value)) return 'unavailable';

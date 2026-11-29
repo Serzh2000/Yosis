@@ -50,6 +50,7 @@ export const DATABASES = {
 } as const;
 
 export interface KeyValueStore {
+  keys(prefix: string): string[];
   /** Значение или `null`, если ключа нет или хранилище недоступно. */
   getItem(key: string): string | null;
   /** `false`, если браузер не принял запись. */
@@ -73,6 +74,15 @@ function createStore(name: 'localStorage' | 'sessionStorage'): KeyValueStore {
     }
   };
   const store: KeyValueStore = {
+    keys(prefix) {
+      try {
+        const target = area();
+        if (!target) return [];
+        return Object.keys(target).filter((key) => key.startsWith(prefix));
+      } catch {
+        return [];
+      }
+    },
     getItem(key) {
       try {
         return area()?.getItem(key) ?? null;

@@ -10,6 +10,7 @@ import { mkdir, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import express from 'express';
+import { ATTEMPT_CODE_MAX, ATTEMPT_DETAIL_MAX, attemptText } from '../shared/learn-attempt';
 import {
   cleanNote,
   emptyWireBook,
@@ -46,7 +47,6 @@ export const EXPECTED_USER_HEADER = 'x-yosis-user';
 const LOGIN = /^[A-Za-z0-9_.-]{3,32}$/;
 const ATTEMPTS_KEPT = 60;
 const ATTEMPTS_WITH_CODE = 15;
-const CODE_MAX = 4000;
 const NOTE_MAX = 400;
 
 // These routes set the cookie themselves.
@@ -159,11 +159,6 @@ const count = (raw: unknown, max: number): number => {
   const n = typeof raw === 'number' && Number.isInteger(raw) ? raw : 0;
   return Math.min(Math.max(n, 0), max);
 };
-const text = (raw: unknown, max: number): string | undefined => {
-  if (typeof raw !== 'string') return undefined;
-  const value = raw.replace(/\r/g, '').trim().slice(0, max);
-  return value || undefined;
-};
 
 /** Builds a clean attempt from a request body; throws when the page is unknown. */
 export function sanitizeAttempt(raw: unknown, now = Date.now()): Attempt {
@@ -178,9 +173,10 @@ export function sanitizeAttempt(raw: unknown, now = Date.now()): Attempt {
     failed,
     solved: false,
   };
-  const error = text(body.error, 300);
-  const detail = text(body.detail, 300);
-  const code = text(body.code, CODE_MAX);
+  if (typeof body.id === 'string' && /^[a-f0-9]{32}$/.test(body.id)) attempt.id = body.id;
+  const error = attemptText(body.error, ATTEMPT_DETAIL_MAX);
+  const detail = attemptText(body.detail, ATTEMPT_DETAIL_MAX);
+  const code = attemptText(body.code, ATTEMPT_CODE_MAX);
   if (error) attempt.error = error;
   if (detail) attempt.detail = detail;
   if (code) attempt.code = code;
@@ -485,11 +481,17 @@ export class AccountStore {
   }
 
   /** Merges the learner's copy into the stored one and returns everything stored. */
-  async syncProgress(user: User, incoming: WireProgress): Promise<WireProgress> {
+  async syncProgress(user: User, incoming: unknown): Promise<WireProgress> {
     return this.change((draft) => {
       const next = this.draftUser(draft, user.id);
-      for (const [bookId, book] of Object.entries(incoming))
-        next.books[bookId] = mergeBook(next.books[bookId] ?? emptyWireBook(), book);
+      for (const [bookId, book] of Object.entries(sanitizeProgress(incoming))) {
+        const stored = next.books[bookId] ?? emptyWireBook();
+        for (const [id, item] of Object.entries(book.done)) {
+          if (stored.done[id]?.by === 'teacher') delete book.done[id];
+          else book.done[id] = { at: item.at, by: 'student' };
+        }
+        next.books[bookId] = mergeBook(stored, book);
+      }
       return next.books;
     });
   }
@@ -497,6 +499,7 @@ export class AccountStore {
   async addAttempt(user: User, attempt: Attempt): Promise<void> {
     await this.change((draft) => {
       const next = this.draftUser(draft, user.id);
+      if (attempt.id && next.attempts.some((item) => item.id === attempt.id)) return;
       next.attempts.push(attempt);
       if (next.attempts.length > ATTEMPTS_KEPT)
         next.attempts.splice(0, next.attempts.length - ATTEMPTS_KEPT);
@@ -537,7 +540,9 @@ export async function ensureTeacher(
   const login = env.YOSIS_TEACHER_LOGIN?.trim();
   const password = env.YOSIS_TEACHER_PASSWORD;
   if (login && password) {
-    if (!store.findByLogin(login))
+    const existing = store.findByLogin(login);
+    if (existing && existing.role !== 'teacher') throw new Error('Логин учителя занят учеником.');
+    if (!existing)
       await store.createUser(
         'teacher',
         env.YOSIS_TEACHER_NAME?.trim() || 'Учитель',
@@ -746,6 +751,9 @@ export function createAccountsRouter(
     '/auth/logout',
     wrap(async (req, res) => {
       const token = readCookie(req, SESSION_COOKIE);
+      const user = currentUser(req);
+      if (user && req.headers[EXPECTED_USER_HEADER] !== user.id)
+        throw new AccountError(401, 'В этом браузере вошёл другой пользователь. Войдите заново.');
       if (token) await store.endSession(token);
       setSessionCookie(req, res, '', 0);
       res.json({ ok: true });
@@ -803,7 +811,7 @@ export function createAccountsRouter(
       const user = requireStudent(req);
       if (writeLimiter.blocked(`w:${user.id}`)) throw new AccountError(429, 'Слишком часто.');
       writeLimiter.hit(`w:${user.id}`);
-      const books = await store.syncProgress(user, sanitizeProgress(body(req).books));
+      const books = await store.syncProgress(user, body(req).books);
       res.json({ books });
     }),
   );

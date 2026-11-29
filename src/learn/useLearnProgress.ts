@@ -1,44 +1,52 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ProgressSync } from './account/sync';
 import type { BookDef } from './content/schema';
-import { loadProgress, markDone, markSkipped, recordQuiz, saveProgress } from './progress';
-import type { BookProgress } from './progress';
+import { loadProgress, markDone, markSkipped, recordQuiz } from './progress';
+import type { BookProgress, StorageGetter } from './progress';
 
 /**
  * What the learner has done in the open book: kept in localStorage and, with an account, sent
  * to the server after a pause. A copy that arrives from the server (sign-in, another device) is
  * shown without a reload.
  */
-export function useLearnProgress(book: BookDef, sync?: ProgressSync) {
-  const [state, setState] = useState(() => ({ bookId: book.id, progress: loadProgress(book.id) }));
-  if (state.bookId !== book.id) setState({ bookId: book.id, progress: loadProgress(book.id) });
-  const progress = state.bookId === book.id ? state.progress : loadProgress(book.id);
+export function useLearnProgress(
+  book: BookDef,
+  owner: string | null,
+  storage: StorageGetter,
+  sync: ProgressSync,
+) {
+  const read = useCallback(() => loadProgress(book.id, storage), [book.id, storage]);
+  const [state, setState] = useState(() => ({ bookId: book.id, progress: read() }));
+  const progress = state.bookId === book.id ? state.progress : read();
+  if (state.bookId !== book.id) setState({ bookId: book.id, progress });
+  const current = useRef({ bookId: book.id, progress });
+  current.current = { bookId: book.id, progress };
 
   const update = useCallback(
-    (change: (progress: BookProgress) => BookProgress) =>
-      setState((current) => {
-        const next = change(current.progress);
-        return next === current.progress ? current : { ...current, progress: next };
-      }),
-    [],
+    (change: (progress: BookProgress) => BookProgress) => {
+      const active = current.current.bookId === book.id;
+      const before = active ? current.current.progress : read();
+      const next = change(before);
+      if (next === before) return;
+      sync.recordChange(owner, book.id, before, next);
+      if (active) {
+        current.current = { bookId: book.id, progress: next };
+        setState(current.current);
+      }
+    },
+    [book.id, owner, read, sync],
   );
-  const saved = useRef({ bookId: book.id, progress });
-  useEffect(() => {
-    const before = saved.current;
-    saved.current = { bookId: book.id, progress };
-    if (before.progress === progress) return;
-    saveProgress(book.id, progress);
-    if (before.bookId === book.id) sync?.recordChange(book.id, before.progress, progress);
-  }, [book.id, progress, sync]);
-  useEffect(() => {
-    if (!sync) return;
-    return sync.onApplied((changed) => {
-      if (!changed.includes(book.id)) return;
-      const next = loadProgress(book.id);
-      saved.current = { bookId: book.id, progress: next };
-      setState({ bookId: book.id, progress: next });
-    });
-  }, [sync, book.id]);
+  useEffect(
+    () =>
+      sync.onApplied((changed) => {
+        if (changed.includes(book.id)) {
+          const next = read();
+          current.current = { bookId: book.id, progress: next };
+          setState({ bookId: book.id, progress: next });
+        }
+      }),
+    [book.id, read, sync],
+  );
 
   return {
     progress,

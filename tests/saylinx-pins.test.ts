@@ -151,3 +151,36 @@ test('problems: wrong direction, configuration pins, unknown ports and unplaced 
   assert.ok(issues.some((item) => item.level === 'warning' && item.signal === 'clk'));
   void qsf;
 });
+
+test('conditional top declarations warn but do not block Quartus export', () => {
+  const conditional = {
+    ...saylinxDemo,
+    files: [
+      {
+        name: 'top.v',
+        content: [
+          '`ifdef OTHER_BOARD',
+          'module top(output spare); endmodule',
+          '`else',
+          'module top(output led); endmodule',
+          '`endif',
+        ].join('\n'),
+      },
+      { name: 'board.qsf', content: 'set_location_assignment PIN_E10 -to led' },
+    ],
+  };
+  assert.ok(
+    checkSaylinxPins(conditional).some(
+      ({ level, signal }) => level === 'warning' && signal === 'led',
+    ),
+  );
+  assert.match(quartusProjectFiles(conditional)['yosis.qsf'], /PIN_E10 -to led/);
+  const known = {
+    ...conditional,
+    files: [
+      { name: 'top.v', content: 'module top(output spare); endmodule' },
+      conditional.files[1],
+    ],
+  };
+  assert.throws(() => quartusProjectFiles(known), /Порта led нет/);
+});

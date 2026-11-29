@@ -17,6 +17,8 @@ import {
 } from './learn-authored-specs';
 import type { LessonBase, QuizSpec } from '../src/learn/content/authored/types';
 import { books } from '../src/learn/content/books';
+import { resolveConnections } from '../src/components/lab/reference/bridge';
+import type { LabLayout } from '../src/lib/lab/runtime';
 import { flattenBook } from '../src/learn/content/schema';
 
 const ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -194,4 +196,31 @@ test('ids stay unique across the whole book, the guided course included', () => 
     const lessons = book.chapters.flatMap((chapter) => chapter.lessons.map((lesson) => lesson.id));
     assert.equal(new Set(lessons).size, lessons.length, `${book.id}: duplicate lesson ids`);
   }
+});
+
+test('RGB credit requires all three signal pins on a single LED', () => {
+  const layout: LabLayout = {
+    parts: ['a', 'b', 'c'].map((uid) => ({ uid, def: 'rgb', x: 0, y: 0, turn: 0, opts: {} })),
+    wires: [
+      { id: 'red', from: 'a:R', to: 'board:15' },
+      { id: 'power', from: 'a:VCC', to: 'board:3V3' },
+      { id: 'ground', from: 'a:GND', to: 'board:GND' },
+    ],
+  };
+  const holds = () =>
+    [verilogBenchSpecs, schematicBenchSpecs].map((specs) => {
+      const step = specs
+        .flatMap((spec) => spec.steps)
+        .find((item) => item.part === 'rgb' && item.check === 'pins')!;
+      return benchStepHolds(step, { layout, connections: resolveConnections(layout) });
+    });
+  assert.deepEqual(holds(), [false, false]);
+  layout.wires.push(
+    { id: 'green', from: 'b:G', to: 'board:16' },
+    { id: 'blue', from: 'c:B', to: 'board:17' },
+  );
+  assert.deepEqual(holds(), [false, false]);
+  layout.wires[3].from = 'a:G';
+  layout.wires[4].from = 'a:B';
+  assert.deepEqual(holds(), [true, true]);
 });

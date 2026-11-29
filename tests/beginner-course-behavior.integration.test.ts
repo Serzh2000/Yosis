@@ -69,7 +69,7 @@ async function simulate(manager: SimulationManager, lesson: Lesson, project: Pro
     result = await manager.get(result.id);
   }
   assert.equal(result.status, 'success', `${lesson.id}: ${result.error}\n${result.logs}`);
-  return checkLessonTrace(lesson, parseVcd(result.vcd!));
+  return checkLessonTrace(lesson, parseVcd(result.vcd!), result.ports ?? {});
 }
 const withSource = (lesson: Lesson, edit: Edit): Project => {
   const copy = structuredClone(lesson.project);

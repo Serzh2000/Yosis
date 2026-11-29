@@ -6,6 +6,7 @@ import type { Project } from '../../shared/types';
 import { exerciseDraft } from './drafts';
 import type { CircuitExercise } from './content/schema';
 import { useExerciseRun, type RunResult } from './useExerciseRun';
+import { RestoreDraftButton } from './RestoreDraftButton';
 import { Verdicts } from './Verdicts';
 
 const CircuitEditor = lazy(() =>
@@ -119,6 +120,24 @@ export function SchematicTask({
         >
           {t('Начать схему заново')}
         </button>
+        <RestoreDraftButton
+          draft={draft}
+          disabled={run.busy}
+          onRestore={(content) => {
+            try {
+              parseCircuit(content);
+            } catch {
+              setDraftError(t('Сохранённый черновик схемы повреждён.'));
+              return;
+            }
+            change({
+              ...project,
+              files: project.files.map((file) =>
+                file.name === source.name ? { ...file, content } : file,
+              ),
+            });
+          }}
+        />
         {solved && !run.verdicts ? (
           <span className="learn-ok">{t('Задание уже выполнено')}</span>
         ) : null}

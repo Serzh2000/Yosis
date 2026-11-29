@@ -90,7 +90,13 @@ export const specs: BenchLessonSpec[] = [
     steps: [
       { text: t('На столе светофор'), check: 'placed', part: 'traffic', count: 1 },
       { text: t('Светофор соединён с платой'), check: 'wired', part: 'traffic', count: 1 },
-      { text: t('Подключены все три вывода: R, Y и G'), check: 'pins', part: 'traffic', count: 3 },
+      {
+        text: t('Подключены все три вывода: R, Y и G'),
+        check: 'pins',
+        part: 'traffic',
+        count: 3,
+        pins: ['R', 'Y', 'G'],
+      },
     ],
   },
   {
@@ -123,7 +129,13 @@ export const specs: BenchLessonSpec[] = [
     steps: [
       { text: t('На столе RGB-светодиод'), check: 'placed', part: 'rgb', count: 1 },
       { text: t('Светодиод соединён с платой'), check: 'wired', part: 'rgb', count: 1 },
-      { text: t('Подключены три вывода: R, G и B'), check: 'pins', part: 'rgb', count: 3 },
+      {
+        text: t('Подключены три вывода: R, G и B'),
+        check: 'pins',
+        part: 'rgb',
+        count: 3,
+        pins: ['R', 'G', 'B'],
+      },
     ],
   },
   {
@@ -310,7 +322,13 @@ export const specs: BenchLessonSpec[] = [
     steps: [
       { text: t('На столе индикатор'), check: 'placed', part: 'seg1', count: 1 },
       { text: t('Индикатор соединён с платой'), check: 'wired', part: 'seg1', count: 1 },
-      { text: t('Подключены все восемь входов: a–g и dp'), check: 'pins', part: 'seg1', count: 8 },
+      {
+        text: t('Подключены все восемь входов: a–g и dp'),
+        check: 'pins',
+        part: 'seg1',
+        count: 8,
+        pins: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'dp'],
+      },
     ],
   },
   {

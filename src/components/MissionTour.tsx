@@ -183,7 +183,7 @@ export function MissionTour(props: Props) {
       const result = await runSimulation(copy, missionConfig, controller.signal);
       if (id !== generation.current || captured !== snapshotRef.current) return;
       const wave = parseVcd(result.vcd!);
-      const verdicts = checkLessonTrace(missionExercise, wave);
+      const verdicts = checkLessonTrace(missionExercise, wave, result.ports ?? {});
       setTrace(wave);
       setFeedback(explainLearningVerdicts(verdicts, 'led_n'));
       props.onPreview({

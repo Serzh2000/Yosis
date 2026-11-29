@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
-import { mkdir, open, readFile, readdir, stat } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, open, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import express, { type Request } from 'express';
 import { RequestError } from '../shared/errors';
@@ -25,7 +25,10 @@ export class DebuggerBackupStore {
   }
 
   async read(owner: string, chipId: string, hash: string): Promise<Buffer> {
-    const filename = this.filename(owner, chipId, hash);
+    return this.readVerified(this.filename(owner, chipId, hash), hash);
+  }
+
+  private async readVerified(filename: string, hash: string): Promise<Buffer> {
     let bytes: Buffer;
     try {
       bytes = await readFile(filename);
@@ -82,35 +85,46 @@ export class DebuggerBackupStore {
     ) {
       throw new RequestError('Размер или SHA-256 резервной копии не совпал.');
     }
-    // Serialize quota checks and writes per user. A retry cannot replace an image.
+    // Serialize quota checks and writes per user. Only a damaged image can be replaced.
     const previous = this.writes.get(owner) ?? Promise.resolve();
     const writing = previous
       .catch(() => {})
       .then(async () => {
+        let replacing: boolean;
         try {
           await this.read(owner, chipId, hash);
           return;
         } catch (error) {
-          if (!(error instanceof RequestError && error.status === 404)) throw error;
+          if (!(error instanceof RequestError && [404, 409].includes(error.status))) throw error;
+          replacing = error.status === 409;
         }
         const directory = path.dirname(filename);
         await mkdir(directory, { recursive: true, mode: 0o700 });
         const entries = await readdir(directory);
         let used = 0;
         for (const entry of entries) {
-          if (/^[a-f0-9]{12}-[a-f0-9]{64}\.bin$/.test(entry))
+          if (
+            /^[a-f0-9]{12}-[a-f0-9]{64}\.bin$/.test(entry) &&
+            !(replacing && entry === path.basename(filename))
+          )
             used += (await stat(path.join(directory, entry))).size;
         }
         if (used + bytes.byteLength > this.quotaBytes)
           throw new RequestError('Недостаточно места для резервной копии на сервере.', 507);
-        const file = await open(filename, 'wx', 0o600);
+        const temporary = path.join(directory, '.' + randomUUID() + '.tmp');
+        const file = await open(temporary, 'wx', 0o600);
         try {
-          await file.writeFile(bytes);
-          await file.sync();
+          try {
+            await file.writeFile(bytes);
+            await file.sync();
+          } finally {
+            await file.close();
+          }
+          await this.readVerified(temporary, hash);
+          await rename(temporary, filename);
         } finally {
-          await file.close();
+          await rm(temporary, { force: true });
         }
-        await this.read(owner, chipId, hash);
       });
     this.writes.set(owner, writing);
     try {

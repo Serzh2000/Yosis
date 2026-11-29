@@ -312,3 +312,39 @@ test('SDC accepts a whole exponent and rejects invalid period suffixes and non-f
   );
   assert.deepEqual(skipped, invalid);
 });
+
+test('multiple SDC commands retain their clocks and do not split nested semicolons', () => {
+  const reduced = sanitizeSdc(
+    'create_clock -period 10 [get_ports {a}]; puts "x;y"; set t [list {x;y}]; create_clock -period 20 [get_ports {b}] # ignore ; rest',
+  );
+  assert.equal(
+    reduced.text,
+    'create_clock -period 10 [get_ports {a}]\ncreate_clock -period 20 [get_ports {b}]\n',
+  );
+  assert.deepEqual(reduced.skipped, ['puts "x;y"', 'set t [list {x;y}]']);
+});
+
+test('clocks in the same bus use distinct scalar aliases or are reported as missing', () => {
+  const module = {
+    ports: { clk: { bits: [2, 3] } },
+    cells: {
+      a: { type: 'IBUF', connections: { I: [2], O: [7] } },
+      b: { type: 'IBUF', connections: { I: [3], O: [8] } },
+    },
+    netnames: { clocks: { bits: [7, 8] }, clk0: { bits: [7] }, clk1: { bits: [8] } },
+  };
+  const flat = () => JSON.stringify({ modules: { top: module } });
+  const text =
+    'create_clock -period 10 [get_ports {clk[0]}]\ncreate_clock -period 20 [get_ports {clk[1]}]\n';
+  assert.equal(
+    retargetToBufferNets(text, flat(), 'top'),
+    'create_clock -period 10 [get_nets {clk0}]\ncreate_clock -period 20 [get_nets {clk1}]\n',
+  );
+  delete (module.netnames as { clk1?: unknown }).clk1;
+  const missing: string[] = [];
+  assert.equal(
+    retargetToBufferNets(text, flat(), 'top', (port) => missing.push(port)),
+    'create_clock -period 10 [get_nets {clk0}]\n',
+  );
+  assert.deepEqual(missing, ['clk[1]']);
+});

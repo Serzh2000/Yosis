@@ -42,7 +42,7 @@ async function simulate(manager: SimulationManager, lesson: Lesson, project: Pro
   }
   assert.equal(result.status, 'success', `${lesson.id}: ${result.error}\n${result.logs}`);
   assert.ok(result.vcd);
-  return checkLessonTrace(lesson, parseVcd(result.vcd));
+  return checkLessonTrace(lesson, parseVcd(result.vcd), result.ports ?? {});
 }
 test(
   'all twelve guided laboratories reject starters and pass real Yosys → Icarus reference behavior',

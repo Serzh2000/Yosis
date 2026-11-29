@@ -8,6 +8,16 @@ export const learn: Record<string, string> = {
   'На столе уже стоит плата. Поставьте модуль со светодиодом и подключите VCC к 3V3 или 5V, GND к GND, а управляющий вход A к сигнальному выводу платы.':
     'The board is already on the bench. Add an LED module and connect VCC to 3V3 or 5V, GND to GND, and the A control input to a signal pin on the board.',
   'Питание, земля и вход A подключены': 'Power, ground, and input A are connected',
+  'У старого черновика нет подтверждённого владельца. Восстанавливайте его, только если это ваша работа.':
+    'The old draft has no verified owner. Restore it only if it is your work.',
+  'Скачать старый черновик этого компьютера': 'Download an old draft from this computer',
+  'Восстановить старый черновик этого компьютера': 'Restore an old draft from this computer',
+  'Заменить сохранённый черновик этого задания примером?':
+    'Replace the saved draft for this exercise with the example?',
+  'Английский перевод не загрузился. Интерфейс открыт на русском.':
+    'The English translation could not load. The interface is open in Russian.',
+  'Повторить загрузку перевода': 'Retry loading the translation',
+  'Открываем учебник…': 'Opening the textbook…',
   'Стол учебника': 'Textbook bench',
   'Готовим стол…': 'Setting up the bench…',
   'В редактор': 'Insert into editor',

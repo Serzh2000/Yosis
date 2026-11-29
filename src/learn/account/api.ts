@@ -31,8 +31,9 @@ export async function request<T>(
   method: string,
   url: string,
   body?: unknown,
-  init: { keepalive?: boolean } = {},
+  init: { keepalive?: boolean; userId?: string } = {},
 ): Promise<T> {
+  const userId = init.userId ?? expectedUser;
   let response: Response;
   try {
     response = await requestRaw(url, {
@@ -41,7 +42,7 @@ export async function request<T>(
       keepalive: init.keepalive,
       headers: {
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-        ...(expectedUser ? { 'X-Yosis-User': expectedUser } : {}),
+        ...(userId ? { 'X-Yosis-User': userId } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -60,6 +61,7 @@ export async function request<T>(
 }
 
 export interface Attempt {
+  id?: string;
   at: number;
   bookId: string;
   pageId: string;
@@ -116,8 +118,8 @@ export const api = {
     request<{ user: PublicUser }>('POST', '/api/auth/login', { login, password }),
   register: (login: string, displayName: string, password: string) =>
     request<{ user: PublicUser }>('POST', '/api/auth/register', { login, displayName, password }),
-  logout: async () => {
-    const reply = await request<{ ok: true }>('POST', '/api/auth/logout', {});
+  logout: async (userId?: string) => {
+    const reply = await request<{ ok: true }>('POST', '/api/auth/logout', {}, { userId });
     if (reply?.ok !== true)
       throw new ApiError(0, t('Не удалось подтвердить выход. Попробуй ещё раз.'));
   },
@@ -126,10 +128,15 @@ export const api = {
   password: (current: string, password: string) =>
     request<{ user: PublicUser }>('POST', '/api/auth/password', { current, password }),
   progress: () => request<{ books: WireProgress }>('GET', '/api/learn-progress'),
-  sync: (books: WireProgress, keepalive = false) =>
-    request<{ books: WireProgress }>('POST', '/api/learn-progress/sync', { books }, { keepalive }),
-  attempt: (body: Omit<Attempt, 'at' | 'solved'>) =>
-    request<{ ok: true }>('POST', '/api/learn-progress/attempt', body),
+  sync: (books: WireProgress, keepalive = false, userId?: string) =>
+    request<{ books: WireProgress }>(
+      'POST',
+      '/api/learn-progress/sync',
+      { books },
+      { keepalive, userId },
+    ),
+  attempt: (body: Omit<Attempt, 'at' | 'solved'>, userId?: string) =>
+    request<{ ok: true }>('POST', '/api/learn-progress/attempt', body, { userId }),
   overview: () => request<Overview>('GET', '/api/teacher/overview'),
   student: (id: string) => request<StudentDetail>('GET', `/api/teacher/students/${id}`),
   updateStudent: (

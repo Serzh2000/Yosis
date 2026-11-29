@@ -234,6 +234,7 @@ export class SimulationManager extends JobManager<SimulationResult, SimulationRe
     const vcd = await readFile(filename, 'utf8');
     if (!vcd.includes('$enddefinitions')) throw new Error('Симулятор не создал корректный VCD.');
     record.result.vcd = vcd;
+    record.result.ports = prepared.ports;
     if (record.result.config.expectations?.length) {
       const checksFile = path.join(record.directory, 'checks.txt');
       if ((await stat(checksFile)).size > MAX_VCD)

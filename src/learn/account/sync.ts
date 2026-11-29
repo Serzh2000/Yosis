@@ -9,12 +9,9 @@ import {
   type WireProgress,
 } from '../../../shared/learn-sync';
 import {
-  achievementsKey,
-  currentKey,
   emptyProgress,
   loadProgress,
-  placeKey,
-  progressKey,
+  learnerStorage,
   saveProgress,
   type BookProgress,
   defaultStorage,
@@ -32,10 +29,6 @@ export const emptyStamps = (): Stamps => ({ done: {}, skipped: {}, quiz: {} });
 
 const prefix = 'yosis.learn.v1.';
 export const stampsKey = (bookId: string) => `${prefix}book.${bookId}.stamps`;
-/** The old owner stays available for drafts stored without a user id. */
-export const legacyOwnerKey = `${prefix}owner`;
-export const ownerKey = 'yosis.learn.v2.owner';
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const numbers = (value: unknown): Record<string, number> => {
@@ -106,7 +99,7 @@ export const DEBOUNCE_MS = 1500;
 const RETRY_MS = 15_000;
 
 export interface SyncServer {
-  sync(books: WireProgress, keepalive?: boolean): Promise<{ books: WireProgress }>;
+  sync(books: WireProgress, keepalive?: boolean, userId?: string): Promise<{ books: WireProgress }>;
 }
 
 /**
@@ -119,8 +112,7 @@ export class ProgressSync {
   private dirty = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private running: Promise<void> | null = null;
-  /** Changes were made after the login ended and are not on the server. */
-  private unsynced = false;
+  private generation = 0;
   private listeners = new Set<(books: string[]) => void>();
   /** Called when the server says the login is over. */
   onSignedOut: (() => void) | null = null;
@@ -141,87 +133,54 @@ export class ProgressSync {
     if (books.length) for (const listener of this.listeners) listener(books);
   }
 
-  private read(key: string): unknown {
+  private read(storage: StorageGetter, key: string): unknown {
     try {
-      const text = this.storage().getItem(key);
+      const text = storage().getItem(key);
       return text === null ? undefined : JSON.parse(text);
     } catch {
       return undefined;
     }
   }
-  private write(key: string, value: unknown) {
+  private write(storage: StorageGetter, key: string, value: unknown) {
     try {
-      this.storage().setItem(key, JSON.stringify(value));
+      storage().setItem(key, JSON.stringify(value));
     } catch {
       /* the book works without storage */
     }
   }
-  private remove(key: string) {
-    try {
-      this.storage().removeItem(key);
-    } catch {
-      /* nothing to remove */
-    }
+  loadStamps(bookId: string, owner = this.userId): Stamps {
+    return parseStamps(this.read(learnerStorage(owner, this.storage), stampsKey(bookId)));
   }
 
-  loadStamps(bookId: string): Stamps {
-    return parseStamps(this.read(stampsKey(bookId)));
-  }
-  /** Called by the book after it saved a changed progress. */
-  recordChange(bookId: string, before: BookProgress, after: BookProgress) {
+  recordChange(owner: string | null, bookId: string, before: BookProgress, after: BookProgress) {
+    const storage = learnerStorage(owner, this.storage);
     this.write(
+      storage,
       stampsKey(bookId),
-      stampChanges(this.loadStamps(bookId), before, after, this.clock()),
+      stampChanges(this.loadStamps(bookId, owner), before, after, this.clock()),
     );
-    if (this.userId) this.touch(bookId);
+    saveProgress(bookId, after, storage);
+    if (owner && this.userId === owner) this.touch(bookId);
   }
 
-  private wipe() {
-    for (const id of this.bookIds) {
-      this.remove(progressKey(id));
-      this.remove(stampsKey(id));
-      this.remove(placeKey(id));
-    }
-    this.remove(achievementsKey);
-    this.remove(currentKey);
-  }
-
-  /**
-   * An account is signed in. Progress that belongs to another account is not mixed in; a guest's
-   * progress (no owner) joins this account's. Then everything is merged with the server.
-   */
   async start(userId: string): Promise<void> {
+    this.detach();
     this.userId = userId;
-    this.unsynced = false;
-    const owner = this.read(ownerKey) ?? this.read(legacyOwnerKey);
-    if (typeof owner === 'string' && owner !== userId) {
-      this.wipe();
-      this.dirty.clear();
-      this.emit([...this.bookIds]);
-    }
-    this.write(ownerKey, userId);
     this.dirty = new Set(this.bookIds);
     await this.flush();
   }
 
   /** End local sync only after the server confirms sign-out. */
   async signOut(logout = api.logout): Promise<void> {
+    const userId = this.userId;
     await this.flush();
-    await logout();
-    const sent = this.dirty.size === 0 && !this.unsynced;
-    this.userId = null;
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
-    if (sent) {
-      this.wipe();
-      this.write(ownerKey, false);
-      this.emit([...this.bookIds]);
-    }
+    await logout(userId ?? undefined);
+    if (this.userId === userId) this.detach();
   }
 
   /** The login is gone (expired, or another account took the cookie): stop sending, keep what is here. */
   detach() {
-    this.unsynced = true;
+    this.generation++;
     this.userId = null;
     this.dirty.clear();
     if (this.timer) clearTimeout(this.timer);
@@ -243,45 +202,45 @@ export class ProgressSync {
   async flush(keepalive = false): Promise<void> {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    if (this.running) {
-      await this.running;
-      if (this.dirty.size === 0) return;
-    }
+    while (this.running) await this.running;
     if (!this.userId || this.dirty.size === 0) return;
     this.running = this.send(keepalive).finally(() => (this.running = null));
     await this.running;
   }
 
   private async send(keepalive: boolean) {
-    const userId = this.userId;
+    const userId = this.userId!;
+    const generation = this.generation;
+    const storage = learnerStorage(userId, this.storage);
     const ids = [...this.dirty];
     this.dirty.clear();
     const now = this.clock();
     const payload: WireProgress = {};
-    for (const id of ids)
-      payload[id] = toWire(loadProgress(id, this.storage), this.loadStamps(id), now);
+    for (const id of ids) payload[id] = toWire(loadProgress(id, storage), this.loadStamps(id), now);
     try {
-      const answer = await this.server.sync(payload, keepalive);
-      if (this.userId !== userId) return;
+      const answer = await this.server.sync(payload, keepalive, userId);
+      if (this.generation !== generation) return;
       const changed: string[] = [];
       for (const id of this.bookIds) {
         const remote = answer.books[id];
         if (!remote) continue;
-        const local = toWire(loadProgress(id, this.storage), this.loadStamps(id), now);
-        const merged = mergeBook(local, remote);
+        const local = toWire(loadProgress(id, storage), this.loadStamps(id), now);
+        const downloaded = fromWire(remote);
+        const remoteFacts = toWire(downloaded.progress, downloaded.stamps, now);
+        const merged = mergeBook(local, remoteFacts);
         // A fact that arrived only now is stored as it is; one the learner already has is left alone.
         if (sameBook(merged, local)) continue;
         const { progress, stamps } = fromWire(merged);
-        saveProgress(id, progress, this.storage);
-        this.write(stampsKey(id), stamps);
+        saveProgress(id, progress, storage);
+        this.write(storage, stampsKey(id), stamps);
         changed.push(id);
         // Facts the server did not have yet go out with the next request.
-        if (!sameBook(merged, remote)) this.dirty.add(id);
+        if (!sameBook(merged, remoteFacts)) this.dirty.add(id);
       }
       this.emit(changed);
       if (this.dirty.size) this.arm(DEBOUNCE_MS);
     } catch (error) {
-      if (this.userId !== userId) return;
+      if (this.generation !== generation) return;
       if (error instanceof ApiError && error.status === 401) {
         this.detach();
         this.onSignedOut?.();

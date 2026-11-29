@@ -7,10 +7,7 @@
 export function sanitizeSdc(source: string): { text: string; skipped: string[] } {
   const kept: string[] = [];
   const skipped: string[] = [];
-  // A command may continue on the next line after a backslash.
-  const lines = source.replace(/\\\r?\n/g, ' ').split(/\r?\n/);
-  for (const raw of lines) {
-    const line = raw.replace(/(?:#|\/\/).*$/, '').trim();
+  for (const line of sdcCommands(source.replace(/\\\r?\n/g, ' '))) {
     if (!line) continue;
     if (!/^create_clock\b/.test(line)) {
       skipped.push(line);
@@ -37,10 +34,40 @@ export function sanitizeSdc(source: string): { text: string; skipped: string[] }
   return { text: kept.join('\n') + (kept.length ? '\n' : ''), skipped };
 }
 
+function* sdcCommands(source: string) {
+  const stack: string[] = [];
+  let start = 0;
+  for (let i = 0; i < source.length; i++) {
+    const char = source[i];
+    const open = stack.at(-1);
+    if (char === '\\') i++;
+    else if (open === '{') {
+      if (char === '{') stack.push(char);
+      else if (char === '}') stack.pop();
+    } else if (open === '"') {
+      if (char === '"') stack.pop();
+      else if (char === '[') stack.push(char);
+    } else if (char === '{' || char === '[' || char === '"') stack.push(char);
+    else if (char === ']' && open === '[') stack.pop();
+    else if (
+      !open &&
+      (char === ';' || char === '\n' || char === '#' || (char === '/' && source[i + 1] === '/'))
+    ) {
+      yield source.slice(start, i).trim();
+      if (char === '#' || char === '/') {
+        const next = source.indexOf('\n', i);
+        i = next < 0 ? source.length : next;
+      }
+      start = i + 1;
+    }
+  }
+  yield source.slice(start).trim();
+}
+
 interface FlatModule {
   ports?: Record<string, { bits: (number | string)[]; offset?: number; upto?: number }>;
   cells?: Record<string, { type: string; connections: Record<string, (number | string)[]> }>;
-  netnames?: Record<string, { bits: (number | string)[]; hide_name?: number }>;
+  netnames?: Record<string, { bits: (number | string)[]; hide_name?: number; offset?: number }>;
 }
 
 /**
@@ -56,6 +83,17 @@ export function retargetToBufferNets(
 ): string {
   const module = (JSON.parse(flatJson) as { modules: Record<string, FlatModule> }).modules[top];
   if (!module?.ports || !module.cells) return sdc;
+  const scalarNets = new Map<number, string>();
+  for (const [name, net] of Object.entries(module.netnames ?? {})) {
+    const bit = net.bits[0];
+    if (
+      net.bits.length === 1 &&
+      !net.offset &&
+      typeof bit === 'number' &&
+      (!scalarNets.has(bit) || !net.hide_name)
+    )
+      scalarNets.set(bit, name);
+  }
   const netOf = new Map<string, string>();
   for (const [name, port] of Object.entries(module.ports)) {
     const width = port.bits.length;
@@ -65,21 +103,20 @@ export function retargetToBufferNets(
         width === 1 && !port.offset
           ? name
           : `${name}[${(port.offset ?? 0) + (port.upto ? width - 1 - index : index)}]`;
-      const buffer = Object.values(module.cells ?? {}).find(
+      const buffer = Object.values(module.cells!).find(
         (cell) => cell.type === 'IBUF' && cell.connections.I?.[0] === bit,
       );
       const inner = buffer?.connections.O?.[0];
       if (typeof inner !== 'number') return;
-      const net = Object.entries(module.netnames ?? {}).find(([, value]) =>
-        value.bits.includes(inner),
-      );
-      if (net) netOf.set(label, net[0]);
+      const net = scalarNets.get(inner);
+      if (net) netOf.set(label, net);
     });
   }
-  return sdc.replace(/\[get_ports \{([^}]+)\}\]/g, (whole, port: string) => {
+  return sdc.replace(/^.*\[get_ports \{([^}]+)\}\].*(?:\n|$)/gm, (line, port: string) => {
     const net = netOf.get(port);
-    if (!net) onMissing?.(port);
-    return net ? `[get_nets {${net}}]` : whole;
+    if (net) return line.replace('[get_ports {' + port + '}]', () => '[get_nets {' + net + '}]');
+    onMissing?.(port);
+    return '';
   });
 }
 
@@ -164,12 +201,13 @@ export function prepareSdc(
   let userSdc = '';
   for (const sdcFile of sdcFiles) {
     const reduced = sanitizeSdc(sdcFile.content);
-    userSdc += retargetToBufferNets(reduced.text, flat, top, (port) =>
+    const retargeted = retargetToBufferNets(reduced.text, flat, top, (port) =>
       report(
-        `\nПредупреждение: в ${sdcFile.name} порт ${port} не найден среди входов проекта, ограничение для него не применено.\n`,
+        `\nПредупреждение: в ${sdcFile.name} для порта ${port} не найдена однозначная скалярная тактовая сеть, ограничение не применено.\n`,
       ),
     );
-    if (reduced.text) report('\nSDC: ' + sdcFile.name + '\n');
+    userSdc += retargeted;
+    if (retargeted) report('\nSDC: ' + sdcFile.name + '\n');
     if (reduced.skipped.length)
       report(
         `\nПредупреждение: из ${sdcFile.name} применены только create_clock; пропущены команды: ${reduced.skipped.join('; ')}\n`,

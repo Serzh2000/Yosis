@@ -1,5 +1,7 @@
 import { t } from '../lib/i18n';
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useState } from 'react';
+import { STORAGE_KEYS } from '../lib/storage';
+import { defaultStorage, learnerScope, legacyLearner } from './progress';
 import type { Project } from '../../shared/types';
 import { partById } from '../lib/lab/catalog';
 import type { BenchState, TaskDef } from './content/schema';
@@ -21,6 +23,24 @@ export const BENCH_PROJECT: Project = {
     },
   ],
 };
+
+export function benchStorageKey(owner: string | null) {
+  return STORAGE_KEYS.labLayout(BENCH_PROJECT.id + ':' + learnerScope(owner));
+}
+
+export function migrateBench(owner: string | null, storage = defaultStorage) {
+  const key = benchStorageKey(owner);
+  try {
+    const area = storage();
+    if (owner && legacyLearner(storage) === owner && area.getItem(key) === null) {
+      const legacy = area.getItem(STORAGE_KEYS.labLayout(BENCH_PROJECT.id!));
+      if (legacy !== null) area.setItem(key, legacy);
+    }
+  } catch {
+    // Keep the old layout if storage is full or unavailable.
+  }
+  return key;
+}
 
 /** Judges a state of the bench by the checklist of the task, or by its one condition. */
 export function judgeBench(task: Extract<TaskDef, { kind: 'build' }>, state: BenchState) {
@@ -48,17 +68,21 @@ export function offeredParts(wanted: string[]) {
  */
 export function Bench({
   active,
+  owner,
   wanted,
   onBench,
 }: {
   active: boolean;
+  owner: string | null;
   wanted: string[];
   onBench: (state: BenchState) => void;
 }) {
+  const [layoutStorageKey] = useState(() => migrateBench(owner));
   return (
     <Suspense fallback={<p className="learn-note desk-note">{t('Готовим стол…')}</p>}>
       <LabPanel
         project={BENCH_PROJECT}
+        layoutStorageKey={layoutStorageKey}
         active={active}
         onChange={() => undefined}
         onOpenPins={() => undefined}

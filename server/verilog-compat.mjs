@@ -96,7 +96,7 @@ export function compatibleProject(
     const source = mask(file.content);
     let from = 0;
     let first = -1;
-    for (const match of source.matchAll(/\binput(\s+)reg\b/g)) {
+    for (const match of source.matchAll(/(?<![\w$\x60])input(\s+)reg(?![\w$])/g)) {
       const at = match.index + 'input'.length + match[1].length;
       if (first < 0) first = at;
       parts.push(file.content.slice(from, at), '   ');

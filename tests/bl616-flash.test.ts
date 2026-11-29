@@ -604,10 +604,17 @@ test('backup file restores a board in a fresh profile; wrong name, content or bo
     /относится к плате/,
   );
   assert.ok(other.commands.every((x) => x.code !== 0x30));
+  const originalUrl = '/api/debugger-backups/' + chipId + '/' + hash;
+  remoteBackups.set(originalUrl, damaged.buffer);
+  await assert.rejects(
+    prepareDebuggerInstall(mock.port, 'restore', () => {}),
+    /SHA-256 серверной/,
+  );
   const plan = await prepareDebuggerInstall(mock.port, 'restore', () => {}, undefined, {
     restoreFile: file,
   });
   assert.equal(plan.original!.hash, hash);
+  assert.deepEqual(new Uint8Array(remoteBackups.get(originalUrl)!), factory);
   assert.ok(mock.commands.every((x) => x.code !== 0x30));
   assert.equal(
     (await originalDebuggerBackup(chipId))!.hash,

@@ -9,6 +9,7 @@ import {
 import type { BenchState, Block, ChapterDef, Exercise, LessonDef, PageDef } from '../schema';
 import type { BenchLessonSpec, LessonBase, SchematicLessonSpec, VerilogLessonSpec } from './types';
 import { t } from '../../../lib/i18n';
+import { POWER_PINS } from '../../../lib/lab/catalog';
 
 const baseConfig: SimulationConfig = {
   clock: null,
@@ -190,20 +191,22 @@ export function schematicLesson(spec: SchematicLessonSpec): LessonDef {
 
 const ownersOf = (state: BenchState, part: string) =>
   new Set(state.layout.parts.filter((item) => item.def === part).map((item) => item.uid));
-const joinedPinsOf = (state: BenchState, part: string) => {
-  const owners = ownersOf(state, part);
-  return state.connections.wires.filter((wire) => owners.has(wire.part)).map((wire) => wire.id);
-};
+const supplyPins = new Set(POWER_PINS.map(([id]) => id));
 
 /** Whether one step of a bench lesson holds on the bench. */
 export function benchStepHolds(step: BenchLessonSpec['steps'][number], state: BenchState): boolean {
   if (step.check === 'placed') return ownersOf(state, step.part).size >= step.count;
-  if (step.check === 'pins') return joinedPinsOf(state, step.part).length >= step.count;
   const owners = ownersOf(state, step.part);
-  const wired = new Set(
-    state.connections.wires.filter((wire) => owners.has(wire.part)).map((wire) => wire.part),
+  const wires = state.connections.wires.filter(
+    (wire) => owners.has(wire.part) && !supplyPins.has(wire.pin) && wire.fpga >= 0,
   );
-  return wired.size >= step.count;
+  const required = step.pins;
+  if (required)
+    return [...owners].some((owner) =>
+      required.every((pin) => wires.some((wire) => wire.part === owner && wire.pin === pin)),
+    );
+  if (step.check === 'pins') return new Set(wires.map((wire) => wire.id)).size >= step.count;
+  return new Set(wires.map((wire) => wire.part)).size >= step.count;
 }
 
 export function benchLesson(spec: BenchLessonSpec): LessonDef {

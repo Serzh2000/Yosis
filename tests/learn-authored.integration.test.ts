@@ -34,7 +34,7 @@ async function verdicts(manager: SimulationManager, exercise: Exercise, project:
   }
   assert.equal(result.status, 'success', `${project.name}: ${result.error}\n${result.logs}`);
   assert.ok(result.vcd, `${project.name}: no waveform`);
-  return checkLessonTrace(exercise, parseVcd(result.vcd));
+  return checkLessonTrace(exercise, parseVcd(result.vcd), result.ports ?? {});
 }
 const summary = (items: Awaited<ReturnType<typeof verdicts>>) =>
   items
@@ -99,3 +99,30 @@ test(
     await run('schematic', items, true);
   },
 );
+
+test('the synthesized port list prevents credit for a correct internal y', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'yosis-learn-ports-'));
+  const manager = new SimulationManager(directory, 60_000);
+  try {
+    const { lessons } = await import('../src/lib/lessons');
+    const inverter = lessons.find((item) => item.id === 'not')!;
+    const project = {
+      ...inverter.project,
+      files: [
+        {
+          name: 'top.v',
+          content: 'module top(input a, output lamp); wire y = ~a; assign lamp = y; endmodule',
+        },
+      ],
+    };
+    assert.ok((await verdicts(manager, inverter, project)).every((item) => !item.passed));
+    assert.ok(
+      (await verdicts(manager, { ...inverter, output: 'lamp' }, project)).every(
+        (item) => item.passed,
+      ),
+    );
+  } finally {
+    await manager.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

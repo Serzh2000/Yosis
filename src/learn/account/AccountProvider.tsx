@@ -10,7 +10,8 @@ import {
   type ReactNode,
 } from 'react';
 import { books } from '../content/books';
-import { api, setExpectedUser, type Attempt, type PublicUser } from './api';
+import { api, ApiError, setExpectedUser, type PublicUser } from './api';
+import { AttemptQueue, type AttemptInput } from './attempts';
 import { AuthDialog } from './AuthDialog';
 import { ProgressSync } from './sync';
 import './account.css';
@@ -31,7 +32,7 @@ export interface Account {
   signOut: () => Promise<boolean>;
   setUser: (user: PublicUser) => void;
   /** Sends the result of a firmware check; a guest's results stay in the browser only. */
-  recordAttempt: (attempt: Omit<Attempt, 'at' | 'solved'>) => void;
+  recordAttempt: (attempt: AttemptInput) => void;
 }
 
 const AccountContext = createContext<Account | null>(null);
@@ -51,6 +52,20 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [logoutError, setLogoutError] = useState('');
   const loggingOut = useRef(false);
   const userRef = useRef<PublicUser | null>(null);
+  const attemptOwner = user?.role === 'student' ? user.id : null;
+  const attempts = useMemo(
+    () => (attemptOwner ? new AttemptQueue(attemptOwner) : null),
+    [attemptOwner],
+  );
+  useEffect(() => {
+    if (!attempts) return;
+    attempts.start();
+    window.addEventListener('online', attempts.flush);
+    return () => {
+      attempts.stop();
+      window.removeEventListener('online', attempts.flush);
+    };
+  }, [attempts]);
 
   const adopt = useCallback(
     (next: PublicUser) => {
@@ -62,6 +77,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       setLogoutError('');
       // Only a student keeps progress on the server.
       if (next.role === 'student') void sync.start(next.id);
+      else sync.detach();
     },
     [sync],
   );
@@ -134,15 +150,24 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     const previous = userRef.current;
     setLogoutError('');
     try {
-      if (previous?.role === 'student') await sync.signOut();
-      else await api.logout();
+      if (previous?.role === 'student') await sync.signOut(() => api.logout(previous.id));
+      else await api.logout(previous?.id);
       userRef.current = null;
       setExpectedUser(null);
       setUserState(null);
       setStatus('guest');
       setNotice('');
       return true;
-    } catch {
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        sync.detach();
+        userRef.current = null;
+        setExpectedUser(null);
+        setUserState(null);
+        setStatus('guest');
+        setLogoutError(error.message);
+        return true;
+      }
       setLogoutError(t('Не удалось подтвердить выход. Попробуй ещё раз.'));
       return false;
     } finally {
@@ -153,10 +178,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     userRef.current = next;
     setUserState(next);
   }, []);
-  const recordAttempt = useCallback((attempt: Omit<Attempt, 'at' | 'solved'>) => {
-    if (userRef.current?.role !== 'student') return;
-    void api.attempt(attempt).catch(() => undefined);
-  }, []);
+  const recordAttempt = useCallback((attempt: AttemptInput) => attempts?.add(attempt), [attempts]);
 
   const account = useMemo<Account>(
     () => ({

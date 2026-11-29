@@ -261,6 +261,63 @@ test('USB-Blaster rejects other adapters', async () => {
   await assert.rejects(() => UsbBlasterWebUsbTransport.open(device), /USB-Blaster/);
 });
 
+test('USB-Blaster rejects a hung optional reset and waits for the USB handle to close before retry', async () => {
+  const device = new BlasterDevice();
+  let resolveReset!: () => void;
+  let resolveClose!: () => void;
+  const reset = new Promise<void>((resolve) => {
+    resolveReset = resolve;
+  });
+  const closing = new Promise<void>((resolve) => {
+    resolveClose = resolve;
+  });
+  const control = device.controlTransferOut.bind(device);
+  let requests = 0;
+  device.controlTransferOut = async (setup) => {
+    if (++requests === 1) await reset;
+    return control(setup);
+  };
+  const close = device.close.bind(device);
+  device.close = async () => {
+    await closing;
+    await close();
+  };
+  const transfer = device.transferOut.bind(device);
+  let bytes = 0;
+  device.transferOut = async (endpoint, data) => {
+    bytes += data.length;
+    return transfer(endpoint, data);
+  };
+  await assert.rejects(
+    UsbBlasterWebUsbTransport.open(device, { timeoutMs: 15 }),
+    /Нет ответа USB-Blaster/,
+  );
+  assert.equal(requests, 1);
+  assert.equal(bytes, 0);
+  await assert.rejects(UsbBlasterWebUsbTransport.open(device), /уже открыта/);
+  resolveReset();
+  resolveClose();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const transport = await UsbBlasterWebUsbTransport.open(device);
+  await transport.close();
+});
+
+test('USB-Blaster clones can refuse every optional setup request and still open JTAG', async () => {
+  const device = new BlasterDevice();
+  let requests = 0;
+  device.controlTransferOut = async () => {
+    requests++;
+    throw new Error('Optional request stalled');
+  };
+  const transport = await UsbBlasterWebUsbTransport.open(device);
+  try {
+    assert.equal(requests, 4);
+    assert.equal(await new SaylinxJtag(transport).probe(), SAYLINX_JTAG_ID);
+  } finally {
+    await transport.close();
+  }
+});
+
 test('USB-Blaster selects a nondefault bulk alternate before transferring any bytes', async () => {
   const device = new BlasterDevice();
   const bulk = device.configurations[0].interfaces[0].alternates[0];

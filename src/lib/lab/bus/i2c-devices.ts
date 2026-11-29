@@ -198,13 +198,18 @@ export class Ds1307 extends I2cDevice {
       year: date.getUTCFullYear() - 2000,
     };
   }
+  private weekdayAt(cycle: number): number {
+    const day = 86_400_000;
+    const elapsed = Math.floor(this.clock(cycle) / day) - Math.floor(this.base / day);
+    return ((((this.weekday - 1 + elapsed) % 7) + 7) % 7) + 1;
+  }
   private registers(cycle: number): number[] {
     const f = this.fields(cycle);
     return [
       bcd(f.second) | (this.halted ? 0x80 : 0),
       bcd(f.minute),
       bcd(f.hour),
-      this.weekday,
+      this.weekdayAt(cycle),
       bcd(f.date),
       bcd(f.month),
       bcd(f.year),
@@ -233,19 +238,19 @@ export class Ds1307 extends I2cDevice {
       return;
     }
     const f = this.fields(cycle);
-    const wasHalted = this.halted;
+    this.weekday = this.weekdayAt(cycle);
     if (register === 0) {
       f.second = Math.min(59, unbcd(byte & 0x7f));
       this.halted = (byte & 0x80) !== 0;
     } else if (register === 1) f.minute = Math.min(59, unbcd(byte));
     else if (register === 2) f.hour = Math.min(23, unbcd(byte & 0x3f));
-    else if (register === 3) this.weekday = byte & 7;
+    else if (register === 3) this.weekday = byte & 7 || 1;
     else if (register === 4) f.date = Math.max(1, Math.min(31, unbcd(byte)));
     else if (register === 5) f.month = Math.max(1, Math.min(12, unbcd(byte)));
     else f.year = unbcd(byte);
     this.base = Date.UTC(2000 + f.year, f.month - 1, f.date, f.hour, f.minute, f.second);
     // The clock starts counting from the moment CH is cleared or a field is set.
-    if (wasHalted !== this.halted || !this.halted) this.since = cycle;
+    this.since = cycle;
   }
   read() {
     const register = this.pointer;

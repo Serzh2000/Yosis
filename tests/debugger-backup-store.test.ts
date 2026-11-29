@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DebuggerBackupStore } from '../server/debugger-backup-store';
@@ -34,6 +34,24 @@ test('recovery images validate hashes, stay immutable, and are isolated by owner
       Buffer.alloc(bytes.length),
     );
     await assert.rejects(store.read('alice', '248602f5b735', hash), /повреждена/);
+    const orphan = path.join(root, namespace, '.interrupted.tmp');
+    await writeFile(orphan, Buffer.alloc(1));
+    await Promise.all([
+      store.save('alice', '248602f5b735', hash, bytes),
+      store.save('alice', '248602f5b735', hash, bytes),
+    ]);
+    assert.deepEqual(
+      await new DebuggerBackupStore(root).read('alice', '248602f5b735', hash),
+      bytes,
+    );
+    assert.deepEqual(
+      (await store.list('alice', '248602f5b735')).map((item) => item.hash),
+      [hash],
+    );
+    assert.equal(
+      (await readdir(path.join(root, namespace))).filter((name) => name.endsWith('.tmp')).length,
+      1,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

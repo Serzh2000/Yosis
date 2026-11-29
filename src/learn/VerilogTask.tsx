@@ -1,5 +1,5 @@
 import { t } from '../lib/i18n';
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Play } from 'lucide-react';
 import type { Project } from '../../shared/types';
 import { useTheme } from '../hooks/useTheme';
@@ -7,6 +7,7 @@ import { guidedLessons } from '../lib/learning-course';
 import { exerciseDraft } from './drafts';
 import { useExerciseRun, type RunResult } from './useExerciseRun';
 import type { Exercise } from './content/schema';
+import { RestoreDraftButton } from './RestoreDraftButton';
 import { Verdicts } from './Verdicts';
 
 const SourceEditor = lazy(() =>
@@ -26,6 +27,7 @@ export function VerilogTask({
   given,
   solved,
   insert,
+  onInsertApplied,
   onResult,
 }: {
   /** The page: its draft is kept under this id. */
@@ -37,7 +39,8 @@ export function VerilogTask({
   given?: Exercise;
   solved: boolean;
   /** Code from a page that a button asked to put into the editor. */
-  insert?: { code: string; stamp: number } | null;
+  insert?: { pageId: string; code: string } | null;
+  onInsertApplied: (insert: { pageId: string; code: string }) => void;
   onResult: (result: RunResult) => void;
 }) {
   const exercise = useMemo(
@@ -56,9 +59,6 @@ export function VerilogTask({
     const saved = draft.load();
     setCode(saved !== null ? saved : (exercise?.project.files[0]?.content ?? ''));
   }, [draft, exercise, reset]);
-  useEffect(() => {
-    if (insert) setCode(insert.code);
-  }, [insert]);
 
   const project = useMemo<Project | null>(
     () =>
@@ -73,21 +73,32 @@ export function VerilogTask({
         : null,
     [exercise, code],
   );
+  const edit = useCallback(
+    (value: string) => {
+      reset();
+      setCode(value);
+      const result = draft.save(value);
+      setDraftError(
+        result === 'saved'
+          ? ''
+          : result === 'too-large'
+            ? t('Черновик слишком большой. Новая версия не сохранена.')
+            : t('Не удалось сохранить черновик в браузере.'),
+      );
+    },
+    [draft, reset],
+  );
+  const applied = useRef<typeof insert>(null);
+  useEffect(() => {
+    if (!insert || insert.pageId !== pageId || applied.current === insert) return;
+    applied.current = insert;
+    edit(insert.code);
+    onInsertApplied(insert);
+  }, [edit, insert, onInsertApplied, pageId]);
+
   if (!exercise || !project)
     return <p className="learn-note">{t('Для этого задания нет проверки.')}</p>;
 
-  const edit = (value: string) => {
-    reset();
-    setCode(value);
-    const result = draft.save(value);
-    setDraftError(
-      result === 'saved'
-        ? ''
-        : result === 'too-large'
-          ? t('Черновик слишком большой. Новая версия не сохранена.')
-          : t('Не удалось сохранить черновик в браузере.'),
-    );
-  };
   return (
     <div className="learn-sim">
       <div className="learn-sim-editor">
@@ -124,6 +135,7 @@ export function VerilogTask({
         >
           {t('Вернуть заготовку')}
         </button>
+        <RestoreDraftButton draft={draft} disabled={run.busy} onRestore={edit} />
         {solved && !run.verdicts ? (
           <span className="learn-ok">{t('Задание уже выполнено')}</span>
         ) : null}

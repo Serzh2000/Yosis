@@ -111,6 +111,7 @@ export function generatePassword(length = 8): string {
 }
 
 export interface Attempt {
+  id?: string;
   at: number;
   bookId: string;
   pageId: string;

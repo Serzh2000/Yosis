@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { languageFor, registerEnglish, setLanguage, t, tx } from '../shared/i18n';
+import { language, languageFor, registerEnglish, setLanguage, t, tx } from '../shared/i18n';
 import { english } from '../src/i18n/en';
+import { loadLanguage } from '../src/lib/i18n';
+import { localStore, STORAGE_KEYS } from '../src/lib/storage';
 
 test('Russian is the source text; English is looked up and falls back to Russian', () => {
   registerEnglish({ 'Привет, {name}': 'Hello, {name}' });
@@ -40,4 +42,23 @@ test('a context picks the meaning of an ambiguous word, Russian is unaffected', 
   assert.equal(tx('другой контекст', 'Вход'), 'Input');
   setLanguage('ru');
   assert.equal(tx('вход в аккаунт', 'Вход'), 'Вход');
+});
+
+test('a failed English import falls back to Russian and the saved choice can be retried', async (ctx) => {
+  ctx.mock.method(localStore, 'getItem', (key: string) =>
+    key === STORAGE_KEYS.language ? 'en' : null,
+  );
+  try {
+    assert.equal(
+      await loadLanguage(async () => {
+        throw new Error('chunk unavailable');
+      }),
+      false,
+    );
+    assert.equal(language(), 'ru');
+    assert.equal(await loadLanguage(async () => {}), true);
+    assert.equal(language(), 'en');
+  } finally {
+    setLanguage('ru');
+  }
 });

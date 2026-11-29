@@ -211,7 +211,7 @@ function numericRange(text: string): PortRange | null {
   if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b)) return null;
   return { low: Math.min(a, b), width: Math.abs(a - b) + 1 };
 }
-function stripComments(text: string) {
+export function stripVerilogComments(text: string) {
   return text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g, (token) => token.replace(/[^\r\n]/g, ' '));
 }
 function matchingParen(text: string, open: number): number {
@@ -229,7 +229,7 @@ function matchingParen(text: string, open: number): number {
  */
 export function parsePortDeclarations(project: Project): PortDeclaration[] | null {
   for (const file of project.files.filter((item) => /\.(v|sv)$/i.test(item.name))) {
-    const text = stripComments(file.content);
+    const text = stripVerilogComments(file.content);
     const header = new RegExp(`\\bmodule\\s+${project.top.replace(/[$]/g, '\\$')}\\b`).exec(text);
     if (!header) continue;
     let cursor = header.index + header[0].length;

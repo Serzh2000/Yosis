@@ -23,6 +23,24 @@ const port = (value: LabDesign, name: string) => value.ports.find((item) => item
 const read = (sim: LabSim, value: LabDesign, name: string) =>
   port(value, name).bits.reduce((sum, net, bit) => sum + sim.values[net] * 2 ** bit, 0);
 
+test('optimized flip-flop probes change at the rising edge even without a clock probe', () => {
+  const design: LabDesign = { top: 'top', nets: 4, ports: [], gates: [], dffs: [2, 1, 3, 0] };
+  for (const watchClock of [false, true]) {
+    const sim = new LabSim(design, 2);
+    const clock = watchClock ? sim.probe(2) : null;
+    const edges: number[] = [];
+    const probe = sim.probe(3, (level, cycle) => {
+      assert.equal(level, 1);
+      if (clock) assert.equal(clock.level, 1);
+      edges.push(cycle);
+    });
+    sim.run(1);
+    assert.deepEqual(edges, [0.5]);
+    assert.equal(probe.level, 1);
+    assert.equal(probe.changed, 0.5);
+  }
+});
+
 test('counter with enable and synchronous reset counts clock cycles', async () => {
   const value = await design(`module top(input clk, input rst, input en, output reg [7:0] q);
   always @(posedge clk) if (rst) q <= 0; else if (en) q <= q + 1;

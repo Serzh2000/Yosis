@@ -208,17 +208,20 @@ export class UsbBlasterWebUsbTransport implements JtagTransport {
         [FTDI_SET_LATENCY, 2],
       ])
         await this.timed(
-          this.device.controlTransferOut(this.control(request, value)),
+          Promise.resolve().then(() =>
+            this.device.controlTransferOut(this.control(request, value)),
+          ),
           'ftdi',
-        ).catch(() => {});
-      this.failed = false; // A refused optional request is not a failure.
+        ).catch((cause: unknown) => {
+          if (this.failed) throw cause;
+        });
       await this.send(Uint8Array.of(IDLE | TMS, IDLE | TMS | READ));
       const probe = await this.receiveExact(1);
       if (probe.length !== 1) throw new Error(t('Адаптер не ответил как USB-Blaster.'));
       this.verified = true;
     } catch (cause) {
       this.failed = true;
-      await this.cleanup();
+      await this.cleanup(false);
       throw cause;
     } finally {
       this.busy = false;
@@ -346,9 +349,10 @@ export class UsbBlasterWebUsbTransport implements JtagTransport {
     }
   }
 
-  private async cleanup() {
+  private async cleanup(idle = true) {
     const warnings: string[] = [];
-    if (this.claimed) {
+    if (this.owned) openingDevices.add(this.device);
+    if (this.claimed && idle) {
       try {
         await this.timed(
           this.device.transferOut(this.endpoints.output, Uint8Array.of(DISABLED | TMS)),
@@ -357,6 +361,8 @@ export class UsbBlasterWebUsbTransport implements JtagTransport {
       } catch {
         /* The adapter may already be gone. */
       }
+    }
+    if (this.claimed) {
       try {
         await this.timed(this.device.releaseInterface(0), t('освобождение'));
       } catch (cause) {
@@ -365,7 +371,10 @@ export class UsbBlasterWebUsbTransport implements JtagTransport {
     }
     if (this.owned) {
       try {
-        await this.timed(this.device.close(), t('закрытие'));
+        const closing = Promise.resolve()
+          .then(() => this.device.close())
+          .finally(() => openingDevices.delete(this.device));
+        await this.timed(closing, t('закрытие'));
       } catch (cause) {
         warnings.push(String(cause));
       }

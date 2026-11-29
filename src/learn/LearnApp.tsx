@@ -10,6 +10,8 @@ import { flattenBook, type BenchState, type BookDef, type PageDef } from './cont
 import { LessonCard, type TaskStatus } from './LessonCard';
 import {
   bookProgress,
+  learnerScope,
+  learnerStorage,
   loadCurrent,
   loadPlace,
   loadProgress,
@@ -20,6 +22,7 @@ import { learnRoutePath, learnView, parseLearnRoute } from './routes';
 import { SchematicTask } from './SchematicTask';
 import { resolveStart } from './start';
 import { deskFor, type DeskView } from './stages';
+import { exerciseDraft } from './drafts';
 import { useLearnProgress } from './useLearnProgress';
 import type { RunResult } from './useExerciseRun';
 import { VerilogTask } from './VerilogTask';
@@ -36,7 +39,7 @@ export default function LearnApp() {
   if (view === 'book')
     return (
       <AccountProvider>
-        <Lesson />
+        <AccountLesson />
       </AccountProvider>
     );
   return (
@@ -46,11 +49,20 @@ export default function LearnApp() {
   );
 }
 
-function Lesson() {
+function AccountLesson() {
+  const { status, user } = useAccount();
+  if (status === 'loading') return <p className="learn-note">{t('Открываем учебник…')}</p>;
+  const owner = user?.id ?? null;
+  return <Lesson key={learnerScope(owner)} owner={owner} />;
+}
+
+function Lesson({ owner }: { owner: string | null }) {
   const account = useAccount();
+  const storage = useMemo(() => learnerStorage(owner), [owner]);
+  const place = useCallback((id: string) => loadPlace(id, storage), [storage]);
   const { theme, toggleTheme } = useTheme();
   const [route, setRoute] = useState(() =>
-    resolveStart(parseLearnRoute(location.pathname), books, loadCurrent(), loadPlace),
+    resolveStart(parseLearnRoute(location.pathname), books, loadCurrent(storage), place),
   );
   const book = books.find((item) => item.id === route.bookId)!;
   const pages = useMemo(() => flattenBook(book), [book]);
@@ -60,7 +72,11 @@ function Lesson() {
   );
   const current = pages[index]!;
   const page = current.page;
-  const learner = useLearnProgress(book, account.sync);
+  const insertTarget =
+    page.task?.kind === 'sim'
+      ? page
+      : current.lesson?.pages.find((item) => item.task?.kind === 'sim');
+  const learner = useLearnProgress(book, owner, storage, account.sync);
   const progress = learner.progress;
   const done = progress.done.includes(page.id);
 
@@ -68,16 +84,18 @@ function Lesson() {
   useEffect(() => {
     const path = learnRoutePath(route);
     if (location.pathname !== path) history.replaceState(null, '', path);
-    saveCurrent(route);
-    savePlace(route.bookId, route.pageId);
+    saveCurrent(route, storage);
+    savePlace(route.bookId, route.pageId, storage);
     document.title = `${current.lesson?.title ?? book.title} — Logra`;
-  }, [route, current, book.title]);
+  }, [route, current, book.title, storage]);
   useEffect(() => {
     const back = () =>
-      setRoute(resolveStart(parseLearnRoute(location.pathname), books, loadCurrent(), loadPlace));
+      setRoute(
+        resolveStart(parseLearnRoute(location.pathname), books, loadCurrent(storage), place),
+      );
     window.addEventListener('popstate', back);
     return () => window.removeEventListener('popstate', back);
-  }, []);
+  }, [storage, place]);
   const go = useCallback((bookId: string, pageId: string) => {
     setRoute({ bookId, pageId });
     history.pushState(null, '', learnRoutePath({ bookId, pageId }));
@@ -102,7 +120,10 @@ function Lesson() {
   const [confirmSkip, setConfirmSkip] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [folded, setFolded] = useState(false);
-  const [insert, setInsert] = useState<{ code: string; stamp: number } | null>(null);
+  const [insert, setInsert] = useState<{ pageId: string; code: string } | null>(null);
+  const onInsertApplied = useCallback((applied: NonNullable<typeof insert>) => {
+    setInsert((pending) => (pending === applied ? null : pending));
+  }, []);
   const [results, setResults] = useState<Record<string, RunResult>>({});
 
   const doneRef = useRef(progress.done);
@@ -144,7 +165,7 @@ function Lesson() {
   };
   const pickBook = (bookId: string) => {
     if (bookId === book.id) return;
-    const target = resolveStart({ bookId }, books, loadCurrent(), loadPlace);
+    const target = resolveStart({ bookId }, books, loadCurrent(storage), place);
     go(target.bookId, target.pageId);
   };
   useEffect(() => setConfirmSkip(false), [page.id]);
@@ -186,7 +207,12 @@ function Lesson() {
 
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if ((event.target as HTMLElement).closest('input, textarea, select, .monaco-editor')) return;
+      if (
+        event.defaultPrevented ||
+        (event.target instanceof Element &&
+          event.target.closest('input, textarea, select, .monaco-editor, .learn-circuit'))
+      )
+        return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key === 'Escape' && confirmSkip) setConfirmSkip(false);
       else if (event.key === 'Home') {
@@ -203,7 +229,10 @@ function Lesson() {
   const shelf = useMemo(
     () =>
       books.map((item) => {
-        const total = bookProgress(item, item.id === book.id ? progress : loadProgress(item.id));
+        const total = bookProgress(
+          item,
+          item.id === book.id ? progress : loadProgress(item.id, storage),
+        );
         return {
           id: item.id,
           title: item.title,
@@ -212,7 +241,7 @@ function Lesson() {
           total: total.total,
         };
       }),
-    [book.id, progress],
+    [book.id, progress, storage],
   );
 
   return (
@@ -241,11 +270,19 @@ function Lesson() {
           hidden={view !== 'design'}
           aria-label={DESIGN_LABEL[book.mode]}
         >
-          <DesignDesk book={book} page={page} done={done} insert={insert} onResult={onResult} />
+          <DesignDesk
+            book={book}
+            page={page}
+            done={done}
+            insert={insert}
+            onInsertApplied={onInsertApplied}
+            onResult={onResult}
+          />
         </section>
         <section className="desk-view desk-bench" hidden={view !== 'bench'} aria-label={t('Плата')}>
           {benchSeen ? (
             <Bench
+              owner={owner}
               active={view === 'bench'}
               wanted={page.blocks.flatMap((block) =>
                 block.kind === 'parts' ? block.items.map((part) => part.def) : [],
@@ -272,10 +309,20 @@ function Lesson() {
             books: shelf,
             onPickBook: pickBook,
             onAnswer,
-            onInsert: (code) => {
-              setInsert({ code, stamp: Date.now() });
-              if (book.mode === 'verilog') setView('design');
-            },
+            onInsert: insertTarget
+              ? (code) => {
+                  const saved = exerciseDraft('draft', insertTarget.id, owner).load();
+                  if (
+                    saved !== null &&
+                    saved !== code &&
+                    !window.confirm(t('Заменить сохранённый черновик этого задания примером?'))
+                  )
+                    return;
+                  setInsert({ pageId: insertTarget.id, code });
+                  if (insertTarget.id !== page.id) goPage(insertTarget.id);
+                  setView('design');
+                }
+              : undefined,
           }}
         />
         {success === page.id ? (
@@ -327,12 +374,14 @@ function DesignDesk({
   page,
   done,
   insert,
+  onInsertApplied,
   onResult,
 }: {
   book: BookDef;
   page: PageDef;
   done: boolean;
-  insert: { code: string; stamp: number } | null;
+  insert: { pageId: string; code: string } | null;
+  onInsertApplied: (insert: { pageId: string; code: string }) => void;
   onResult: (result: RunResult) => void;
 }) {
   const { status, user } = useAccount();
@@ -349,6 +398,7 @@ function DesignDesk({
         given={task.exercise}
         solved={done}
         insert={insert}
+        onInsertApplied={onInsertApplied}
         onResult={onResult}
       />
     );

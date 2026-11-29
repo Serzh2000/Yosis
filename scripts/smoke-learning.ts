@@ -30,10 +30,10 @@ const solutions:Record<string,(source:string)=>string>={
 };
 for(const lesson of lessons){
   const starter=await simulate(lesson.project,lesson);
-  assert.ok(checkLessonTrace(lesson,parseVcd(starter.vcd!)).some(item=>!item.passed),`${lesson.id}: incomplete starter must fail`);
+  assert.ok(checkLessonTrace(lesson,parseVcd(starter.vcd!),starter.ports ?? {}).some(item=>!item.passed),`${lesson.id}: incomplete starter must fail`);
   const solved=structuredClone(lesson.project);solved.files[0].content=solutions[lesson.id](solved.files[0].content);
   const simulation=await simulate(solved,lesson);
-  const verdicts=checkLessonTrace(lesson,parseVcd(simulation.vcd!));
+  const verdicts=checkLessonTrace(lesson,parseVcd(simulation.vcd!),simulation.ports ?? {});
   assert.equal(verdicts.every(item=>item.passed),true,JSON.stringify(verdicts));
   console.log(`PASS ${lesson.id}: starter fails; reference solution passes ${verdicts.length} real Icarus checks`);
 }

@@ -301,9 +301,9 @@ export class LabRuntime implements DeviceHost {
 }
 
 const storageKey = (project: Project) => STORAGE_KEYS.labLayout(project.id ?? project.name);
-export function loadLayout(project: Project): LabLayout {
+export function loadLayout(project: Project, key = storageKey(project)): LabLayout {
   // Повреждённое или заблокированное хранилище начинает пустой стол.
-  const layout = localStore.readJson(storageKey(project), migrateLayout, null);
+  const layout = localStore.readJson(key, migrateLayout, null);
   if (layout) return layout;
   // A project made from an example with a ready bench starts with that bench.
   const preset = project.origin
@@ -311,7 +311,7 @@ export function loadLayout(project: Project): LabLayout {
     : undefined;
   return preset ?? defaultBench();
 }
-export function saveLayout(project: Project, layout: LabLayout) {
+export function saveLayout(project: Project, layout: LabLayout, key = storageKey(project)) {
   // Без хранилища стол работает в этой сессии.
-  localStore.writeJson(storageKey(project), layout);
+  localStore.writeJson(key, layout);
 }

@@ -376,7 +376,7 @@ export function createApp(
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-export function startServer() {
+export async function startServer(signal?: AbortSignal) {
   const port = Number(process.env.YOSIS_API_PORT ?? process.env.PORT ?? 3001);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error('YOSIS_API_PORT / PORT должен быть числом от 1 до 65535.');
@@ -389,6 +389,9 @@ export function startServer() {
     );
   // Fail invalid security configuration before any worker is started.
   new ApiSecurity(options);
+  const accounts = new AccountStore(resolveAccountsFile(dataDirectory));
+  await ensureTeacher(accounts);
+  signal?.throwIfAborted();
   const manager = new BuildManager(path.join(dataDirectory, '.builds'));
   const simulations = new SimulationManager(path.join(dataDirectory, '.simulations'));
   const physical = new PhysicalManager(path.join(dataDirectory, '.physical'), manager);
@@ -402,8 +405,6 @@ export function startServer() {
   void Promise.all([manager.prune(), simulations.prune(), physical.prune(), saylinx.prune()]).catch(
     (error) => console.error('Не удалось очистить завершённые задания:', error),
   );
-  const accounts = new AccountStore(resolveAccountsFile(dataDirectory));
-  void ensureTeacher(accounts);
   const app = createApp(manager, production, simulations, physical, options, accounts, saylinx);
   if (process.env.YOSIS_PREWARM !== '0') app.locals.prewarm();
   const server = app.listen(port, host, (error?: Error) => {
@@ -456,4 +457,9 @@ export function startServer() {
   process.on('message', onMessage);
   return { app, server, stop };
 }
-if (isMain) startServer();
+if (isMain)
+  void startServer().catch((error: unknown) => {
+    console.error('Не удалось запустить API:', error);
+    process.exitCode = 1;
+    if (process.connected) process.disconnect();
+  });

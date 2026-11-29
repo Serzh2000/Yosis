@@ -69,6 +69,78 @@ async function withServer(run: (base: string, store: AccountStore) => Promise<vo
 const register = (client: Client, login: string, displayName = 'Аня') =>
   client.call('POST', '/api/auth/register', { login, displayName, password: 'secret12' });
 
+test('stale and unidentified logout cannot revoke the current cookie', () =>
+  withServer(async (base) => {
+    const oldTab = new Client(base);
+    const current = new Client(base);
+    oldTab.userId = (await register(oldTab, 'old-tab')).json.user.id;
+    current.userId = (await register(current, 'current-tab')).json.user.id;
+    oldTab.cookie = current.cookie;
+    for (const expected of [oldTab.userId, '']) {
+      oldTab.userId = expected;
+      const stale = await oldTab.call('POST', '/api/auth/logout', {});
+      assert.equal(stale.status, 401);
+      assert.equal(stale.cookie, null);
+    }
+    assert.equal((await current.call('GET', '/api/auth/me')).json.user.id, current.userId);
+    assert.equal((await current.call('POST', '/api/auth/logout', {})).status, 200);
+  }));
+
+test('student sync cannot set teacher credit or change an existing credit', () =>
+  withServer(async (base, store) => {
+    const student = new Client(base);
+    student.userId = (await register(student, 'student-credit')).json.user.id;
+    await store.credit(store.findById(student.userId)!, 'book', 'credited', 'teacher note');
+    const before = (await student.call('GET', '/api/learn-progress')).json.books.book.done.credited;
+    const sync = await student.call('POST', '/api/learn-progress/sync', {
+      books: {
+        book: {
+          done: {
+            credited: { at: 1, by: 'teacher', note: 'spoofed replacement' },
+            fake: { at: 2, by: 'teacher', note: 'spoofed comment' },
+            own: { at: 3, by: 'student', note: 'spoofed student comment' },
+          },
+        },
+      },
+    });
+    assert.equal(sync.status, 200);
+    assert.deepEqual(sync.json.books.book.done, {
+      credited: before,
+      fake: { at: 2, by: 'student' },
+      own: { at: 3, by: 'student' },
+    });
+    assert.equal(before.note, 'teacher note');
+    assert.equal(
+      (
+        await student.call('PUT', '/api/teacher/students/' + student.userId + '/credit', {
+          bookId: 'book',
+          pageId: 'fake',
+          note: 'unauthorized',
+        })
+      ).status,
+      403,
+    );
+  }));
+
+test('attempt retries with the same id leave one journal entry', () =>
+  withServer(async (base, store) => {
+    const client = new Client(base);
+    client.userId = (await register(client, 'attempt-retry')).json.user.id;
+    const body = {
+      id: '1'.repeat(32),
+      bookId: 'book',
+      pageId: 'exercise',
+      total: 2,
+      failed: 0,
+      code: 'x'.repeat(4000),
+    };
+    assert.equal((await client.call('POST', '/api/learn-progress/attempt', body)).status, 201);
+    assert.equal((await client.call('POST', '/api/learn-progress/attempt', body)).status, 201);
+    const attempts = store.findById(client.userId)!.attempts;
+    assert.equal(attempts.length, 1);
+    assert.equal(attempts[0].code, body.code);
+  }));
+
 test('registration, login, session cookie and logout', () =>
   withServer(async (base) => {
     const anya = new Client(base);
@@ -77,6 +149,7 @@ test('registration, login, session cookie and logout', () =>
 
     const created = await register(anya, 'anya');
     assert.equal(created.status, 201);
+    anya.userId = created.json.user.id;
     assert.equal(created.json.user.role, 'student');
     assert.ok(!JSON.stringify(created.json).includes('hash'));
     assert.match(created.setCookie, /HttpOnly/);

@@ -26,6 +26,7 @@ export function useProjectStore(initialId?: string) {
   const projectRef = useRef(project);
   const writeQueue = useRef(Promise.resolve());
   const saved = useRef<Project | null>(null);
+  const pendingWrites = useRef(0);
   projectRef.current = project;
   // The same snapshot is used by synthesis, missions and physical build freshness.
   const projectSnapshot = useMemo(() => getProjectSnapshot(project), [project]);
@@ -69,6 +70,7 @@ export function useProjectStore(initialId?: string) {
   }, [initialProjectId]);
 
   const flushSave = useCallback((value = projectRef.current): Promise<Project> => {
+    pendingWrites.current++;
     const write = writeQueue.current.then(async () => {
       const base = saved.current?.id === value.id ? saved.current : null;
       if (base && getProjectSnapshot(base) === getProjectSnapshot(value)) return base;
@@ -92,6 +94,7 @@ export function useProjectStore(initialId?: string) {
       () => {},
     );
     return write
+      .finally(() => pendingWrites.current--)
       .then((saved) => {
         if (projectRef.current === value) {
           setSaveState('saved');
@@ -111,7 +114,15 @@ export function useProjectStore(initialId?: string) {
   }, []);
 
   useEffect(() => {
-    if (!ready || (saved.current && getProjectSnapshot(saved.current) === projectSnapshot)) return;
+    if (!ready) return;
+    if (
+      !pendingWrites.current &&
+      saved.current &&
+      getProjectSnapshot(saved.current) === projectSnapshot
+    ) {
+      setSaveState((state) => (state === 'saving' ? 'saved' : state));
+      return;
+    }
     setSaveState('saving');
     const timer = window.setTimeout(() => {
       if (projectRef.current === project) void flushSave(project).catch(() => {});
