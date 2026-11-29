@@ -3036,8 +3036,13 @@ function partBody(build: Build, value: number) {
       return;
     }
     case 'max7219': {
-      add(build, box(32, 8, 32, mat('#151214', 0.5), 0, top, -3), 32, 32);
-      screenPlane(build, matrixScreen(), 31, 31, 0, top + 8.02, -3);
+      const pins = partPinNames(build.part);
+      const columns = pins.filter((pin) => /^C\d+$/.test(pin)).length || 8;
+      const rows = pins.filter((pin) => /^R\d+$/.test(pin)).length || 8;
+      const width = columns * 4;
+      const depth = rows * 4;
+      add(build, box(width, 8, depth, mat('#151214', 0.5), 0, top, -3), width, depth);
+      screenPlane(build, matrixScreen(columns, rows), width - 1, depth - 1, 0, top + 8.02, -3);
       return;
     }
     case 'rtc':
@@ -3060,7 +3065,7 @@ function partBody(build: Build, value: number) {
       breakoutParts(build);
       return;
     case 'eeprom':
-      chipBlock(build, 'AT24C256', 10, 7, 0, -3, 3.2);
+      chipBlock(build, moduleProfiles[build.part.kind]!.marking, 10, 7, 0, -3, 3.2);
       return;
     case 'pcf8574':
       chipBlock(build, 'PCF8574', 20, 7.6, 0, -3, 3.2);

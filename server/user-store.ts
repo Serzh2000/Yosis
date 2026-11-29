@@ -67,7 +67,7 @@ export class UserStore {
       } catch (error) {
         if (!(error instanceof RequestError && error.status === 404)) throw error;
       }
-      if (previous && previousRevision !== previous.revision)
+      if (previousRevision !== previous?.revision)
         throw new RequestError(
           'Проект изменён в другой вкладке. Откройте свежую версию перед сохранением.',
           409,

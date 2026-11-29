@@ -2,7 +2,7 @@ import type { LabDesign } from '../../../shared/lab';
 import type { Project } from '../../../shared/types';
 import { BUTTON_PINS, CLOCK_PIN, LED_PINS, UART_RX_PIN, UART_TX_PIN } from '../board-parts';
 import { readCst } from '../pin-planner';
-import { partSupplyPins, partById, type PartDef } from './catalog';
+import { partSupplyPins, partById, preferredSupply, type PartDef } from './catalog';
 import { headerByFpga } from './pads';
 import { defaultBench } from './bench';
 import { LAB_LAYOUT_VERSION, migrateLayout } from './migrate';
@@ -186,7 +186,7 @@ export class LabRuntime implements DeviceHost {
       layout.parts.map((part) => [part.uid, partSupplyPins(partById.get(part.def)!, part.opts)]),
     );
     const fiveVoltParts = new Set(
-      layout.parts.filter((part) => part.def === 'hc-sr04').map((part) => part.uid),
+      layout.parts.filter((part) => preferredSupply(part.def) === '5V').map((part) => part.uid),
     );
     for (const wire of layout.wires) {
       const supply = supplies.get(wire.part)?.find((pin) => pin[0] === wire.pin);

@@ -197,8 +197,9 @@ test('a legacy digit keeps its signal wires and the rail selected by its polarit
   }
 });
 
-test('an unversioned sr595 already mounted in two rows retains that mount and its nets', () => {
+test('a versioned sr595 already mounted in two rows retains that mount and its nets', () => {
   const layout = migrateLayout({
+    version: 1,
     parts: [
       { uid: 'bb', def: 'breadboard', opts: {} },
       { uid: 'chip', def: 'sr595', opts: {}, mount: { on: 'bb', hole: 'f6' } },
@@ -207,6 +208,28 @@ test('an unversioned sr595 already mounted in two rows retains that mount and it
   })!;
   assert.deepEqual(layout.parts[1].mount, { on: 'bb', hole: 'f6' });
   assert.equal(resolveConnections(layout).wires[0]?.pin, 'VCC');
+  assert.deepEqual(migrateLayout(layout), layout);
+});
+
+test('an unrelated wire on the other half of the breadboard cannot redirect old sr595 power', () => {
+  const wires = [
+    { id: 'power', from: 'bb:h10', to: 'board:3V3' },
+    { id: 'unrelated', from: 'bb:c7', to: 'board:75' },
+  ];
+  const layout = migrateLayout({
+    parts: [
+      { uid: 'bb', def: 'breadboard', opts: {} },
+      { uid: 'chip', def: 'sr595', opts: {}, mount: { on: 'bb', hole: 'f6' } },
+    ],
+    wires,
+  })!;
+  assert.equal(layout.parts[1].mount, undefined);
+  assert.deepEqual(layout.wires.slice(0, 2), wires);
+  assert.deepEqual(resolveConnections(layout).netWires.get('chip:VCC'), [
+    'power',
+    'mount-chip-VCC',
+  ]);
+  assert.deepEqual(migrateLayout(layout), layout);
 });
 
 test('moving, turning, copying and removing parts keep the bench consistent', () => {

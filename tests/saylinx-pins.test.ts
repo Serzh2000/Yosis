@@ -237,3 +237,24 @@ test('Quartus includes HDL subdirectories but does not invent a path for root fi
     ['include/sub'],
   );
 });
+
+test('Quartus export still rejects an output on a button when top$helper comes first', () => {
+  const project = {
+    ...saylinxDemo,
+    top: 'top',
+    files: [
+      {
+        name: 'top.v',
+        content: [
+          'module ip$module; endmodule',
+          'module top$helper; ip$module top(); endmodule',
+          'module top(output o); endmodule',
+        ].join('\n'),
+      },
+      { name: 'board.qsf', content: 'set_location_assignment PIN_M15 -to o' },
+    ],
+  };
+  assert.throws(() => quartusProjectFiles(project), /K2/);
+  project.files[1].content = 'set_location_assignment PIN_E10 -to o';
+  assert.match(quartusProjectFiles(project)['yosis.qsf'], /PIN_E10 -to o/);
+});

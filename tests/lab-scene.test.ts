@@ -11,11 +11,13 @@ import {
   partLayout,
   terminalSpots,
 } from '../src/components/lab/reference/src/mcu/scene/layout';
-import { moduleProfiles } from '../src/components/lab/reference/shared/physical';
+import { canMount, moduleProfiles } from '../src/components/lab/reference/shared/physical';
 import { leadHoles, mountLinks } from '../src/components/lab/reference/shared/mount';
 import { partCatalog } from '../src/components/lab/reference/shared/catalog';
 import { buildPart } from '../src/components/lab/reference/src/mcu/scene/models';
 import { segmentScreen } from '../src/components/lab/reference/src/mcu/scene/textures';
+import { addPart } from '../src/lib/lab/layout-ops';
+import { migrateLayout } from '../src/lib/lab/migrate';
 import { boardRect, meets } from '../src/lib/lab/footprints';
 import { HEADER, padTerminal } from '../src/lib/lab/pads';
 import { LabRuntime, type LabLayout, type LabPart } from '../src/lib/lab/runtime';
@@ -237,6 +239,91 @@ test('ADC silkscreen uses MCP3008 and retains its SPI pins', () => {
   assert.equal(moduleProfiles[adc.kind]?.marking, 'MCP3008');
   for (const pin of ['CS', 'CLK', 'DIN', 'DOUT'])
     assert.ok(partCatalog[adc.kind].pins.includes(pin));
+});
+
+test('the EEPROM board and the chip on it are both marked AT24C02', (t) => {
+  const markings: string[] = [];
+  const g = new Proxy(
+    {
+      fillText: (value: string) => markings.push(value),
+      measureText: () => ({ width: 1 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+    },
+    { get: (target, key) => Reflect.get(target, key) ?? (() => {}) },
+  );
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ getContext: () => g }) },
+  });
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'));
+  const item = circuitPart(part('eeprom-24c02'));
+  assert.equal(moduleProfiles[item.kind]?.marking, 'AT24C02');
+  const model = buildPart(partLayout(item));
+  t.after(() => model.dispose());
+  assert.ok(markings.filter((text) => text === 'AT24C02').length >= 2, JSON.stringify(markings));
+});
+
+test('5×7 and 8×8 textures light the leftmost column from their highest bit', (t) => {
+  let dots: { x: number; y: number; color: string }[] = [];
+  const g = new Proxy(
+    {
+      fillStyle: '',
+      measureText: () => ({ width: 1 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      arc(x: number, y: number) {
+        dots.push({ x, y, color: g.fillStyle });
+      },
+    },
+    { get: (target, key) => Reflect.get(target, key) ?? (() => {}) },
+  );
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ getContext: () => g }) },
+  });
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'));
+  for (const [columns, rows] of [
+    [5, 7],
+    [8, 8],
+  ]) {
+    const model = buildPart(
+      partLayout(circuitPart(part('matrix', { size: `${columns}x${rows}` }))),
+    );
+    t.after(() => model.dispose());
+    dots = [];
+    model.update({
+      leds: [],
+      powered: true,
+      time: 0,
+      state: { powered: true, displayOn: true, matrix: [1 << (columns - 1), 1] },
+    });
+    assert.equal(dots.length, columns * rows);
+    assert.deepEqual(
+      dots.filter(({ color }) => color.startsWith('rgba')).map(({ x, y }) => [x, y]),
+      [
+        [10, 10],
+        [10 + (columns - 1) * 20, 30],
+      ],
+    );
+  }
+});
+
+test('the derived LED ring stays loose and old saved mounts keep their electrical links', () => {
+  const bench = { parts: [part('breadboard', {}, 'bb')], wires: [] };
+  const ring = part('ring');
+  assert.equal(canMount(circuitPart(ring).kind), false);
+  assert.equal(addPart(bench, 'ring').layout.parts.at(-1)?.mount, undefined);
+  const old: LabLayout = {
+    version: 1,
+    parts: [...bench.parts, { ...ring, mount: { on: 'bb', hole: 'f2' } }],
+    wires: [{ id: 'signal', from: 'bb:h2', to: 'board:75' }],
+  };
+  const before = resolveConnections(old).wires;
+  assert.equal(before.length, 1);
+  const migrated = migrateLayout(old)!;
+  assert.equal(migrated.parts.at(-1)?.mount, undefined);
+  assert.deepEqual(resolveConnections(migrated).wires, before);
 });
 
 test('docking preserves both header rows and the board collision bounds', () => {

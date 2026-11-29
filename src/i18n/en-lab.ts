@@ -294,8 +294,8 @@ export const lab: Record<string, string> = {
   'В 1000 раз быстрее': '1000 times faster',
   'Лаборатория считает медленнее реального времени, поэтому для показа можно ускорить часы.':
     'The laboratory runs slower than real time, so the clock can be sped up to show it.',
-  'Часы по I²C, адрес 0x68: секунды, минуты, часы и дата в двоично-десятичном виде. После включения остановлены, пока не сбросить бит CH.':
-    'An I²C clock, address 0x68: seconds, minutes, hours and date in binary-coded decimal. After power-up it is stopped until the CH bit is cleared.',
+  'Часы по I²C, адрес 0x68: секунды, минуты, часы и дата в двоично-десятичном виде. Питание 5 В. После включения остановлены, пока не сбросить бит CH.':
+    'An I²C clock, address 0x68: seconds, minutes, hours and date in binary-coded decimal. Use a 5 V supply. The clock is stopped after power-up until the CH bit is cleared.',
   'Расширитель портов PCF8574': 'Port expander PCF8574',
   'Три ножки A0–A2 меняют адрес от 0x20 до 0x27.':
     'The three pins A0–A2 change the address from 0x20 to 0x27.',
@@ -305,8 +305,8 @@ export const lab: Record<string, string> = {
   'Что подключено': 'What is connected',
   'Матрица 8×8': '8×8 matrix',
   '8 цифр с семью сегментами': '8 seven-segment digits',
-  'Выводит картинку на матрицу или цифры по трём проводам: кадр из 16 бит (адрес и данные) защёлкивается передним фронтом CS. После включения погашен.':
-    'Shows a picture on a matrix or digits over three wires: a 16-bit frame (address and data) is latched at the rising edge of CS. It is blank after power-up.',
+  'Выводит картинку на матрицу или цифры по трём проводам: кадр из 16 бит (адрес и данные) защёлкивается передним фронтом CS. После включения погашен. Питание 5 В. На реальной плате нужен преобразователь уровней: MAX7219 гарантированно распознаёт единицу от 3,5 В.':
+    'Shows a picture on a matrix or digits over three wires: a 16-bit frame (address and data) is latched at the rising edge of CS. It is blank after power-up. Use a 5 V supply. Use a level shifter with the real board: the MAX7219 is guaranteed to read a logic high from 3.5 V.',
   'Индикатор TM1637, 4 цифры': 'Display TM1637, 4 digits',
   'Четыре цифры с двоеточием на двух проводах: свой протокол со START, STOP и подтверждением; байты идут младшим битом вперёд.':
     'Four digits with a colon on two wires: its own protocol with START, STOP and acknowledge; bytes go least significant bit first.',

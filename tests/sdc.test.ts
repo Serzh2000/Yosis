@@ -381,4 +381,9 @@ test('rPLL bypass affects only the selected output', () => {
   assert.match(result, /-name phase -period 9\.259/);
   assert.match(result, /-name divided -period 18\.519/);
   assert.match(result, /-name third -period 27\.778/);
+  for (const divider of ['DYN_IDIV_SEL', 'DYN_FBDIV_SEL'])
+    assert.equal(
+      constraints({ FCLKIN: '50', [divider]: 'true', CLKOUTP_BYPASS: 'true' }),
+      'create_clock -name phase -period 20.000 [get_nets {phase}]\n',
+    );
 });

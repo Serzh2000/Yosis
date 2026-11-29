@@ -376,21 +376,22 @@ export function lcdScreen(columns: number, rows: number) {
     );
   });
 }
-export function matrixScreen() {
-  return screen(160, 160, (g, c, state) => {
+export function matrixScreen(columns: number, rows: number) {
+  return screen(columns * 20, rows * 20, (g, c, state) => {
     g.fillStyle = '#151214';
     g.fillRect(0, 0, c.width, c.height);
     const on = state?.powered === true && state.displayOn === true,
       alpha = 0.35 + (0.65 * (state?.intensity ?? 0)) / 15;
-    (state?.matrix ?? Array<number>(8).fill(0)).forEach((row, r) => {
-      for (let col = 0; col < 8; col++) {
-        const lit = on && (row >> (7 - col)) & 1;
+    for (let r = 0; r < rows; r++) {
+      const row = state?.matrix?.[r] ?? 0;
+      for (let col = 0; col < columns; col++) {
+        const lit = on && (row >> (columns - 1 - col)) & 1;
         g.fillStyle = lit ? `rgba(255, 77, 61, ${alpha})` : '#2b1a1a';
         g.beginPath();
         g.arc(10 + col * 20, 10 + r * 20, 7.5, 0, Math.PI * 2);
         g.fill();
       }
-    });
+    }
   });
 }
 const segments: [number, number, number, number][] = [

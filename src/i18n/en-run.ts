@@ -1571,6 +1571,7 @@ export const run: Record<string, string> = {
   'Quartus на сервере недоступен: можно собрать только готовое демо.':
     'Quartus is unavailable on the server: only the ready-made demo can be built.',
   'Сборка Saylinx недоступна на сервере.': 'Saylinx builds are unavailable on this server.',
+  'Проверить доступность сборки': 'Check build availability',
   'Для доступа к JTAG откройте Logra по HTTPS в Chrome или Edge.':
     'Open Logra over HTTPS in Chrome or Edge to access JTAG.',
   'Выбрать USB-Blaster': 'Choose USB-Blaster',

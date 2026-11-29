@@ -347,6 +347,32 @@ test('attempts stay queued until the server acknowledges with ok true', async (t
   assert.equal(area.getItem(key), null);
 });
 
+test('a failed local write is reported and a memory-only attempt can still reach the teacher', async (t) => {
+  const area = new Store();
+  t.mock.method(area, 'setItem', () => false);
+  const sent: string[] = [];
+  let online = false;
+  const queue = new AttemptQueue(
+    'alice',
+    async (attempt, owner) => {
+      assert.equal(owner, 'alice');
+      if (!online) throw new ApiError(0, 'offline');
+      sent.push(attempt.id!);
+      return { ok: true };
+    },
+    area,
+  );
+  t.after(() => queue.stop());
+  assert.equal(queue.add({ bookId: 'book', pageId: 'page', total: 1, failed: 0 }), false);
+  await queue.start();
+  assert.equal(area.data.size, 0);
+  assert.deepEqual(sent, []);
+  online = true;
+  await queue.flush();
+  await queue.flush();
+  assert.equal(sent.length, 1);
+});
+
 test('changing an already recorded quiz answer survives a backwards clock and sync', async () => {
   const area = new Store();
   let now = 86_401_000;

@@ -40,7 +40,9 @@ export function inspectPortDeclarations(project: Project) {
     const text = maskVerilogText(file.content).replace(/`define\b(?:\\\r?\n|[^\r\n])*/g, (line) =>
       line.replace(/[^\r\n]/g, ' '),
     );
-    const header = new RegExp(`\\bmodule\\s+${project.top.replace(/[$]/g, '\\$')}\\b`).exec(text);
+    const header = [...text.matchAll(/(?<![\w$])module\s+([A-Za-z_][\w$]*)/g)].find(
+      (match) => match[1] === project.top,
+    );
     if (!header) continue;
     let cursor = header.index + header[0].length;
     while (/\s/.test(text[cursor] ?? '')) cursor++;

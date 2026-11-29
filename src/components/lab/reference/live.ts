@@ -1,5 +1,5 @@
 import { BOARD_CLOCK_HZ, type Device } from '../../../lib/lab/devices';
-import { partById, partSupplyPins } from '../../../lib/lab/catalog';
+import { partById, partSupplyPins, preferredSupply } from '../../../lib/lab/catalog';
 import { headerByFpga } from '../../../lib/lab/pads';
 import { PS2_KEY_IDS } from './shared/ps2-layout';
 import {
@@ -375,7 +375,7 @@ export function liveOf(runtime: LabRuntime | null, layout: LabLayout): Live {
       const device = runtime.devices.get(part.uid);
       if (!device) continue;
       const powered = !runtime.unpowered.has(part.uid);
-      const supply = powered ? SUPPLY : 0;
+      const supply = powered ? (preferredSupply(part.def) === '5V' ? 5 : SUPPLY) : 0;
       for (const [pin, , polarity] of partSupplyPins(partById.get(part.def)!, part.opts))
         values.set(`${part.uid}:${pin}`, voltage(polarity === 'vcc' ? supply : 0));
       devices[part.uid] = stateOf(device, part, powered) ?? EMPTY;

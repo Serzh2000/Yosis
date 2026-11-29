@@ -50,16 +50,16 @@ export async function dependenciesAreCurrent(root) {
       );
       if (installedPackage.version !== lock.packages[`node_modules/${name}`]?.version) return false;
     }
-    if (lock.packages['node_modules/rolldown']) {
-      const probe = spawnSync(
-        process.execPath,
-        ['--input-type=module', '-e', "import 'rolldown'"],
-        {
-          cwd: root,
-          stdio: 'ignore',
-          windowsHide: true,
-        },
-      );
+    for (const [name, source] of [
+      ['rolldown', "import 'rolldown'"],
+      ['esbuild', "import { transformSync } from 'esbuild'; transformSync('0')"],
+    ]) {
+      if (!lock.packages[`node_modules/${name}`]) continue;
+      const probe = spawnSync(process.execPath, ['--input-type=module', '-e', source], {
+        cwd: root,
+        stdio: 'ignore',
+        windowsHide: true,
+      });
       if (probe.status !== 0) return false;
     }
     return true;

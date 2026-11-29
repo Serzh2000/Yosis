@@ -178,6 +178,26 @@ test('a byte-order mark at the start of a source file is removed', () => {
   assert.equal(project.files[0].content, 'module top; endmodule');
 });
 
+test('an object macro naming the module does not hide its ANSI port declarations', async () => {
+  const files = [
+    {
+      name: 'top.v',
+      content: '`include "top.vh"\nmodule `TOP(input reg a, output y); assign y = a; endmodule',
+    },
+    { name: 'top.vh', content: '`define TOP top' },
+  ];
+  const adapted = compatibleProject({ files }, () => {}).files;
+  assert.match(adapted[0].content, /module `TOP\(input\s+a, output y\)/);
+  const output = await runYosys(
+    ['-p', 'read_verilog top.v; hierarchy -top top; write_json out.json'],
+    Object.fromEntries(
+      adapted.map(({ name, content }: { name: string; content: string }) => [name, content]),
+    ),
+    { stdout: () => {}, stderr: () => {}, decodeASCII: true },
+  );
+  assert.ok(output?.['out.json']);
+});
+
 test('a one-bit port constrained as x[0] is read as x by nextpnr', () => {
   const flat = JSON.stringify({
     modules: {

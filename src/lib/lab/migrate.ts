@@ -5,11 +5,10 @@ import type { Options } from './devices';
 import type { LabLayout, LabPart, LabWire, Turn } from './runtime';
 import { t } from '../../../shared/i18n';
 import { circuitPart } from '../../components/lab/reference/bridge';
-import { breadboardStrip } from '../../components/lab/reference/shared/breadboard';
 import { leadHoles, leadOffsets } from '../../components/lab/reference/shared/mount';
 import { freeSpot } from './layout-ops';
 
-export const LAB_LAYOUT_VERSION = 1;
+export const LAB_LAYOUT_VERSION = 2;
 
 const color = (name: string) => LED_COLORS.find((item) => item.label === t(name))!.value;
 const CAPS = { red: '#e5484d', green: '#30a46c', blue: '#3e63dd', yellow: '#f5c518' };
@@ -148,20 +147,28 @@ export function migrateLayout(raw: unknown): LabLayout | null {
     wires,
     ...(docked ? { dock: { on: dock.on as string, column: dock.column as number } } : {}),
   };
-  if (value.version === undefined) migrateMounts(layout);
+  if (value.version === undefined || value.version === 1)
+    migrateMounts(layout, value.version === undefined);
   // A flat bench is set out again; one in the current format stays as it is.
   return flat ? withSupply(addMissing(layout)) : layout;
 }
 
-function migrateMounts(layout: LabLayout) {
+function migrateMounts(layout: LabLayout, unversioned: boolean) {
   const { parts, wires } = layout;
   const ids = new Set(wires.map((wire) => wire.id));
   const boards = new Map(
     parts.filter((part) => part.def === 'breadboard').map((part) => [part.uid, part]),
   );
   for (const part of parts) {
-    const seg = part.def === 'seg1';
-    if (!seg && !['sr595', 'sr165', 'pcf8574', 'adc-mcp3008'].includes(part.def)) continue;
+    const seg = unversioned && part.def === 'seg1';
+    const ring = part.def === 'ring';
+    if (
+      !ring &&
+      !seg &&
+      !(unversioned && ['sr595', 'sr165', 'pcf8574', 'adc-mcp3008'].includes(part.def))
+    )
+      continue;
+    if (ring && !part.mount) continue;
     const model = circuitPart(part);
     const def = partById.get(part.def)!;
     const pins = partPins(def, part.opts).map(([pin]) => pin);
@@ -170,14 +177,7 @@ function migrateMounts(layout: LabLayout) {
     const value = board ? circuitPart(board).value : 0;
     const legacyOffsets = seg ? leadOffsets(model.kind) : pins.map((_, i) => i);
     const oldHoles = board && mount && leadHoles(model, mount.hole, value, legacyOffsets);
-    if (part.def === 'sr595' && board && mount) {
-      const currentHoles = leadHoles(model, mount.hole, value);
-      if (
-        currentHoles &&
-        (!oldHoles || !usesLegacyStrips(board.uid, value, oldHoles, currentHoles, wires))
-      )
-        continue;
-    }
+    // Unversioned saves use the original holes when both footprints fit.
     if (oldHoles && board) {
       const holes =
         seg && partSupplyPins(def, part.opts)[0][2] === 'vcc'
@@ -198,6 +198,9 @@ function migrateMounts(layout: LabLayout) {
         ids.add(id);
         wires.push({ id, from, to });
       }
+      delete part.mount;
+      Object.assign(part, freeSpot(layout, part.def));
+    } else if (ring) {
       delete part.mount;
       Object.assign(part, freeSpot(layout, part.def));
     } else if (mount && !seg) {
@@ -226,26 +229,4 @@ function migrateMounts(layout: LabLayout) {
       if (wire.from === wire.to) wires.splice(i, 1);
     }
   }
-}
-
-function usesLegacyStrips(
-  board: string,
-  value: number,
-  oldHoles: string[],
-  currentHoles: string[],
-  wires: LabWire[],
-) {
-  const strip = (hole: string) => breadboardStrip(value, hole)[0];
-  const old = new Set(oldHoles.map(strip)),
-    current = new Set(currentHoles.map(strip));
-  let oldOnly = false,
-    currentOnly = false;
-  for (const wire of wires)
-    for (const terminal of [wire.from, wire.to]) {
-      if (!terminal.startsWith(`${board}:`)) continue;
-      const net = strip(terminal.slice(board.length + 1));
-      if (old.has(net) && !current.has(net)) oldOnly = true;
-      if (current.has(net) && !old.has(net)) currentOnly = true;
-    }
-  return oldOnly && !currentOnly;
 }

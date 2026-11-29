@@ -54,6 +54,8 @@ export interface KeyValueStore {
   keys(prefix: string): string[];
   /** Значение или `null`, если ключа нет или хранилище недоступно. */
   getItem(key: string): string | null;
+  /** Чтение, которое отличает отсутствующий ключ от отказа доступа. */
+  getItemStrict(key: string): string | null;
   /** `false`, если браузер не принял запись. */
   setItem(key: string, value: string): boolean;
   /** Запись, которая бросает исходную ошибку браузера: для вызывающих, откатывающих изменения сами. */
@@ -86,10 +88,15 @@ function createStore(name: 'localStorage' | 'sessionStorage'): KeyValueStore {
     },
     getItem(key) {
       try {
-        return area()?.getItem(key) ?? null;
+        return store.getItemStrict(key);
       } catch {
         return null;
       }
+    },
+    getItemStrict(key) {
+      const target = area();
+      if (!target) throw new Error('Хранилище браузера недоступно.');
+      return target.getItem(key);
     },
     setItem(key, value) {
       try {

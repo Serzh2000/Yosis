@@ -39,8 +39,9 @@ export class AttemptQueue {
     };
     const key = this.prefix + id;
     this.pending.set(key, attempt);
-    this.store.setItem(key, JSON.stringify(attempt));
+    const stored = this.store.setItem(key, JSON.stringify(attempt));
     void this.flush();
+    return stored;
   }
 
   start() {

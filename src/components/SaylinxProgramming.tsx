@@ -8,6 +8,7 @@ import type { WebUsbDevice } from '../lib/ftdi-webusb';
 import type { ProgrammingProgress } from '../lib/gowin-jtag';
 import { t } from '../lib/i18n';
 import { pollJob } from '../lib/job-client';
+import { sha256 } from '../lib/programming-client';
 import { downloadBlob } from '../lib/projects';
 import { SaylinxJtag } from '../lib/saylinx-jtag';
 import { quartusProjectFiles, saylinxSchematic } from '../lib/saylinx';
@@ -28,6 +29,7 @@ const webUsb = () =>
 export function SaylinxProgramming({ project }: { project: Project }) {
   const [available, setAvailable] = useState<boolean>();
   const [demoOnly, setDemoOnly] = useState(false);
+  const [healthRetry, setHealthRetry] = useState(0);
   const [job, setJob] = useState<SaylinxBuildResult>();
   const [image, setImage] = useState<{ source: string; bytes: Uint8Array }>();
   const [device, setDevice] = useState<WebUsbDevice>();
@@ -60,7 +62,7 @@ export function SaylinxProgramming({ project }: { project: Project }) {
       },
     );
     return () => check.abort();
-  }, []);
+  }, [healthRetry]);
 
   function begin(kind: 'build' | 'usb') {
     if (work.current) return;
@@ -102,8 +104,7 @@ export function SaylinxProgramming({ project }: { project: Project }) {
       const bytes = await downloadArtifact(`${endpoint}/artifacts/design.rbf`, { signal });
       if (bytes.length !== SAYLINX_RBF_BYTES)
         throw new Error(t('Quartus вернул битстрим неожиданного размера.'));
-      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)));
-      const hash = Array.from(digest, (value) => value.toString(16).padStart(2, '0')).join('');
+      const hash = await sha256(bytes);
       if (hash !== result.sha256) throw new Error(t('Контрольная сумма битстрима не совпала.'));
       signal.throwIfAborted();
       setImage({ source, bytes });
@@ -214,11 +215,25 @@ export function SaylinxProgramming({ project }: { project: Project }) {
           </button>
         </div>
         {available === false && (
-          <p className="physical-muted">
-            {demoOnly
-              ? t('Quartus на сервере недоступен: можно собрать только готовое демо.')
-              : t('Сборка Saylinx недоступна на сервере.')}
-          </p>
+          <>
+            <p className="physical-muted">
+              {demoOnly
+                ? t('Quartus на сервере недоступен: можно собрать только готовое демо.')
+                : t('Сборка Saylinx недоступна на сервере.')}
+            </p>
+            <button
+              type="button"
+              className="button"
+              disabled={!!operation}
+              onClick={() => {
+                setAvailable(undefined);
+                setDemoOnly(false);
+                setHealthRetry((retry) => retry + 1);
+              }}
+            >
+              {t('Проверить доступность сборки')}
+            </button>
+          </>
         )}
         {!usbAvailable && (
           <p className="physical-muted">

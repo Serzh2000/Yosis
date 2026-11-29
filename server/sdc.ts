@@ -166,12 +166,13 @@ export function pllClockConstraints(
   const lines: string[] = [];
   for (const [instance, cell] of Object.entries(module.cells as Record<string, PllCell>)) {
     if (cell.type !== 'rPLL') continue;
-    // The dividers set by ports at run time cannot be known here: no clock is claimed for them.
-    if (isTrue(cell.parameters.DYN_IDIV_SEL) || isTrue(cell.parameters.DYN_FBDIV_SEL)) continue;
     const input = parameterValue(cell.parameters.FCLKIN, 100);
+    // Dynamic dividers affect PLL-derived clocks; bypass outputs still receive CLKIN.
     const pll =
-      (input * (parameterValue(cell.parameters.FBDIV_SEL, 0) + 1)) /
-      (parameterValue(cell.parameters.IDIV_SEL, 0) + 1);
+      isTrue(cell.parameters.DYN_IDIV_SEL) || isTrue(cell.parameters.DYN_FBDIV_SEL)
+        ? NaN
+        : (input * (parameterValue(cell.parameters.FBDIV_SEL, 0) + 1)) /
+          (parameterValue(cell.parameters.IDIV_SEL, 0) + 1);
     // The post-divider parameter of the primitive is DYN_SDIV_SEL (2 by default), not SDIV_SEL.
     const divided = isTrue(cell.parameters.CLKOUTD_BYPASS)
       ? input

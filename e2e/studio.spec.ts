@@ -44,8 +44,9 @@ test('create a Saylinx project and download its Quartus sources', async ({ page 
   await page.getByRole('button', { name: /^Синтезировать/ }).click();
   await expect(page.getByRole('tab', { name: /^RTL · Готово/ })).toBeVisible({ timeout: 90_000 });
   await page.getByRole('tab', { name: /^Выводы/ }).click();
-  await expect(page.getByRole('row', { name: /led\[0\] E10 LED0/ })).toBeVisible();
-  await page.getByLabel('Файл ограничений', { exact: true }).selectOption('board.sdc');
+  await expect(page.getByRole('row', { name: /led\[0\].*LED0 · E10/ })).toBeVisible();
+  await page.getByText('Файл ограничений', { exact: true }).click();
+  await page.getByLabel('Файл', { exact: true }).selectOption('board.sdc');
   await expect(page.getByText('TimeQuest SDC', { exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Подключение', exact: true }).click();
   const download = page.waitForEvent('download');
@@ -56,6 +57,30 @@ test('create a Saylinx project and download its Quartus sources', async ({ page 
   await expect(page.getByRole('tab', { name: 'Gowin', exact: true })).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Сборка и загрузка Saylinx' })).toBeVisible();
+});
+
+test('Saylinx build availability recovers after a health error', async ({ page }) => {
+  let healthy = false;
+  await page.route('**/api/saylinx/health', (route) =>
+    healthy
+      ? route.fulfill({ json: { available: true } })
+      : route.fulfill({ status: 502, body: 'Restarting' }),
+  );
+  await page.goto('/');
+  const hub = page.getByRole('dialog', { name: 'Проекты' });
+  await hub.getByRole('button', { name: /^Saylinx Cyclone IV/ }).click();
+  await hub.getByLabel('Верхний модуль Verilog').fill('saylinx_demo');
+  await hub.getByRole('button', { name: 'Далее' }).click();
+  await hub.getByRole('button', { name: 'Создать проект' }).click();
+  await expect(hub).not.toBeVisible();
+  await page.getByRole('tab', { name: 'Подключение', exact: true }).click();
+  const build = page.getByRole('button', { name: 'Собрать битстрим' });
+  const retry = page.getByRole('button', { name: 'Проверить доступность сборки' });
+  await expect(retry).toBeVisible();
+  await expect(build).toBeDisabled();
+  healthy = true;
+  await retry.click();
+  await expect(build).toBeEnabled();
 });
 
 test('create project, inspect RTL, simulate, place and reload the same workspace', async ({

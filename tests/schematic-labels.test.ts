@@ -135,6 +135,26 @@ test('repeated net IDs identify every aliased lane instead of choosing the first
   );
 });
 
+test('wide bus taps index a port once and preserve slice order', () => {
+  let reads = 0;
+  const width = 2048;
+  const bits = new Proxy(
+    Array.from({ length: width }, (_, i) => i + 2),
+    {
+      get(target, property, receiver) {
+        if (/^\d+$/.test(String(property))) reads++;
+        return Reflect.get(target, property, receiver);
+      },
+    },
+  );
+  const source = port('wide', bits);
+  const branch = edge(Array.from({ length: width / 2 }, (_, i) => width / 2 + i + 2));
+  assert.equal(getBusTapAnnotation(branch, source)?.label, 'wide[2047:1024]');
+  for (let i = 0; i < 64; i++)
+    assert.equal(getBusTapAnnotation(edge([i + 2]), source)?.label, `wide[${i}]`);
+  assert.equal(reads, width);
+});
+
 test('buildGraph carries index metadata for top-level and hierarchical module ports', () => {
   const netlist: YosysNetlist = {
     creator: 'test',

@@ -146,8 +146,15 @@ export function kindFor(def: PartDef, opts: PartOptions): PartKind {
     spi: undefined,
   };
   const profile = moduleProfiles[look];
-  if (profile)
-    moduleProfiles[key] = def.id === 'adc-mcp3008' ? { ...profile, marking: 'MCP3008' } : profile;
+  if (profile) {
+    const marking =
+      def.id === 'adc-mcp3008'
+        ? 'MCP3008'
+        : def.id === 'eeprom-24c02'
+          ? 'AT24C02'
+          : profile.marking;
+    moduleProfiles[key] = marking === profile.marking ? profile : { ...profile, marking };
+  }
   if (def.id === 'seg1') setSegmentLeads(key, pins);
   if (cabledKinds.has(look)) cabledKinds.add(key);
   if (instrumentKinds.has(look)) instrumentKinds.add(key);

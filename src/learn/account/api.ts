@@ -50,14 +50,20 @@ export async function request<T>(
     throw new ApiError(0, t('Нет связи с сервером. Проверь интернет и попробуй ещё раз.'));
   }
   const data = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
-  if (!response.ok)
+  if (!response.ok || data === null)
     throw new ApiError(
-      response.status,
+      response.ok ? 0 : response.status,
       typeof data?.error === 'string'
         ? translateServerMessage(data.error)
         : t('Сервер ответил с ошибкой. Попробуй позже.'),
     );
   return data as T;
+}
+
+async function requireOk(reply: Promise<{ ok: true }>) {
+  const data = await reply;
+  if (data.ok !== true) throw new ApiError(0, t('Сервер ответил с ошибкой. Попробуй позже.'));
+  return data;
 }
 
 export interface Attempt {
@@ -151,7 +157,7 @@ export const api = {
     id: string,
     changes: { displayName?: string; classId?: string | null; note?: string },
   ) => request<{ student: StudentSummary }>('PATCH', `/api/teacher/students/${id}`, changes),
-  deleteStudent: (id: string) => request<{ ok: true }>('DELETE', `/api/teacher/students/${id}`),
+  deleteStudent: (id: string) => requireOk(request('DELETE', `/api/teacher/students/${id}`)),
   resetPassword: (id: string) =>
     request<{ password: string; login: string; displayName: string }>(
       'POST',
@@ -176,5 +182,5 @@ export const api = {
     request<{ classGroup: { id: string; name: string } }>('PATCH', `/api/teacher/classes/${id}`, {
       name,
     }),
-  deleteClass: (id: string) => request<{ ok: true }>('DELETE', `/api/teacher/classes/${id}`),
+  deleteClass: (id: string) => requireOk(request('DELETE', `/api/teacher/classes/${id}`)),
 };

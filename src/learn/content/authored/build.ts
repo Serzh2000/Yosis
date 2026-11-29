@@ -209,11 +209,13 @@ export function benchStepHolds(step: BenchLessonSpec['steps'][number], state: Be
       return pads.every((pad) => pad !== undefined) && new Set(pads).size === required.length;
     });
   if (step.check === 'pins')
-    return [...owners].some(
-      (owner) =>
-        new Set(wires.filter((wire) => wire.part === owner).map((wire) => wire.pin)).size >=
-        step.count,
-    );
+    return [...owners].some((owner) => {
+      const connected = wires.filter((wire) => wire.part === owner);
+      return (
+        new Set(connected.map((wire) => wire.pin)).size >= step.count &&
+        new Set(connected.map((wire) => wire.fpga)).size >= step.count
+      );
+    });
   return new Set(wires.map((wire) => wire.part)).size >= step.count;
 }
 

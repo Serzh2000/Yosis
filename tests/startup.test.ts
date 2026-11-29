@@ -143,6 +143,32 @@ test('startup reuses complete output, rebuilds source changes and missing assets
   }
 });
 
+test('an esbuild wrapper without a working native binary requires npm ci', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'yosis-esbuild-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const modules = path.join(root, 'node_modules');
+  const wrapper = path.join(modules, 'esbuild');
+  const dependencies = { esbuild: '1.0.0' };
+  const core = { version: '1.0.0', main: 'index.mjs' };
+  const packages = { 'node_modules/esbuild': core };
+  await mkdir(wrapper, { recursive: true });
+  await writeFile(path.join(root, 'package.json'), JSON.stringify({ dependencies }));
+  await writeFile(
+    path.join(root, 'package-lock.json'),
+    JSON.stringify({ packages: { '': { dependencies }, ...packages } }),
+  );
+  await writeFile(path.join(modules, '.package-lock.json'), JSON.stringify({ packages }));
+  await writeFile(path.join(wrapper, 'package.json'), JSON.stringify(core));
+  const entry = path.join(wrapper, 'index.mjs');
+  await writeFile(
+    entry,
+    'export function transformSync() { throw new Error("Native binary missing"); }',
+  );
+  assert.equal(await dependenciesAreCurrent(root), false);
+  await writeFile(entry, 'export function transformSync() { return { code: "0;" }; }');
+  assert.equal(await dependenciesAreCurrent(root), true);
+});
+
 test('dependency changes in the lockfile and missing transitive packages require npm ci', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'yosis-startup-deps-'));
   try {

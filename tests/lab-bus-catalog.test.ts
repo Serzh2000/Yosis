@@ -11,6 +11,8 @@ import { LabRuntime, type LabLayout } from '../src/lib/lab/runtime';
 import { resolveConnections } from '../src/components/lab/reference/bridge';
 import { padTerminal } from '../src/lib/lab/pads';
 import { withSupply } from '../src/lib/lab/supply';
+import { Dht11 } from '../src/lib/lab/bus/sensors';
+import { ms } from '../src/lib/lab/bus/base';
 
 const host: DeviceHost = {
   cycle: () => 0,
@@ -71,6 +73,51 @@ test('properties choose pins, size and picture of the bus parts', () => {
 test('a bench that has no ready layout gives no preset; runtime accepts a preset layout', () => {
   assert.equal(examplePreset('logic'), undefined);
   assert.equal(typeof LabRuntime, 'function');
+});
+
+test('DS1307 and both MAX7219 variants require the 5 V rail', () => {
+  const design = { top: 'top', nets: 2, gates: [], dffs: [], ports: [] };
+  const project = { name: 'test', top: 'top', board: 'tangnano20k' as const, files: [] };
+  const layout = withSupply({
+    parts: [
+      { uid: 'clock', def: 'rtc-ds1307', opts: {}, x: 0, y: 0, turn: 0 },
+      { uid: 'matrix', def: 'max7219', opts: {}, x: 0, y: 0, turn: 0 },
+      { uid: 'digits', def: 'max7219', opts: { mode: 'digits' }, x: 0, y: 0, turn: 0 },
+    ],
+    wires: [],
+  });
+  const supply = layout.wires.filter((wire) => wire.from.endsWith(':VCC'));
+  assert.deepEqual(
+    supply.map((wire) => wire.to),
+    ['board:5V', 'board:5V', 'board:5V'],
+  );
+  assert.equal(new LabRuntime(design, project, layout).unpowered.size, 0);
+  const low = {
+    ...layout,
+    wires: layout.wires.map((wire) =>
+      wire.to === 'board:5V' ? { ...wire, to: 'board:3V3' } : wire,
+    ),
+  };
+  assert.deepEqual(
+    [...new LabRuntime(design, project, low).unpowered],
+    ['clock', 'matrix', 'digits'],
+  );
+});
+
+test('DHT11 starts at 18 ms and recognizes a falling edge at cycle zero', () => {
+  const def = partById.get('dht11')!;
+  for (const [start, duration, expected] of [
+    [1, 17, 0],
+    [0, 18, 1],
+    [0, 20, 1],
+  ]) {
+    const device = createDevice(def, {}, host);
+    assert.ok(device instanceof Dht11);
+    device.pinChanged(0, 1, start);
+    device.pinChanged(0, 0, start);
+    device.pinChanged(0, 1, start + ms(duration));
+    assert.equal(device.responses, expected);
+  }
 });
 
 test('the HC-SR04 header uses the physical order and its example supplies 5 V', () => {

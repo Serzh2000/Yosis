@@ -1,4 +1,4 @@
-import type { PartKind } from './catalog';
+import { lookOf, type PartKind } from './catalog';
 import { HOLE_PITCH } from './breadboard';
 
 /** Position of a pin in two centred rows. The 595 breakout spans seven breadboard pitches. */
@@ -190,11 +190,12 @@ export const cabledKinds = new Set<PartKind>([
 ]);
 export const instrumentKinds = new Set<PartKind>(['scope']);
 export function canMount(kind: PartKind) {
+  const look = lookOf(kind);
   return (
-    kind !== 'breadboard' &&
-    kind !== 'ws2812ring' &&
-    !cabledKinds.has(kind) &&
-    !instrumentKinds.has(kind)
+    look !== 'breadboard' &&
+    look !== 'ws2812ring' &&
+    !cabledKinds.has(look) &&
+    !instrumentKinds.has(look)
   );
 }
 

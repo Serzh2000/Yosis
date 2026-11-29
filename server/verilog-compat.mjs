@@ -75,11 +75,14 @@ function maskDefinitions(/** @type {string} */ source, /** @type {string} */ mas
 }
 
 /** Macro arguments can turn into identifiers through token pasting. */
-function maskMacroArguments(/** @type {string} */ source) {
+function maskMacroArguments(
+  /** @type {string} */ source,
+  /** @type {Map<string, boolean>} */ functionMacros,
+) {
   const parts = [];
   let from = 0;
-  for (const match of source.matchAll(/(?<!\x60)\x60[A-Za-z_][\w$]*\s*\(/g)) {
-    if (match.index < from) continue;
+  for (const match of source.matchAll(/(?<!\x60)\x60([A-Za-z_][\w$]*)\s*\(/g)) {
+    if (match.index < from || functionMacros.get(match[1]) === false) continue;
     const start = match.index + match[0].length;
     let end = start;
     let depth = 1;
@@ -121,16 +124,28 @@ export function compatibleProject(
   /** @type {(note: string) => void} */ report,
 ) {
   const systemVerilog = project.files.some((file) => file.name.endsWith('.sv'));
+  const sources = new Map(
+    project.files
+      .filter((file) => !systemVerilog && /\.(v|vh)$/.test(file.name))
+      .map((file) => [file.name, mask(file.content.replace(/^\uFEFF/, ''))]),
+  );
+  const functionMacros = new Map();
+  for (const source of sources.values())
+    for (const [, name, args] of source.matchAll(
+      /(?<!\x60)\x60define[^\S\r\n]+([A-Za-z_][\w$]*)(\()?/g,
+    ))
+      functionMacros.set(name, !!args || functionMacros.get(name) === true);
   const files = project.files.map((original) => {
     // A file saved by Notepad starts with a byte-order mark that Yosys reads as an invalid token.
     const file =
       original.content.charCodeAt(0) === 0xfeff
         ? { ...original, content: original.content.slice(1) }
         : original;
-    if (systemVerilog || !/\.(v|vh)$/.test(file.name)) return file;
+    const masked = sources.get(file.name);
+    if (masked === undefined) return file;
     // Preserve the port direction and let the compiler diagnose writes to inputs.
     const parts = [];
-    const source = maskMacroArguments(maskDefinitions(file.content, mask(file.content)));
+    const source = maskMacroArguments(maskDefinitions(file.content, masked), functionMacros);
     let from = 0;
     let first = -1;
     for (const match of source.matchAll(/(?<![\w$\x60])input(\s+)reg(?![\w$]|[^\S\n]*\x60\x60)/g)) {

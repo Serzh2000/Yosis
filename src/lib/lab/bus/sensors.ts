@@ -50,7 +50,7 @@ const DHT_ONE = 70;
  * and a checksum. Pin: DATA (bidirectional, open drain with a pull-up).
  */
 export class Dht11 extends BusDevice {
-  private fell = 0;
+  private fell: number | null = null;
   private busyUntil = 0;
   private lastFrame = [0, 0, 0, 0, 0];
   responses = 0;
@@ -61,14 +61,15 @@ export class Dht11 extends BusDevice {
       return;
     }
     // The host let go after a long enough low pulse: answer.
-    if (this.fell && cycle - this.fell >= ms(16)) this.respond(cycle);
+    const fell = this.fell;
+    this.fell = null;
+    if (fell !== null && cycle - fell >= ms(18)) this.respond(cycle);
   }
   private respond(cycle: number) {
     const humidity = Math.max(20, Math.min(90, Math.round(option(this.opts, 'humidity', 45))));
     const temp = Math.max(0, Math.min(50, Math.round(option(this.opts, 'temp', 24))));
     const bytes = [humidity, 0, temp, 0, (humidity + temp) & 0xff];
     this.lastFrame = bytes;
-    this.fell = 0;
     let at = cycle + us(30);
     const step = (low: 0 | 1, microseconds: number) => {
       this.pad(0, low, at);

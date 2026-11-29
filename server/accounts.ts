@@ -49,14 +49,6 @@ const ATTEMPTS_KEPT = 60;
 const ATTEMPTS_WITH_CODE = 15;
 const NOTE_MAX = 400;
 
-// These routes set the cookie themselves.
-const OWN_COOKIE_PATHS = new Set([
-  '/api/auth/login',
-  '/api/auth/register',
-  '/api/auth/logout',
-  '/api/auth/password',
-]);
-
 export class AccountError extends Error {
   constructor(
     public status: number,
@@ -595,16 +587,11 @@ function readCookie(req: express.Request, name: string): string | undefined {
   return undefined;
 }
 
-function setSessionCookie(
-  req: express.Request,
-  res: express.Response,
-  token: string,
-  maxAgeMs: number,
-): void {
+function setSessionCookie(req: express.Request, res: express.Response, token: string): void {
   const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
   res.append(
     'Set-Cookie',
-    `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${Math.floor(maxAgeMs / 1000)}${secure ? '; Secure' : ''}`,
+    `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/${token ? '' : '; Max-Age=0'}${secure ? '; Secure' : ''}`,
   );
 }
 
@@ -675,14 +662,7 @@ export function createAccountsRouter(
   router.use('/learn-progress/sync', express.json({ limit: '256kb', strict: true }));
   router.use(paths, express.json({ limit: '32kb', strict: true }));
 
-  // Every request of a live login extends it, in the browser too: two hours count from the last action.
-  router.use(paths, (req, res, next) => {
-    const token = readCookie(req, SESSION_COOKIE);
-    if (token && !OWN_COOKIE_PATHS.has(req.originalUrl.split('?')[0]!) && store.userForToken(token))
-      setSessionCookie(req, res, token, SESSION_TTL_MS);
-    next();
-  });
-
+  // Only authentication changes the cookie. Activity extends the session on the server.
   const currentUser = (req: express.Request) => store.userForToken(readCookie(req, SESSION_COOKIE));
   const requireUser = (req: express.Request): User => {
     const user = currentUser(req);
@@ -732,7 +712,7 @@ export function createAccountsRouter(
       const login = validateLogin(input.login);
       const password = validatePassword(input.password);
       const user = await store.createUser('student', displayName, login, password);
-      setSessionCookie(req, res, await store.startSession(user), SESSION_TTL_MS);
+      setSessionCookie(req, res, await store.startSession(user));
       res.status(201).json({ user: publicUser(user) });
     }),
   );
@@ -755,7 +735,7 @@ export function createAccountsRouter(
         keys.forEach((key) => limiter.hit(key));
         throw new AccountError(401, 'Неверный логин или пароль.');
       }
-      setSessionCookie(req, res, await store.startSession(user, credentials.hash), SESSION_TTL_MS);
+      setSessionCookie(req, res, await store.startSession(user, credentials.hash));
       res.json({ user: publicUser(user) });
     }),
   );
@@ -768,7 +748,7 @@ export function createAccountsRouter(
       if (user && req.headers[EXPECTED_USER_HEADER] !== user.id)
         throw new AccountError(401, 'В этом браузере вошёл другой пользователь. Войдите заново.');
       if (token) await store.endSession(token);
-      setSessionCookie(req, res, '', 0);
+      setSessionCookie(req, res, '');
       res.json({ ok: true });
     }),
   );
@@ -803,7 +783,7 @@ export function createAccountsRouter(
         throw new AccountError(403, 'Текущий пароль неверный.');
       }
       await store.setPassword(user, validatePassword(input.password), false);
-      setSessionCookie(req, res, await store.startSession(user), SESSION_TTL_MS);
+      setSessionCookie(req, res, await store.startSession(user));
       res.json({ user: publicUser(user) });
     }),
   );

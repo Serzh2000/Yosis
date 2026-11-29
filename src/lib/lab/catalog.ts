@@ -75,6 +75,7 @@ export interface PartDef {
   shape: string;
   /** The part reacts to 0 instead of 1 (or outputs 0 when active). */
   activeLow?: boolean;
+  supplyRail?: '5V';
   params?: Readonly<Record<string, unknown>>;
   props?: readonly PartProp[];
   /** Pins, behaviour parameters and picture that depend on the property values. */
@@ -196,7 +197,7 @@ export function partSupplyPins(def: PartDef, opts: PartOptions): readonly PinDef
     return [['COM', 'COM', propValue(def, opts, 'common') === 'anode' ? 'vcc' : 'gnd']];
   return POWER_PINS;
 }
-export const preferredSupply = (id: string) => (id === 'hc-sr04' ? '5V' : '3V3');
+export const preferredSupply = (id: string) => partById.get(id)?.supplyRail ?? '3V3';
 /**
  * Pins of a part as it stands on the bench. The signal pins come from the part itself and
  * the two supply pins follow them, so signal pin numbers never change. A breadboard has holes,

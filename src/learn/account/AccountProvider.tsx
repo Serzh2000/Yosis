@@ -50,6 +50,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [authOpen, setAuthOpen] = useState(false);
   const [notice, setNotice] = useState('');
   const [logoutError, setLogoutError] = useState('');
+  const [attemptNotice, setAttemptNotice] = useState(false);
   const loggingOut = useRef(false);
   const userRef = useRef<PublicUser | null>(null);
   const attemptOwner = user?.role === 'student' ? user.id : null;
@@ -178,7 +179,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     userRef.current = next;
     setUserState(next);
   }, []);
-  const recordAttempt = useCallback((attempt: AttemptInput) => attempts?.add(attempt), [attempts]);
+  const recordAttempt = useCallback(
+    (attempt: AttemptInput) => {
+      if (attempts?.add(attempt) === false) setAttemptNotice(true);
+    },
+    [attempts],
+  );
 
   const account = useMemo<Account>(
     () => ({
@@ -197,6 +203,18 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   return (
     <AccountContext.Provider value={account}>
       {children}
+      {attemptNotice && (
+        <div className="acct-notice" role="alert">
+          <span>
+            {t(
+              'Не удалось сохранить попытку в браузере. Если закрыть страницу или выйти из аккаунта до отправки, попытка может пропасть.',
+            )}
+          </span>
+          <button type="button" onClick={() => setAttemptNotice(false)}>
+            {t('Закрыть')}
+          </button>
+        </div>
+      )}
       {logoutError ? (
         <div className="acct-notice" role="alert">
           <span>{logoutError}</span>

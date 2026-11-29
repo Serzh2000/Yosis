@@ -69,7 +69,7 @@ export async function download(
   url: string,
   init?: RequestInit,
   failure?: Failure,
-): Promise<Uint8Array> {
+): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await (await expectOk(await send(url, init), failure)).arrayBuffer());
 }
 

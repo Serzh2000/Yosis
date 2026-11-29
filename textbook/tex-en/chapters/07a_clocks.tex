@@ -248,9 +248,9 @@ more reliable, and a chip of this type does not need separate circuits for it.
 
 \textbf{In Logra.} Code tab: first the \code{guard\_panel} module from Chapter~\ref{ch:bridge} (it has \code{if (rst)} inside \code{always @(posedge clk)}), then put two flip-flops in front of \code{rst}.
 
-\textbf{Expected result.} The reset acts on the nearest clock edge, not instantly; all the panel's flip-flops are reset in the same cycle.
+\textbf{Expected result.} If the first flip-flop samples a 1 on edge \(k\), the second samples it on \(k+1\). On \(k+2\), the panel sees \code{rst} high and resets all registers.
 
-\textbf{How to check.} Waveforms: raise \code{rst} between edges and see when \code{state} returns to OFF. RTL: there are no elements with an asynchronous reset, only the synchronous \code{SRST}.
+\textbf{How to check.} Waveforms: raise the button signal between edges and trace both flip-flop outputs, \code{rst}, and the transition of \code{state} to OFF. RTL: check that the reset is synchronous (\code{SRST}).
 
 \stars{1} repeat: find the reset cycle on the waveform. \stars{2} find the bug: describe the reset asynchronously (\code{always @(posedge clk or posedge rst)}) and explain why releasing the reset is dangerous. \stars{3} project: Security Panel stage---reset; acceptance criterion: on reset, in any state, the panel ends up in OFF within one clock cycle after the synchronizer.
 \end{diybox}

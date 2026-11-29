@@ -9,8 +9,11 @@ import { localStore, STORAGE_KEYS } from './storage';
 
 export { t, tx, language } from '../../shared/i18n';
 
-/** Выбранный язык: сохранённый выбор, иначе язык браузера. */
+/** Выбранный язык: из ссылки, хранилища или настроек браузера. */
 export function readLanguage(): Language {
+  const fromUrl =
+    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('lang');
+  if (fromUrl === 'en' || fromUrl === 'ru') return fromUrl;
   const saved = localStore.getItem(STORAGE_KEYS.language);
   return saved === 'en' || saved === 'ru'
     ? saved
@@ -19,8 +22,15 @@ export function readLanguage(): Language {
 
 /** Запоминает язык и перезагружает страницу: тексты собираются при загрузке. */
 export function switchLanguage(next: Language): void {
-  localStore.setItem(STORAGE_KEYS.language, next);
-  window.location.reload();
+  const url = new URL(window.location.href);
+  if (localStore.setItem(STORAGE_KEYS.language, next)) {
+    if (!url.searchParams.has('lang')) {
+      window.location.reload();
+      return;
+    }
+    url.searchParams.delete('lang');
+  } else url.searchParams.set('lang', next);
+  window.location.replace(url.href);
 }
 
 /**

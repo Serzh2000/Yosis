@@ -207,8 +207,12 @@ high). Then come the 7-bit device address, the direction bit (read or write),
 and the \term{ACK} acknowledgment: the addressed chip itself pulls SDA low on
 the ninth clock cycle. Then bytes are transferred, each with an
 acknowledgment, and at the end comes the \term{STOP} condition (SDA rises while
-SCL is high). Many devices can sit on one line, each with its own address, and
-collisions do not happen precisely thanks to the open drain.
+SCL is high). Several devices with different addresses can share the bus.
+Open-drain outputs can be wired together: the line stays low while any
+output pulls it down. If two controllers start transmitting at the same time,
+they sample SDA on every bit while SCL is high. On the first bit where they
+differ, the controller that releases SDA to send a 1 but reads a 0 loses
+arbitration and stops transmitting.
 
 An I$^2$C project is more complex: you need a state machine with dozens of
 states, and a real device acknowledges reception. The Logra lab has models of

@@ -1,6 +1,8 @@
 /** Английские тексты области «learn». Ключ — русская фраза из кода. */
 export const learn: Record<string, string> = {
   'Не удалось подтвердить выход. Попробуй ещё раз.': 'Could not confirm sign-out. Try again.',
+  'Не удалось сохранить попытку в браузере. Если закрыть страницу или выйти из аккаунта до отправки, попытка может пропасть.':
+    'Could not save the attempt in this browser. The attempt may be lost if you close the page or sign out before it is sent.',
   'Черновик слишком большой. Новая версия не сохранена.':
     'Draft is too large. The new version was not saved.',
   'Не удалось сохранить черновик в браузере.': 'Could not save the draft in this browser.',

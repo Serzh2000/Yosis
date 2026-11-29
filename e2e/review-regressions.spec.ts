@@ -149,6 +149,50 @@ test('the migrated bench credits the original learner and a clean bench opens fo
   ).toBeNull();
 });
 
+test('delayed schematic cut keeps a wire added after copying the selected node', async ({
+  page,
+}) => {
+  await accounts(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: () =>
+          new Promise<void>((resolve) => {
+            document.documentElement.dataset.cutPending = 'true';
+            window.addEventListener(
+              'finish-cut',
+              () => {
+                delete document.documentElement.dataset.cutPending;
+                resolve();
+              },
+              { once: true },
+            );
+          }),
+      },
+    });
+  });
+  await page.goto('/learn/schematic/circuit-not');
+  const selected = page.getByRole('button', { name: /^Элемент a:/ });
+  const wire = page.getByRole('button', { name: /^Провод a\./ });
+  await expect(wire).toHaveCount(0);
+  await selected.press('Enter');
+  const cut = page.getByRole('button', { name: 'Вырезать (Ctrl+X)' });
+  const html = page.locator('html');
+  await cut.click();
+  await expect(html).toHaveAttribute('data-cut-pending', 'true');
+  await page.locator('.circuit-terminal[aria-label^="a.Y:"]').press('Enter');
+  await page.locator('.circuit-terminal[aria-label^="y.A:"]').press('Enter');
+  await expect(wire).toHaveCount(1);
+  await page.evaluate(async () => {
+    window.dispatchEvent(new Event('finish-cut'));
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+  });
+  await expect(html).not.toHaveAttribute('data-cut-pending');
+  await expect(selected).toBeVisible();
+  await expect(wire).toHaveCount(1);
+});
+
 test('an unidentified old draft is only opened after account login and confirmation', async ({
   page,
 }) => {

@@ -141,10 +141,14 @@ function readLegacy(): {
   projects: Project[];
   selected?: Project;
   libraryValid: boolean;
-} {
-  // Если localStorage недоступен, IndexedDB всё равно работает.
-  const library = localStore.getItem(STORAGE_KEYS.legacyProjects),
-    current = localStore.getItem(STORAGE_KEYS.legacyCurrentProject);
+} | null {
+  let library: string | null, current: string | null;
+  try {
+    library = localStore.getItemStrict(STORAGE_KEYS.legacyProjects);
+    current = localStore.getItemStrict(STORAGE_KEYS.legacyCurrentProject);
+  } catch {
+    return null;
+  }
   const projects: Project[] = [];
   let libraryValid = true;
   try {
@@ -191,6 +195,7 @@ function readLegacy(): {
 }
 async function migrateLegacy(database: IDBDatabase): Promise<void> {
   const legacy = readLegacy();
+  if (!legacy) return;
   const transaction = database.transaction(['projects', 'summaries', 'meta'], 'readwrite');
   const done = transactionDone(transaction);
   try {
@@ -206,7 +211,9 @@ async function migrateLegacy(database: IDBDatabase): Promise<void> {
       records.put(record);
       summaries.put(summary(record));
     });
-    if (legacy.selected) transaction.objectStore('meta').put(legacy.selected.id, 'current');
+    const meta = transaction.objectStore('meta');
+    if (legacy.selected && !(await idbRequest(meta.get('current'))))
+      meta.put(legacy.selected.id, 'current');
     transaction.objectStore('meta').put(true, 'migrated');
     await done;
   } catch (cause) {

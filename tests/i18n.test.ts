@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { language, languageFor, registerEnglish, setLanguage, t, tx } from '../shared/i18n';
 import { english } from '../src/i18n/en';
-import { loadLanguage } from '../src/lib/i18n';
+import { loadLanguage, readLanguage, switchLanguage } from '../src/lib/i18n';
 import { localStore, STORAGE_KEYS } from '../src/lib/storage';
 
 test('Russian is the source text; English is looked up and falls back to Russian', () => {
@@ -61,4 +61,34 @@ test('a failed English import falls back to Russian and the saved choice can be 
   } finally {
     setLanguage('ru');
   }
+});
+
+test('switching languages with blocked storage reloads with the new choice in the URL', (ctx) => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const location = {
+    href: 'http://localhost/learn/verilog?keep=1#exercise',
+    get search() {
+      return new URL(this.href).search;
+    },
+    reload: ctx.mock.fn(),
+    replace(url: string) {
+      this.href = url;
+    },
+  };
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location } });
+  ctx.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'window', previous);
+    else Reflect.deleteProperty(globalThis, 'window');
+  });
+  ctx.mock.method(localStore, 'getItem', () => 'ru');
+  ctx.mock.method(localStore, 'setItem', () => false);
+  assert.equal(readLanguage(), 'ru');
+  switchLanguage('en');
+  assert.equal(location.href, 'http://localhost/learn/verilog?keep=1&lang=en#exercise');
+  assert.equal(readLanguage(), 'en');
+  assert.equal(location.reload.mock.callCount(), 0);
+  ctx.mock.method(localStore, 'setItem', () => true);
+  switchLanguage('ru');
+  assert.equal(location.href, 'http://localhost/learn/verilog?keep=1#exercise');
+  assert.equal(readLanguage(), 'ru');
 });

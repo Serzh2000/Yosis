@@ -12,6 +12,8 @@ export function graphPortBitIndex(port: GraphPort, position: number): number {
   return (port.offset ?? 0) + (port.upto ? port.bits.length - position - 1 : position);
 }
 
+const portPositions = new WeakMap<GraphPort, Map<Bit, number[]>>();
+
 function slice(
   port: GraphPort | undefined,
   bits: Bit[],
@@ -19,20 +21,29 @@ function slice(
   if (!port || port.bits.length < 2) return null;
   if (port.bits.length === bits.length && port.bits.every((bit, index) => bit === bits[index]))
     return null;
-  const selected = new Set(bits);
-  const positions = port.bits.flatMap((bit, index) => (selected.has(bit) ? [index] : []));
-  if (!positions.length) return null;
-  const aliases =
-    new Set(positions.map((position) => port.bits[position])).size !== positions.length;
+  let positions = portPositions.get(port);
+  if (!positions) {
+    const index = new Map<Bit, number[]>();
+    port.bits.forEach((bit, position) => {
+      const existing = index.get(bit);
+      if (existing) existing.push(position);
+      else index.set(bit, [position]);
+    });
+    portPositions.set(port, index);
+    positions = index;
+  }
+  const selected = bits.flatMap((bit) => {
+    const found = positions.get(bit);
+    return found ? [found] : [];
+  });
+  if (!selected.length) return null;
+  const aliases = selected.some((lanes) => lanes.length > 1);
   // A permutation or replication needs an explicit ordered list. A slice keeps
   // the declaration's direction and actual offset instead of guessing [n:0].
   const ordered = aliases
-    ? positions
-    : bits.map((bit) => port.bits.indexOf(bit)).filter((position) => position >= 0);
-  const reordered =
-    !aliases &&
-    (ordered.length !== positions.length ||
-      ordered.some((position, index) => position !== positions[index]));
+    ? [...new Set(selected)].flat().sort((a, b) => a - b)
+    : selected.map(([position]) => position);
+  const reordered = !aliases && ordered.some((position, i) => i > 0 && position <= ordered[i - 1]);
   const indices = ordered.map((position) => graphPortBitIndex(port, position)).reverse();
   const contiguous =
     indices.length > 1 &&

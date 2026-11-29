@@ -9,6 +9,7 @@ import { BuildManager } from '../server/builds';
 import { AccountStore, SESSION_COOKIE, checkPassword, ensureTeacher } from '../server/accounts';
 import { lessonStates } from '../src/learn/account/cabinet-logic';
 import { books } from '../src/learn/content/books';
+import { ApiError as LearnApiError, api as learnApi } from '../src/learn/account/api';
 
 interface Reply {
   status: number;
@@ -70,6 +71,51 @@ async function withServer(run: (base: string, store: AccountStore) => Promise<vo
 
 const register = (client: Client, login: string, displayName = 'Аня') =>
   client.call('POST', '/api/auth/register', { login, displayName, password: 'secret12' });
+
+test('an old authenticated response cannot overwrite a login from a different tab', async (t) =>
+  withServer(async (base, store) => {
+    const browser = new Client(base);
+    const teacher = await store.createUser('teacher', 'Учитель', 'teacher', 'secret12');
+    await browser.call('POST', '/api/auth/login', { login: teacher.login, password: 'secret12' });
+    browser.userId = teacher.id;
+    let resume!: () => void;
+    let entered!: () => void;
+    const holding = new Promise<void>((resolve) => (resume = resolve));
+    const started = new Promise<void>((resolve) => (entered = resolve));
+    const update = store.update.bind(store);
+    t.mock.method(store, 'update', async (...args: Parameters<AccountStore['update']>) => {
+      entered();
+      await holding;
+      await update(...args);
+    });
+    const pending = browser.call('PATCH', '/api/auth/profile', { displayName: 'Другой учитель' });
+    await started;
+    try {
+      assert.equal((await browser.call('POST', '/api/auth/logout', {})).status, 200);
+      const signedIn = await register(browser, 'student');
+      assert.equal(signedIn.status, 201);
+      browser.userId = signedIn.json.user.id;
+    } finally {
+      resume();
+    }
+    const delayed = await pending;
+    assert.equal(delayed.status, 200);
+    assert.equal(delayed.setCookie, '');
+    assert.equal((await browser.call('GET', '/api/learn-progress')).status, 200);
+  }));
+
+test('class and student deletion require a parsed positive acknowledgement', async (t) => {
+  let body = '<html>Proxy</html>';
+  t.mock.method(globalThis, 'fetch', async () => new Response(body));
+  for (const deleteItem of [learnApi.deleteClass, learnApi.deleteStudent]) {
+    for (body of ['<html>Proxy</html>', 'null', '{}', '{"ok":false}'])
+      await assert.rejects(deleteItem('test'), LearnApiError);
+    body = '{"ok":true}';
+    assert.deepEqual(await deleteItem('test'), { ok: true });
+  }
+  body = '<html>Proxy</html>';
+  await assert.rejects(learnApi.overview(), LearnApiError);
+});
 
 test('stale and unidentified logout cannot revoke the current cookie', () =>
   withServer(async (base) => {
@@ -203,9 +249,12 @@ test('registration, login, session cookie and logout', () =>
     assert.ok(!JSON.stringify(created.json).includes('hash'));
     assert.match(created.setCookie, /HttpOnly/);
     assert.match(created.setCookie, /SameSite=Lax/);
-    assert.match(created.setCookie, /Max-Age=7200/);
+    assert.doesNotMatch(created.setCookie, /Max-Age/);
     assert.doesNotMatch(created.setCookie, /Secure/);
-    assert.equal((await anya.call('GET', '/api/auth/me')).json.user.login, 'anya');
+    const profile = await anya.call('GET', '/api/auth/me');
+    assert.equal(profile.json.user.login, 'anya');
+    assert.equal(profile.setCookie, '');
+    assert.equal((await anya.call('GET', '/api/learn-progress')).setCookie, '');
 
     assert.equal((await register(new Client(base), 'ANYA')).status, 409);
     for (const bad of [

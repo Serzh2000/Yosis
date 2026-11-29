@@ -232,3 +232,21 @@ test('RGB credit requires all three signal pins on a single LED', () => {
   layout.wires[4].to = 'board:17';
   assert.deepEqual(holds(), [true, true]);
 });
+
+test('DIP credit requires four distinct FPGA contacts on one switch', () => {
+  const layout: LabLayout = {
+    parts: [{ uid: 'dip', def: 'dip', x: 0, y: 0, turn: 0, opts: {} }],
+    wires: Array.from({ length: 4 }, (_, i) => ({
+      id: 'wire-' + i,
+      from: 'dip:' + (i + 1),
+      to: 'board:75',
+    })),
+  };
+  const step = schematicBenchSpecs
+    .flatMap((spec) => spec.steps)
+    .find((item) => item.part === 'dip' && item.check === 'pins')!;
+  const holds = () => benchStepHolds(step, { layout, connections: resolveConnections(layout) });
+  assert.equal(holds(), false);
+  [75, 80, 15, 16].forEach((pin, i) => (layout.wires[i].to = 'board:' + pin));
+  assert.equal(holds(), true);
+});

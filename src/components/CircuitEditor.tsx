@@ -822,8 +822,7 @@ export function CircuitEditor({
     if (session !== clipboardSession.current) return;
     const current = clipboardDocument.current;
     if (cut) {
-      if (current && serializeSelection(current.doc, selection.nodes) === text)
-        deleteFrom(current, selection);
+      if (current?.doc === doc) deleteFrom(current, selection);
     } else setNotice(t('Скопировано элементов: {length}.', { length: selection.nodes.length }));
   }
   function pasteText(text: string, current = { doc, save, busy }) {

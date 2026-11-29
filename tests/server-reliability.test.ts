@@ -166,6 +166,10 @@ test('server project storage separates users, checks stable identity and rejects
     await store.saveProgress('alice', { course: { lesson: 'led', completed: ['welcome'] } });
     assert.equal(await store.progress('bob'), null);
     await store.delete('alice', id);
+    await assert.rejects(
+      store.save('alice', id, updated.project, updated.revision),
+      (error) => error instanceof RequestError && error.status === 409,
+    );
     assert.deepEqual(await store.list('alice'), []);
   } finally {
     await rm(root, { recursive: true, force: true });

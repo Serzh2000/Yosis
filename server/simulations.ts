@@ -221,12 +221,10 @@ export class SimulationManager extends JobManager<SimulationResult, SimulationRe
     );
     if (record.aborted) return;
     this.stage(record, 'Моделирование RTL');
-    await this.run(
-      record,
-      tool.runtime,
-      [...(tool.library ? ['-M', tool.library] : []), 'simulation.vvp'],
-      tool.env,
-    );
+    const vpi = tool.library ? ['-M', tool.library] : [];
+    // The portable Windows runtime cannot derive its default VPI path in the sandbox.
+    if (process.platform === 'win32' && tool.library) vpi.unshift('-M', '-');
+    await this.run(record, tool.runtime, [...vpi, 'simulation.vvp'], tool.env);
     if (record.aborted) return;
     const filename = path.join(record.directory, 'wave.vcd');
     if ((await stat(filename)).size > MAX_VCD)

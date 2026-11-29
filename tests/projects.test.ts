@@ -102,7 +102,9 @@ test('new project templates include independent source and physical constraints'
   assert.throws(() => createProject('', 'blank'), /Название/);
 });
 
-async function withStorage(run: (entries: Map<string, string>) => Promise<void>) {
+async function withStorage(
+  run: (entries: Map<string, string>, storage: Pick<Storage, 'getItem'>) => Promise<void>,
+) {
   const entries = new Map<string, string>();
   const storage = {
     getItem: (key: string) => entries.get(key) ?? null,
@@ -118,7 +120,7 @@ async function withStorage(run: (entries: Map<string, string>) => Promise<void>)
   Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
   Object.defineProperty(globalThis, 'indexedDB', { value: new IDBFactory(), configurable: true });
   try {
-    await run(entries);
+    await run(entries, storage);
   } finally {
     properties.forEach((key, index) => {
       if (prior[index]) Object.defineProperty(globalThis, key, prior[index]!);
@@ -126,6 +128,28 @@ async function withStorage(run: (entries: Map<string, string>) => Promise<void>)
     });
   }
 }
+
+test('legacy migration retries when localStorage becomes readable', () =>
+  withStorage(async (entries, storage) => {
+    const key = 'yosis.projects.v1';
+    const project = createProject('old library project', 'logic');
+    entries.set(key, JSON.stringify({ old: project }));
+    const read = storage.getItem;
+    storage.getItem = () => {
+      throw new Error('localStorage blocked');
+    };
+    assert.deepEqual(await listProjects(), []);
+    assert.ok(entries.has(key));
+    const saved = await saveProject(createProject('current IndexedDB project', 'blank'));
+    storage.getItem = read;
+    const list = await listProjects();
+    assert.deepEqual(list.map(({ name }) => name).sort(), [
+      'current IndexedDB project',
+      project.name,
+    ]);
+    assert.equal((await loadProject()).id, saved.id);
+    assert.equal(entries.has(key), false);
+  }));
 
 test('IndexedDB writes isolate projects with identical names and rename preserves the id', async () =>
   withStorage(async (entries) => {
