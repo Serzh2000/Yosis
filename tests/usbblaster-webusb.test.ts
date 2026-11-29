@@ -261,6 +261,30 @@ test('USB-Blaster rejects other adapters', async () => {
   await assert.rejects(() => UsbBlasterWebUsbTransport.open(device), /USB-Blaster/);
 });
 
+test('USB-Blaster disables its outputs before releasing a completed failed probe', async () => {
+  const device = new BlasterDevice();
+  const events: string[] = [];
+  const fake: WebUsbDevice = device;
+  fake.transferIn = async () => ({ status: 'stall' });
+  fake.releaseInterface = async () => {
+    assert.equal(device.outputEnabled, false);
+    events.push('released');
+  };
+  await assert.rejects(UsbBlasterWebUsbTransport.open(fake));
+  assert.equal(device.disabledBytes, 1);
+  assert.deepEqual(events, ['released']);
+  assert.equal(device.opened, false);
+});
+
+test('USB-Blaster does not send another bulk packet while a timed-out probe is pending', async () => {
+  const device = new BlasterDevice();
+  const fake: WebUsbDevice = device;
+  fake.transferIn = () => new Promise(() => {});
+  await assert.rejects(UsbBlasterWebUsbTransport.open(fake, { timeoutMs: 25 }));
+  assert.equal(device.disabledBytes, 0);
+  assert.equal(device.opened, false);
+});
+
 test('USB-Blaster rejects a hung optional reset and waits for the USB handle to close before retry', async () => {
   const device = new BlasterDevice();
   let resolveReset!: () => void;

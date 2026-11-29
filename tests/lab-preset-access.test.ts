@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { busMoreBenches } from '../src/lib/examples-lab-bus2';
 import { partBenches } from '../src/lib/examples-lab-parts';
-import { PARTS, partPins } from '../src/lib/lab/catalog';
+import { PARTS, partPins, preferredSupply } from '../src/lib/lab/catalog';
 import { benchProblems, buildBench, examplePreset } from '../src/lib/lab/presets';
 import { resolveConnections } from '../src/components/lab/reference/bridge';
 import { HEADER, headerByFpga } from '../src/lib/lab/pads';
@@ -39,7 +39,7 @@ test('every part of the library, alone on a bench, is wired and its plugs are fr
     for (const pin of pins)
       if (joined.get(pin[0]) !== wanted[pin[0]]) problems.push(`вывод ${pin[0]} не дошёл до платы`);
     for (const [name, rail] of [
-      ['VCC', '3V3'],
+      ['VCC', preferredSupply(def.id)],
       ['GND', 'GND'],
     ])
       if (headerByFpga.get(joined.get(name) ?? 0)?.rail !== rail)

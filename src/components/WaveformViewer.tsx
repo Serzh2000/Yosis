@@ -22,6 +22,7 @@ import {
   traceDomain,
   valueAt,
   visibleSegments,
+  exceedsTransitionLimit,
   zoomWindow,
 } from '../lib/waveform';
 import type { TimeWindow, WaveformRadix } from '../lib/waveform';
@@ -186,7 +187,7 @@ export function WaveformViewer({ trace, onRevealSignal, canRevealSignal }: Wavef
   const denseCount = useMemo(
     () =>
       shownSignals.reduce(
-        (count, item) => count + Number(visibleSegments(item.signal, window, 2000).truncated),
+        (count, item) => count + Number(exceedsTransitionLimit(item.signal, window)),
         0,
       ),
     [shownSignals, window],

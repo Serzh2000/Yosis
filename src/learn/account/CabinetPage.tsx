@@ -4,14 +4,13 @@ import { useTheme } from '../../hooks/useTheme';
 import type { WireProgress } from '../../../shared/learn-sync';
 import { books } from '../content/books';
 import { flattenBook } from '../content/schema';
-import { bookProgress, loadCurrent, loadPlace } from '../progress';
+import { bookProgress } from '../progress';
 import { learnRoutePath } from '../routes';
-import { resolveStart } from '../start';
 import { ApiError, api } from './api';
 import { AccountProvider, useAccount } from './AccountProvider';
 import { Message, ProfileCard } from './ProfileCard';
 import { fromWire } from './sync';
-import { describePage } from './cabinet-logic';
+import { describePage, resumePlace } from './cabinet-logic';
 import { TeacherCabinet } from './TeacherCabinet';
 
 export type CabinetView = 'cabinet' | 'teacher';
@@ -78,6 +77,7 @@ function SignInPrompt({ text }: { text: string }) {
 /** «Мой кабинет»: where to continue, how far each book is, what the teacher credited, the profile. */
 function StudentCabinet() {
   const account = useAccount();
+  const user = account.user!;
   const [wire, setWire] = useState<WireProgress | null>(null);
   const [problem, setProblem] = useState('');
   useEffect(() => {
@@ -89,7 +89,7 @@ function StudentCabinet() {
       );
   }, []);
 
-  const place = useMemo(() => resolveStart({}, books, loadCurrent(), (id) => loadPlace(id)), []);
+  const place = useMemo(() => resumePlace(user.id, books), [user.id]);
   const placeBook = books.find((book) => book.id === place.bookId)!;
   const placeLesson = flattenBook(placeBook).find(({ page }) => page.id === place.pageId)?.lesson;
 
@@ -108,7 +108,6 @@ function StudentCabinet() {
     return out;
   }, [wire]);
 
-  const user = account.user!;
   return (
     <>
       {user.mustChangePassword ? (
@@ -223,7 +222,7 @@ function Body({ view }: { view: CabinetView }) {
           </a>
         </section>
       ) : (
-        <StudentCabinet />
+        <StudentCabinet key={account.user?.id} />
       );
   return (
     <CabinetFrame title={title} wide={view === 'teacher'}>

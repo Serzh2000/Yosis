@@ -5,13 +5,16 @@ import { disposeBoardMarks } from '../src/components/lab/reference/src/mcu/scene
 import { circuitPart, resolveConnections, toProject } from '../src/components/lab/reference/bridge';
 import {
   boardLayout,
+  benchLayout,
   dockedHoles,
   dockShift,
+  partLayout,
   terminalSpots,
 } from '../src/components/lab/reference/src/mcu/scene/layout';
 import { moduleProfiles } from '../src/components/lab/reference/shared/physical';
 import { leadHoles, mountLinks } from '../src/components/lab/reference/shared/mount';
 import { partCatalog } from '../src/components/lab/reference/shared/catalog';
+import { buildPart } from '../src/components/lab/reference/src/mcu/scene/models';
 import { segmentScreen } from '../src/components/lab/reference/src/mcu/scene/textures';
 import { boardRect, meets } from '../src/lib/lab/footprints';
 import { HEADER, padTerminal } from '../src/lib/lab/pads';
@@ -44,6 +47,71 @@ test('mounted seg1 uses a two-row pin map for both the model and the electrical 
   for (const [pin, hole] of mountLinks({ parts })) {
     assert.equal(spots.get(pin)?.x, spots.get(hole)?.x);
     assert.equal(spots.get(pin)?.z, spots.get(hole)?.z);
+  }
+});
+
+test('the shift-register breakout keeps its two-row geometry and contacts when mounted', () => {
+  const board = part('breadboard', { columns: 63 }, 'bb');
+  const shift = part('sr595');
+  const free = partLayout(circuitPart(shift));
+  const mounted = { ...shift, mount: { on: 'bb', hole: 'f8' } };
+  const project = toProject({ parts: [board, mounted], wires: [] });
+  const [breadboard, item] = project.parts;
+  const holes = leadHoles(item, 'f8', breadboard.value)!;
+  assert.deepEqual(holes, ['f8', 'f9', 'f10', 'a8', 'a9', 'a10']);
+  assert.equal(leadHoles(item, 'e8', breadboard.value), null);
+  const plugged = benchLayout(project).get(shift.uid)!;
+  assert.equal(plugged.mounted, true);
+  const links = new Map(mountLinks(project));
+  const terminals = terminalSpots(project);
+  for (const [i, pin] of plugged.pins.entries()) {
+    assert.equal(links.get(pin.terminal), 'bb:' + holes[i]);
+    assert.equal(pin.x, terminals.get('bb:' + holes[i])?.x);
+    assert.equal(pin.z, terminals.get('bb:' + holes[i])?.z);
+    assert.ok(Math.abs(pin.x - plugged.center.x - (free.pins[i].x - free.center.x)) < 1e-8);
+    assert.ok(Math.abs(pin.z - plugged.center.z - (free.pins[i].z - free.center.z)) < 1e-8);
+  }
+});
+
+test('the 3D strip and ring render and address every configured LED', (context) => {
+  const paint = new Proxy(
+    {
+      measureText: () => ({ width: 1 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+    },
+    { get: (target, key) => Reflect.get(target, key) ?? (() => {}) },
+  );
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ getContext: () => paint }) },
+  });
+  context.after(() => Reflect.deleteProperty(globalThis, 'document'));
+  for (const [def, count] of [
+    ['ws2812', 8],
+    ['ws2812', 16],
+    ['ring', 12],
+  ] as const) {
+    const model = buildPart(partLayout(circuitPart(part(def, { pixels: count }))));
+    try {
+      const materials: THREE.MeshStandardMaterial[] = [];
+      model.group.traverse((object) => {
+        if (
+          object instanceof THREE.Mesh &&
+          object.material instanceof THREE.MeshStandardMaterial &&
+          object.material.emissiveIntensity === 1.4
+        )
+          materials.push(object.material);
+      });
+      assert.equal(materials.length, count);
+      const colors = Array<number>(count).fill(0);
+      colors[count - 1] = 0xff0000;
+      model.update({ leds: [], powered: true, time: 0, state: { powered: true, colors } });
+      assert.ok(materials.slice(0, -1).every((material) => material.emissive.r === 0));
+      assert.equal(materials[count - 1].emissive.r, 1);
+    } finally {
+      model.dispose();
+    }
   }
 });
 

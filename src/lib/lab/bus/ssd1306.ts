@@ -38,7 +38,7 @@ export class Ssd1306 extends I2cDevice {
   private allOn = false;
   private flipX = false;
   private flipY = false;
-  private mode = 0;
+  private mode = 2;
   private column = 0;
   private page = 0;
   private columnRange = [0, OLED_WIDTH - 1];

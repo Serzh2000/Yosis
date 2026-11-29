@@ -8,7 +8,7 @@ module pwm_breath (
     always @(posedge clk) pwm_cnt <= pwm_cnt + 1'b1;
 
     // Slowly change the duty cycle: 0 -> 255 -> 0 in about 2 seconds
-    localparam integer STEP = 27_000_000 / 512;
+    localparam integer STEP = 27_000_000 / 256;
     reg [16:0] step_cnt = 0;
     reg [7:0]  duty     = 0;
     reg        up       = 1'b1;

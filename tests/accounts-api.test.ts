@@ -7,6 +7,8 @@ import path from 'node:path';
 import { createApp } from '../server/index';
 import { BuildManager } from '../server/builds';
 import { AccountStore, SESSION_COOKIE, checkPassword, ensureTeacher } from '../server/accounts';
+import { lessonStates } from '../src/learn/account/cabinet-logic';
+import { books } from '../src/learn/content/books';
 
 interface Reply {
   status: number;
@@ -139,6 +141,53 @@ test('attempt retries with the same id leave one journal entry', () =>
     const attempts = store.findById(client.userId)!.attempts;
     assert.equal(attempts.length, 1);
     assert.equal(attempts[0].code, body.code);
+  }));
+
+test('late offline attempts keep their event time and quiz answers count as a started lesson', () =>
+  withServer(async (base, store) => {
+    await ensureTeacher(store, {
+      YOSIS_TEACHER_LOGIN: 'teacher',
+      YOSIS_TEACHER_PASSWORD: 'teacherpw',
+    });
+    const student = new Client(base);
+    student.userId = (await register(student, 'offline-student')).json.user.id;
+    const book = books.find((item) => item.available)!;
+    const lessons = book.chapters.flatMap((chapter) => chapter.lessons);
+    const lesson = lessons.find((item) => item.pages.some((page) => page.task?.kind === 'quiz'))!;
+    const page = lesson.pages.find((item) => item.task?.kind === 'quiz')!;
+    await student.call('POST', '/api/learn-progress/sync', {
+      books: { [book.id]: { quiz: { [page.id]: { at: 1, choice: 0 } } } },
+    });
+    const now = Date.now();
+    const online = now - 1000;
+    const offline = now - 8 * 24 * 60 * 60 * 1000;
+    for (const at of [online, offline])
+      assert.equal(
+        (
+          await student.call('POST', '/api/learn-progress/attempt', {
+            bookId: book.id,
+            pageId: page.id,
+            total: 1,
+            failed: 1,
+            at,
+          })
+        ).status,
+        201,
+      );
+    const teacher = new Client(base);
+    teacher.userId = (
+      await teacher.call('POST', '/api/auth/login', { login: 'teacher', password: 'teacherpw' })
+    ).json.user.id;
+    const overview = (await teacher.call('GET', '/api/teacher/overview')).json.students[0];
+    assert.deepEqual(overview.answered[book.id], [page.id]);
+    assert.equal(lessonStates(overview, book)[lessons.indexOf(lesson)], 'started');
+    assert.deepEqual(overview.attempts, { total: 2, last7d: 1, lastAt: online });
+    const detail = (await teacher.call('GET', '/api/teacher/students/' + student.userId)).json;
+    assert.deepEqual(
+      detail.attempts.map((attempt: { at: number }) => attempt.at),
+      [online, offline],
+    );
+    assert.ok(detail.attempts[1].receivedAt >= now);
   }));
 
 test('registration, login, session cookie and logout', () =>

@@ -14,25 +14,11 @@ const CODE_B = [
 export class Max7219 extends BusDevice {
   readonly registers = new Uint8Array(16);
   private shift = 0;
-  private count = 0;
-  private active = false;
   rev = 0;
-  protected reset() {
-    this.active = this.line(2) === 0;
-  }
   protected edge(pin: number, level: 0 | 1) {
-    if (pin === 2) {
-      if (level === 0) {
-        this.active = true;
-        this.count = 0;
-      } else if (this.active) {
-        this.active = false;
-        if (this.count >= 16) this.latch(this.shift & 0xffff);
-      }
-    } else if (pin === 1 && level === 1 && this.active) {
-      this.shift = ((this.shift << 1) | this.line(0)) >>> 0;
-      this.count++;
-    }
+    if (!level) return;
+    if (pin === 1) this.shift = ((this.shift << 1) | this.line(0)) & 0xffff;
+    if (pin === 2) this.latch(this.shift);
   }
   private latch(frame: number) {
     const register = (frame >> 8) & 0x0f;
@@ -235,7 +221,7 @@ export class Mcp3008 extends BusDevice {
     const read = (channel: number) => (channel === 0 ? pot : 0);
     return this.single
       ? read(this.channel)
-      : Math.max(0, read(this.channel & 6) - read((this.channel & 6) + 1));
+      : Math.max(0, read(this.channel) - read(this.channel ^ 1));
   }
   protected edge(pin: number, level: 0 | 1) {
     if (pin === 0) {

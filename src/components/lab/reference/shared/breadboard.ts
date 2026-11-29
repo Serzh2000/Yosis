@@ -8,6 +8,8 @@ export const breadboardSizes = [
   { value: 2, label: 'Двойная · 2 × 63 столбца', columns: 63, boards: 2 },
 ] as const;
 export const breadboardRows = 'abcdefghij';
+export const HOLE_PITCH = 2.54;
+export const rowInPitches = (row: number) => (row < 5 ? row - 5.5 : row - 3.5);
 export const breadboardRails = ['P', 'N', 'Pb', 'Nb'] as const;
 export type BreadboardRow =
   (typeof breadboardRails)[number] | 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'i' | 'j';

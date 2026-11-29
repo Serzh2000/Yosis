@@ -88,6 +88,7 @@ export interface PartDefinition {
   /** The kind whose model draws this part (kinds the laboratory adds borrow a model). */
   look?: PartKind;
   segmentDigits?: number;
+  pixelCount?: number;
   emit?: { anodes: string[]; cathode: string; resistor: boolean; swappable?: boolean };
   drive?: Record<string, DriveFn>;
   joins?: (part: PartContext) => [string, string][];
@@ -1883,6 +1884,7 @@ const rawCatalog = {
     help: '1-Wire с подтяжкой 4,7 кОм на модуле: сброс ≥ 480 мкс и импульс присутствия, ROM-команды Search/Read/Match/Skip, Convert T (750 мс при 12 битах), чтение и запись scratchpad с CRC Dallas. После включения регистр хранит 85 °C до первого измерения. Питание только внешнее.',
   },
   ws2812stick: {
+    pixelCount: 8,
     name: t('Линейка WS2812B (8 LED)'),
     category: 'indicators',
     icon: 'lightbulb',
@@ -1896,6 +1898,7 @@ const rawCatalog = {
     help: 'Адресные светодиоды: каждый бит — импульс HIGH 0,4 мкс (0) или 0,8 мкс (1), 24 бита на светодиод в порядке G, R, B; пауза LOW ≥ 50 мкс показывает кадр. Выход DOUT для продолжения ленты не моделируется.',
   },
   ws2812ring: {
+    pixelCount: 16,
     name: t('Кольцо WS2812B (16 LED)'),
     category: 'indicators',
     icon: 'lightbulb',

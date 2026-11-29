@@ -7,7 +7,7 @@ import {
 } from '../../shared/saylinx-board';
 import type { Project, SourceFile } from '../../shared/types';
 import { t } from '../../shared/i18n';
-import { expandPortDeclarations, parsePortDeclarations, stripVerilogComments } from './pin-hints';
+import { expandPortDeclarations, inspectPortDeclarations } from '../../shared/verilog-ports';
 import {
   readSaylinxConstraints,
   saylinxPinStatement,
@@ -31,18 +31,18 @@ const isQsf = (file: SourceFile) => file.name.endsWith('.qsf');
 export const SAYLINX_PORT_LIMIT = 512;
 
 export function saylinxPortPlan(project: Project) {
-  const declarations = parsePortDeclarations(project);
+  const parsed = inspectPortDeclarations(project);
+  const declarations = parsed?.declarations ?? null;
   const count = declarations?.reduce((total, { range }) => total + (range?.width ?? 1), 0) ?? 0;
   const tooMany = count > SAYLINX_PORT_LIMIT;
   const ports = declarations && !tooMany ? expandPortDeclarations(declarations) : null;
-  const conditional = project.files.some(
-    ({ name, content }) =>
-      /\.(v|sv|vh|svh)$/i.test(name) &&
-      /\x60(?!(?:timescale|default_nettype|resetall)\b)[A-Za-z_]\w*/.test(
-        stripVerilogComments(content),
-      ),
-  );
-  return { declarations, ports, tooMany, conditional };
+  return {
+    declarations,
+    ports,
+    tooMany,
+    conditional: parsed?.conditional ?? false,
+    complete: parsed?.complete ?? false,
+  };
 }
 
 function pinLine(signal: string, pin: string) {
@@ -106,17 +106,17 @@ export function releaseSaylinxPin(files: SourceFile[], signal: string): SourceFi
 export function checkSaylinxPins(
   project: Project,
   pins = readSaylinxConstraints(project.files).pins,
-  { declarations, ports, conditional } = saylinxPortPlan(project),
+  { declarations, ports, conditional, complete } = saylinxPortPlan(project),
 ): PinIssue[] {
   const issues: PinIssue[] = [];
   const portIssue = conditional ? 'warning' : 'error';
   const byName = new Map(declarations?.map((port) => [port.name, port]));
-  const direction = (signal: string) => {
+  const declaration = (signal: string) => {
     const indexed = /^(.*)\[(0|[1-9]\d*)\]$/.exec(signal);
     const port = byName.get(indexed?.[1] ?? signal);
-    if (!port?.range) return indexed ? undefined : port?.direction;
+    if (!port?.range) return indexed ? undefined : port;
     const bit = indexed ? Number(indexed[2]) - port.range.low : -1;
-    if (bit >= 0 && bit < port.range.width) return port.direction;
+    if (bit >= 0 && bit < port.range.width) return port;
   };
   for (const { signal, pin } of pins) {
     const dedicated = saylinxDedicatedPins[pin];
@@ -146,10 +146,11 @@ export function checkSaylinxPins(
           },
         ),
       });
-    const port = direction(signal);
-    if (declarations && !port)
+    const declared = declaration(signal);
+    const port = declared?.direction;
+    if (!port && (complete || byName.size > 0))
       issues.push({
-        level: portIssue,
+        level: complete ? portIssue : 'warning',
         signal,
         pin,
         message: t('Порта {signal} нет у верхнего модуля.', { signal }),
@@ -170,7 +171,7 @@ export function checkSaylinxPins(
     }
     if (port && !directionFits(port, resource.direction))
       issues.push({
-        level: portIssue,
+        level: declared?.conditional ? 'warning' : 'error',
         signal,
         pin,
         message:

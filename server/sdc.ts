@@ -70,6 +70,21 @@ interface FlatModule {
   netnames?: Record<string, { bits: (number | string)[]; hide_name?: number; offset?: number }>;
 }
 
+function scalarNetNames(netnames: FlatModule['netnames']) {
+  const names = new Map<number, string>();
+  for (const [name, net] of Object.entries(netnames ?? {})) {
+    const bit = net.bits[0];
+    if (
+      net.bits.length === 1 &&
+      !net.offset &&
+      typeof bit === 'number' &&
+      (!names.has(bit) || !net.hide_name)
+    )
+      names.set(bit, name);
+  }
+  return names;
+}
+
 /**
  * `get_ports {clk}` names the pad, but timing is analysed on the net behind the input buffer
  * (`clk_IBUF_I_O`): constrained at the pad, the period never reaches the checked clock domain.
@@ -83,17 +98,7 @@ export function retargetToBufferNets(
 ): string {
   const module = (JSON.parse(flatJson) as { modules: Record<string, FlatModule> }).modules[top];
   if (!module?.ports || !module.cells) return sdc;
-  const scalarNets = new Map<number, string>();
-  for (const [name, net] of Object.entries(module.netnames ?? {})) {
-    const bit = net.bits[0];
-    if (
-      net.bits.length === 1 &&
-      !net.offset &&
-      typeof bit === 'number' &&
-      (!scalarNets.has(bit) || !net.hide_name)
-    )
-      scalarNets.set(bit, name);
-  }
+  const scalarNets = scalarNetNames(module.netnames);
   const netOf = new Map<string, string>();
   for (const [name, port] of Object.entries(module.ports)) {
     const width = port.bits.length;
@@ -149,6 +154,7 @@ export function pllClockConstraints(
   flatJson: string,
   top: string,
   skip: ReadonlySet<string>,
+  onMissing?: (output: string) => void,
 ): string {
   const module = (
     JSON.parse(flatJson) as {
@@ -156,12 +162,9 @@ export function pllClockConstraints(
     }
   ).modules[top];
   if (!module?.cells) return '';
-  const nameOf = (bit: number | string | undefined) =>
-    typeof bit === 'number'
-      ? Object.entries(module.netnames ?? {}).find(([, net]) => net.bits.includes(bit))?.[0]
-      : undefined;
+  const scalarNets = scalarNetNames(module.netnames);
   const lines: string[] = [];
-  for (const cell of Object.values(module.cells as Record<string, PllCell>)) {
+  for (const [instance, cell] of Object.entries(module.cells as Record<string, PllCell>)) {
     if (cell.type !== 'rPLL') continue;
     // The dividers set by ports at run time cannot be known here: no clock is claimed for them.
     if (isTrue(cell.parameters.DYN_IDIV_SEL) || isTrue(cell.parameters.DYN_FBDIV_SEL)) continue;
@@ -181,8 +184,14 @@ export function pllClockConstraints(
       ['CLKOUTD3', out / 3],
     ];
     for (const [pin, mhz] of outputs) {
-      const net = nameOf(cell.connections[pin]?.[0]);
-      if (!net || skip.has(net) || !Number.isFinite(mhz) || mhz <= 0) continue;
+      const bit = cell.connections[pin]?.[0];
+      if (typeof bit !== 'number' || !Number.isFinite(mhz) || mhz <= 0) continue;
+      const net = scalarNets.get(bit);
+      if (!net) {
+        onMissing?.(instance + '.' + pin);
+        continue;
+      }
+      if (skip.has(net)) continue;
       lines.push(
         `create_clock -name ${net} -period ${(1000 / mhz).toFixed(3)} [get_nets {${net}}]`,
       );

@@ -7,7 +7,10 @@ import { createBusDevice } from '../src/lib/lab/bus';
 import { createDevice, type DeviceHost } from '../src/lib/lab/devices';
 import { registerBusDevices } from '../src/lib/lab/bus';
 import { examplePreset } from '../src/lib/lab/presets';
-import { LabRuntime } from '../src/lib/lab/runtime';
+import { LabRuntime, type LabLayout } from '../src/lib/lab/runtime';
+import { resolveConnections } from '../src/components/lab/reference/bridge';
+import { padTerminal } from '../src/lib/lab/pads';
+import { withSupply } from '../src/lib/lab/supply';
 
 const host: DeviceHost = {
   cycle: () => 0,
@@ -68,4 +71,37 @@ test('properties choose pins, size and picture of the bus parts', () => {
 test('a bench that has no ready layout gives no preset; runtime accepts a preset layout', () => {
   assert.equal(examplePreset('logic'), undefined);
   assert.equal(typeof LabRuntime, 'function');
+});
+
+test('the HC-SR04 header uses the physical order and its example supplies 5 V', () => {
+  const part = partById.get('hc-sr04')!;
+  assert.deepEqual(
+    partPins(part, {}).map(([id]) => id),
+    ['VCC', 'TRIG', 'ECHO', 'GND'],
+  );
+  assert.deepEqual(
+    resolvePart(part, {}).pins.map(([id]) => id),
+    ['TRIG', 'ECHO'],
+  );
+  const layout = examplePreset('hcsr04-display')!;
+  const sensor = layout.parts.find(({ def }) => def === part.id)!;
+  const { wires, shorts } = resolveConnections(layout);
+  assert.deepEqual(shorts, []);
+  const power = wires.find(({ part, pin }) => part === sensor.uid && pin === 'VCC')!;
+  assert.equal(padTerminal(power.fpga), 'board:5V');
+  const bench: LabLayout = {
+    parts: [{ uid: 'sensor', def: part.id, opts: {}, x: 0, y: 0, turn: 0 }],
+    wires: [],
+  };
+  const design = { top: 'top', nets: 2, gates: [], dffs: [], ports: [] };
+  const project = { name: 'test', top: 'top', board: 'tangnano20k' as const, files: [] };
+  const supplied = withSupply(bench);
+  assert.equal(new LabRuntime(design, project, supplied).unpowered.has('sensor'), false);
+  const undersupplied = {
+    ...supplied,
+    wires: supplied.wires.map((wire) =>
+      wire.to === 'board:5V' ? { ...wire, to: 'board:3V3' } : wire,
+    ),
+  };
+  assert.equal(new LabRuntime(design, project, undersupplied).unpowered.has('sensor'), true);
 });

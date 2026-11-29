@@ -3,7 +3,7 @@ import { CLOCK_PIN, LED_PINS } from '../board-parts';
 import { readCst } from '../pin-planner';
 import { busMoreBenches } from '../examples-lab-bus2';
 import { partBenches } from '../examples-lab-parts';
-import { partById, partPins } from './catalog';
+import { partById, partPins, preferredSupply } from './catalog';
 import type { Options } from './devices';
 import { BENCH_BREADBOARD, defaultBench, padHole } from './bench';
 import { clearMount, freeSpot, newUid } from './layout-ops';
@@ -188,7 +188,7 @@ export function buildBench(list: PresetPart[]): LabLayout {
   const links = mountLinks({ parts: parts.map(circuitPart) });
   for (const [, hole] of links) taken.add(hole.slice(hole.indexOf(':') + 1));
   // The first plug of every signal goes to its pad; the others join the first one's strip.
-  const nets = new Map<number, string>();
+  const nets = new Map<number | '5V', string>();
   let supplied = false;
   const rail = (kind: 'P' | 'N', column: number) => {
     const point = railHole(board, layouts, cover, kind, column, taken);
@@ -217,6 +217,13 @@ export function buildBench(list: PresetPart[]): LabLayout {
         from = `${BENCH_BREADBOARD}:${target}`;
       }
       if (power) {
+        if (pin === 'VCC' && preferredSupply(item.def) === '5V') {
+          const first = nets.get('5V') ?? padHole(dock, '5V');
+          if (!first) return buildLoose(list);
+          wire(from, first);
+          nets.set('5V', from);
+          continue;
+        }
         const point = rail(pin === 'VCC' ? 'P' : 'N', column);
         if (!point) return buildLoose(list);
         wire(from, `${BENCH_BREADBOARD}:${point}`);
@@ -251,6 +258,7 @@ function buildLoose(list: PresetPart[]): LabLayout {
   const parts: LabPart[] = [...base.parts],
     wires: LabWire[] = [];
   const nets = new Map<number, string>();
+  const supplies = new Map<string, string>();
   for (const [index, item] of list.entries()) {
     if (!partById.get(item.def)) continue;
     const uid = `p${index + 1}`;
@@ -271,15 +279,15 @@ function buildLoose(list: PresetPart[]): LabLayout {
       }
     }
     for (const [pin, name] of [
-      ['VCC', '3V3'],
+      ['VCC', preferredSupply(item.def)],
       ['GND', 'GND'],
     ] as const) {
-      const first = nets.get(name === '3V3' ? -3 : -4),
+      const first = supplies.get(name),
         pad = padHole(dock, name);
       if (first) wires.push({ id: `${uid}-${pin}`, from: `${uid}:${pin}`, to: first });
       else if (pad) {
         wires.push({ id: `${uid}-${pin}`, from: `${uid}:${pin}`, to: pad });
-        nets.set(name === '3V3' ? -3 : -4, `${uid}:${pin}`);
+        supplies.set(name, `${uid}:${pin}`);
       }
     }
   }

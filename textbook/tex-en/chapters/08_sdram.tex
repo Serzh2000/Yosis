@@ -78,15 +78,15 @@ why DRAM is so dense and cheap. But it has two inconveniences:
 \end{figure}
 
 \begin{diybox}[Refresh counter]
-\textbf{Task.} All 2048 rows must be refreshed within 64~ms. Build a module that issues a \code{refresh\_req} request with the right period.
+\textbf{Task.} GW2AR SDRAM needs 4096 AUTO REFRESH commands within 64~ms. Build a module that issues a \code{refresh\_req} request with the right period.
 
-\textbf{In Logra.} Code tab: a counter with the constant $N = 100\,\text{MHz} \cdot 31.25\,\mu\text{s} = 3125$ (for the simulation, use $N=25$). Waveforms: \code{cnt}, \code{refresh\_req}.
+\textbf{In Logra.} Code tab: a counter with the constant $N = \lfloor 100\,\text{MHz} \cdot 15.625\,\mu\text{s}\rfloor = 1562$ (for the simulation, use $N=25$). Waveforms: \code{cnt}, \code{refresh\_req}.
 
-\textbf{Expected result.} One request per 3125 clock cycles (per 25 in the simulation); \code{refresh\_req} lasts one clock cycle.
+\textbf{Expected result.} One request per 1562 clock cycles (per 25 in the simulation); \code{refresh\_req} lasts one clock cycle.
 
-\textbf{How to check.} Waveforms: there is exactly one pulse per period $N$; $2048\cdot 31.25$~$\mu$s $=64$~ms.
+\textbf{How to check.} Waveforms: there is exactly one pulse per period $N$; $4096\cdot 15.62$~$\mu$s $=63.97952$~ms, within 64~ms.
 
-\stars{1} repeat: a period of 31.25 $\mu$s. \stars{2} modify: the SDRAM frequency is 133~MHz---recalculate $N$. \stars{3} project: Security Panel stage---log refresh; acceptance criterion: a refresh request is never skipped, even while the log is being written.
+\stars{1} repeat: a period of at most 15.625 $\mu$s. \stars{2} modify: the SDRAM frequency is 133~MHz---recalculate $N$. \stars{3} project: Security Panel stage---log refresh; acceptance criterion: a refresh request is never skipped, even while the log is being written.
 \end{diybox}
 
 \section{Memory Organization}
@@ -323,7 +323,7 @@ The answers are collected in Appendix~\ref{app:answers}.
 \begin{enumerate}
   \item \stars{1}~How many 32-bit words does the SDRAM from this chapter store? How many bits must a word address have?
   \item \stars{1}~What is the peak rate at a frequency of 133~MHz and a 32-bit bus?
-  \item \stars{2}~All 2048 rows must be refreshed within 64~ms. What is the period of the AUTO REFRESH commands? How many clock cycles is that at 100~MHz?
+  \item \stars{2}~GW2AR SDRAM needs 4096 AUTO REFRESH commands within 64~ms. What is the maximum period between commands? How many whole clock cycles may elapse at 100~MHz?
   \item \stars{2}~Find the bug. A controller issues READ on the clock cycle right after ACTIVE, although $t_\text{RCD}=2$.
         What will happen? How can the state machine be fixed?
   \item \stars{3}~Project. Write a module that splits a 21-bit word address into a bank, a row, and a column

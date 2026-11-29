@@ -140,6 +140,7 @@ export class UsbBlasterWebUsbTransport implements JtagTransport {
   private claimed = false;
   private verified = false;
   private failed = false;
+  private timedOut = false;
   private busy = false;
   private used = false;
   private pending = new Uint8Array(0);
@@ -171,6 +172,7 @@ export class UsbBlasterWebUsbTransport implements JtagTransport {
       throw new Error(t('USB-сессия уже открыта. Выберите плату заново.'));
     this.used = true;
     this.busy = true;
+    let probing = false;
     try {
       const opening = this.device.open();
       openingDevices.add(this.device);
@@ -215,13 +217,14 @@ export class UsbBlasterWebUsbTransport implements JtagTransport {
         ).catch((cause: unknown) => {
           if (this.failed) throw cause;
         });
+      probing = true;
       await this.send(Uint8Array.of(IDLE | TMS, IDLE | TMS | READ));
       const probe = await this.receiveExact(1);
       if (probe.length !== 1) throw new Error(t('Адаптер не ответил как USB-Blaster.'));
       this.verified = true;
     } catch (cause) {
       this.failed = true;
-      await this.cleanup(false);
+      await this.cleanup(probing);
       throw cause;
     } finally {
       this.busy = false;
@@ -334,6 +337,7 @@ export class UsbBlasterWebUsbTransport implements JtagTransport {
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
             this.failed = true;
+            this.timedOut = true;
             reject(
               new Error(
                 t('Нет ответа USB-Blaster: {label}. Переподключите USB; повтор команды запрещён.', {
@@ -352,7 +356,7 @@ export class UsbBlasterWebUsbTransport implements JtagTransport {
   private async cleanup(idle = true) {
     const warnings: string[] = [];
     if (this.owned) openingDevices.add(this.device);
-    if (this.claimed && idle) {
+    if (this.claimed && idle && !this.timedOut) {
       try {
         await this.timed(
           this.device.transferOut(this.endpoints.output, Uint8Array.of(DISABLED | TMS)),

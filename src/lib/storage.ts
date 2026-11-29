@@ -47,6 +47,7 @@ export const DATABASES = {
   projects: { name: 'yosis.projects.v2', version: 1 },
   /** Резервные копии прошивки отладчика. */
   debuggerBackups: { name: 'yosis.debugger-backups', version: 1 },
+  learnProgress: { name: 'yosis.learn-progress', version: 1 },
 } as const;
 
 export interface KeyValueStore {

@@ -48,6 +48,7 @@ test('the registry keeps the key names and versions of data already stored in br
   assert.deepEqual(DATABASES, {
     projects: { name: 'yosis.projects.v2', version: 1 },
     debuggerBackups: { name: 'yosis.debugger-backups', version: 1 },
+    learnProgress: { name: 'yosis.learn-progress', version: 1 },
   });
 });
 

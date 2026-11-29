@@ -181,11 +181,17 @@ export class LabRuntime implements DeviceHost {
     }
     // Supply wires first: a part needs VCC on a supply pad and GND on a ground pad to live.
     const fed = new Map<string, Set<string>>();
+    const fiveVoltParts = new Set(
+      layout.parts.filter((part) => part.def === 'hc-sr04').map((part) => part.uid),
+    );
     for (const wire of layout.wires) {
       const supply = POWER_PINS.find((pin) => pin[0] === wire.pin);
       if (!supply || !this.devices.has(wire.part)) continue;
       const rail = headerByFpga.get(wire.fpga)?.rail;
-      const right = !!rail && (rail === 'GND') === (supply[2] === 'gnd');
+      const right =
+        supply[2] === 'gnd'
+          ? rail === 'GND'
+          : rail === '5V' || (rail === '3V3' && !fiveVoltParts.has(wire.part));
       this.states.set(wire.id, right ? 'ok' : 'direction');
       if (right) fed.set(wire.part, (fed.get(wire.part) ?? new Set()).add(wire.pin));
     }

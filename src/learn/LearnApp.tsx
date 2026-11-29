@@ -14,7 +14,6 @@ import {
   learnerStorage,
   loadCurrent,
   loadPlace,
-  loadProgress,
   saveCurrent,
   savePlace,
 } from './progress';
@@ -76,7 +75,7 @@ function Lesson({ owner }: { owner: string | null }) {
     page.task?.kind === 'sim'
       ? page
       : current.lesson?.pages.find((item) => item.task?.kind === 'sim');
-  const learner = useLearnProgress(book, owner, storage, account.sync);
+  const learner = useLearnProgress(book, owner, account.sync);
   const progress = learner.progress;
   const done = progress.done.includes(page.id);
 
@@ -231,7 +230,7 @@ function Lesson({ owner }: { owner: string | null }) {
       books.map((item) => {
         const total = bookProgress(
           item,
-          item.id === book.id ? progress : loadProgress(item.id, storage),
+          item.id === book.id ? progress : account.sync.loadBookProgress(owner, item.id),
         );
         return {
           id: item.id,
@@ -241,7 +240,7 @@ function Lesson({ owner }: { owner: string | null }) {
           total: total.total,
         };
       }),
-    [book.id, progress, storage],
+    [account.sync, book.id, owner, progress],
   );
 
   return (

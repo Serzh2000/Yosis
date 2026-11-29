@@ -1,4 +1,4 @@
-import { partById } from './catalog';
+import { partById, preferredSupply } from './catalog';
 import { padTerminal, HEADER } from './pads';
 import type { LabLayout, LabWire } from './runtime';
 import { freeSpot } from './layout-ops';
@@ -7,18 +7,19 @@ import { freeSpot } from './layout-ops';
  * Every part has a plus and a minus, and works only when both are wired: there is no power
  * the bench gives by itself. A bench made for the pupil (an example's, or one saved before the
  * supply was wired by hand) comes with the supply already wired, so that it works at once:
- * VCC to the 3V3 contact and GND to a ground contact of the board. A part plugged into a
+ * VCC to its supply rail and GND to a ground contact of the board. A part plugged into a
  * breadboard takes its supply from the rails and is left alone.
  */
 export function withSupply(layout: LabLayout): LabLayout {
-  const plus = HEADER.find((pad) => pad.rail === '3V3');
   const minus = HEADER.find((pad) => pad.rail === 'GND');
-  if (!plus || !minus) return layout;
+  if (!minus) return layout;
   const added: LabWire[] = [];
   const wired = (terminal: string) =>
     layout.wires.some((wire) => wire.from === terminal || wire.to === terminal);
   for (const part of layout.parts) {
     if (part.mount || partById.get(part.def)?.kind === 'breadboard') continue;
+    const plus = HEADER.find((pad) => pad.rail === preferredSupply(part.def));
+    if (!plus) continue;
     for (const [pin, pad] of [
       ['VCC', plus],
       ['GND', minus],

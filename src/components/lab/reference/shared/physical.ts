@@ -1,4 +1,15 @@
 import type { PartKind } from './catalog';
+import { HOLE_PITCH } from './breadboard';
+
+/** Position of a pin in two centred rows. The 595 breakout spans seven breadboard pitches. */
+export function splitPin(i: number, count: number, depth: number, kind: PartKind) {
+  const front = Math.ceil(count / 2);
+  const back = i >= front;
+  const n = back ? count - front : front;
+  const k = back ? i - front : i;
+  const span = kind === 'shift595' ? 7 * HOLE_PITCH : depth - 5;
+  return { x: (k - (n - 1) / 2) * HOLE_PITCH, z: ((back ? -1 : 1) * span) / 2 };
+}
 
 export interface ModuleProfile {
   size: [number, number];

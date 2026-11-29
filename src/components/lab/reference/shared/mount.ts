@@ -6,11 +6,13 @@ import {
   breadboardSize,
   holeName,
   parseHole,
+  HOLE_PITCH,
+  rowInPitches,
   type BreadboardRow,
 } from './breadboard';
 import { lookOf, partCatalog, partPinNames, type PartKind } from './catalog';
 import type { CircuitPart, McuProject } from './mcu';
-import { canMount } from './physical';
+import { canMount, splitPin } from './physical';
 
 export interface Mount {
   /** Id of the breadboard part. */
@@ -93,6 +95,26 @@ export function leadHoles(
   if (anchor.board >= boards) return null;
   const turn = (part.turn ?? 0) & 3,
     rowIndex = breadboardRows.indexOf(anchor.row);
+  if (lookOf(part.kind) === 'shift595') {
+    if (rowIndex < 0) return null;
+    const count = partCatalog[part.kind].pins.length;
+    const first = splitPin(0, count, 0, 'shift595');
+    const holes: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const pin = splitPin(i, count, 0, 'shift595');
+      const x = (pin.x - first.x) / HOLE_PITCH;
+      const z = (pin.z - first.z) / HOLE_PITCH;
+      const [dx, dz] = turn === 0 ? [x, z] : turn === 1 ? [-z, x] : turn === 2 ? [-x, -z] : [z, -x];
+      const column = Math.round(anchor.column + dx);
+      const row = [...breadboardRows].findIndex(
+        (_, i) => Math.abs(rowInPitches(i) - rowInPitches(rowIndex) - dz) < 1e-6,
+      );
+      if (Math.abs(column - anchor.column - dx) > 1e-6 || column < 1 || column > columns || row < 0)
+        return null;
+      holes.push(holeName({ ...anchor, row: breadboardRows[row] as BreadboardRow, column }));
+    }
+    return new Set(holes.map(strip)).size === count ? holes : null;
+  }
   const holes: string[] = [];
   for (const [c, r] of leadOffsets(part.kind)) {
     // Quarter turns rotate the (column, row) offset; rows grow towards j.

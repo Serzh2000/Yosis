@@ -4,19 +4,22 @@
 import {
   emptyWireBook,
   mergeBook,
+  sanitizeBook,
   sameBook,
   type WireBook,
   type WireProgress,
 } from '../../../shared/learn-sync';
 import {
   emptyProgress,
-  loadProgress,
+  parseProgress,
   learnerStorage,
-  saveProgress,
+  learnerStorageKey,
+  progressKey,
   type BookProgress,
   defaultStorage,
   type StorageGetter,
 } from '../progress';
+import { DATABASES } from '../../lib/storage';
 import { ApiError, api } from './api';
 
 /** When each fact happened, kept beside the progress: the plain progress has no times. */
@@ -41,26 +44,6 @@ const numbers = (value: unknown): Record<string, number> => {
 export function parseStamps(value: unknown): Stamps {
   if (!isRecord(value)) return emptyStamps();
   return { done: numbers(value.done), skipped: numbers(value.skipped), quiz: numbers(value.quiz) };
-}
-
-/**
- * Stamps after a change of progress: a fact that appeared or changed gets `now`, a fact that
- * went away loses its stamp, everything else keeps its time.
- */
-export function stampChanges(
-  stamps: Stamps,
-  before: BookProgress,
-  after: BookProgress,
-  now: number,
-): Stamps {
-  const next = emptyStamps();
-  for (const id of after.done)
-    next.done[id] = before.done.includes(id) ? (stamps.done[id] ?? now) : now;
-  for (const id of after.skipped)
-    next.skipped[id] = before.skipped.includes(id) ? (stamps.skipped[id] ?? now) : now;
-  for (const [id, choice] of Object.entries(after.quiz))
-    next.quiz[id] = before.quiz[id] === choice ? (stamps.quiz[id] ?? now) : now;
-  return next;
 }
 
 /**
@@ -98,6 +81,35 @@ export function fromWire(book: WireBook): { progress: BookProgress; stamps: Stam
 export const DEBOUNCE_MS = 1500;
 const RETRY_MS = 15_000;
 
+// IndexedDB serializes updates on HTTP too, where Web Locks are unavailable.
+function progressTransaction(update: () => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const { name, version } = DATABASES.learnProgress;
+    const request = indexedDB.open(name, version);
+    request.onupgradeneeded = () => request.result.createObjectStore('books');
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error('Progress transaction is blocked'));
+    request.onsuccess = () => {
+      const db = request.result;
+      try {
+        const transaction = db.transaction('books', 'readwrite');
+        transaction.objectStore('books').get(0).onsuccess = update;
+        transaction.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        transaction.onabort = () => {
+          db.close();
+          reject(transaction.error);
+        };
+      } catch (error) {
+        db.close();
+        reject(error);
+      }
+    };
+  });
+}
+
 export interface SyncServer {
   sync(books: WireProgress, keepalive?: boolean, userId?: string): Promise<{ books: WireProgress }>;
 }
@@ -112,6 +124,8 @@ export class ProgressSync {
   private dirty = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private running: Promise<void> | null = null;
+  private writes = new Set<Promise<void>>();
+  private unsaved = new Map<string, WireBook>();
   private generation = 0;
   private listeners = new Set<(books: string[]) => void>();
   /** Called when the server says the login is over. */
@@ -143,24 +157,117 @@ export class ProgressSync {
   }
   private write(storage: StorageGetter, key: string, value: unknown) {
     try {
-      storage().setItem(key, JSON.stringify(value));
+      const result: unknown = storage().setItem(key, JSON.stringify(value));
+      return result !== false;
     } catch {
       /* the book works without storage */
+      return false;
     }
   }
   loadStamps(bookId: string, owner = this.userId): Stamps {
-    return parseStamps(this.read(learnerStorage(owner, this.storage), stampsKey(bookId)));
+    return this.snapshot(owner, bookId).stamps;
+  }
+
+  private snapshot(owner: string | null, bookId: string) {
+    const storage = learnerStorage(owner, this.storage);
+    const snapshot = this.read(storage, progressKey(bookId));
+    const stamps = parseStamps(
+      (isRecord(snapshot) ? snapshot.stamps : undefined) ?? this.read(storage, stampsKey(bookId)),
+    );
+    return { progress: parseProgress(snapshot), stamps };
+  }
+
+  private updateBook(owner: string | null, bookId: string, update: (locked: boolean) => void) {
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+    const databaseAvailable = typeof indexedDB !== 'undefined';
+    if (!locks && !databaseAvailable) {
+      update(false);
+      return;
+    }
+    let applied = false;
+    const apply = (locked: boolean) => {
+      if (applied) return;
+      applied = true;
+      update(locked);
+    };
+    const write = (
+      locks
+        ? locks.request(learnerStorageKey(owner, progressKey(bookId)), () => apply(true))
+        : progressTransaction(() => apply(true))
+    ).then(
+      () => apply(false),
+      () => apply(false),
+    );
+    this.writes.add(write);
+    void write.then(
+      () => this.writes.delete(write),
+      () => this.writes.delete(write),
+    );
+    return write;
+  }
+
+  private bookAt(owner: string | null, id: string, now: number) {
+    const storage = learnerStorage(owner, this.storage);
+    const keys = storage().keys?.(progressKey(id) + '.pending.') ?? [];
+    const pending = keys.map((key) => sanitizeBook(this.read(storage, key), now));
+    const { progress, stamps } = this.snapshot(owner, id);
+    const snapshot = toWire(progress, stamps, now);
+    const unsaved = this.unsaved.get(learnerStorageKey(owner, progressKey(id)));
+    if (unsaved) pending.push(unsaved);
+    return { book: pending.reduce(mergeBook, snapshot), keys };
+  }
+
+  loadBookProgress(owner: string | null, id: string): BookProgress {
+    return fromWire(this.bookAt(owner, id, this.clock()).book).progress;
+  }
+
+  private journal(owner: string | null, id: string, book: WireBook) {
+    if (!this.storage().keys) return false;
+    const nonce = crypto.getRandomValues(new Uint32Array(4)).join('-');
+    return this.write(
+      learnerStorage(owner, this.storage),
+      progressKey(id) + '.pending.' + nonce,
+      book,
+    );
+  }
+
+  private remember(owner: string | null, id: string, book: WireBook) {
+    const key = learnerStorageKey(owner, progressKey(id));
+    this.unsaved.set(key, mergeBook(this.unsaved.get(key) ?? emptyWireBook(), book));
+  }
+
+  private storeBook(owner: string | null, id: string, book: WireBook, keys: string[]) {
+    const { progress, stamps } = fromWire(book);
+    const storage = learnerStorage(owner, this.storage);
+    if (!this.write(storage, progressKey(id), { ...progress, stamps })) {
+      this.remember(owner, id, book);
+      return;
+    }
+    this.unsaved.delete(learnerStorageKey(owner, progressKey(id)));
+    for (const key of keys) storage().removeItem(key);
   }
 
   recordChange(owner: string | null, bookId: string, before: BookProgress, after: BookProgress) {
-    const storage = learnerStorage(owner, this.storage);
-    this.write(
-      storage,
-      stampsKey(bookId),
-      stampChanges(this.loadStamps(bookId, owner), before, after, this.clock()),
-    );
-    saveProgress(bookId, after, storage);
+    const now = this.clock();
+    const changes = emptyWireBook();
+    for (const id of after.done)
+      if (!before.done.includes(id)) changes.done[id] = { at: now, by: 'student' };
+    for (const id of after.skipped) if (!before.skipped.includes(id)) changes.skipped[id] = now;
+    for (const [id, choice] of Object.entries(after.quiz))
+      if (before.quiz[id] !== choice) changes.quiz[id] = { choice, at: now };
+    // Persist the change before waiting for the lock. Another tab can replay it after a reload.
+    if (!this.journal(owner, bookId, changes)) this.remember(owner, bookId, changes);
+    const write = this.updateBook(owner, bookId, (locked) => {
+      if (!locked && this.storage().keys) return;
+      const { book, keys } = this.bookAt(owner, bookId, now);
+      this.storeBook(owner, bookId, mergeBook(book, changes), keys);
+    });
     if (owner && this.userId === owner) this.touch(bookId);
+    if (write)
+      void write.then(
+        () => this.emit([bookId]),
+        () => {},
+      );
   }
 
   async start(userId: string): Promise<void> {
@@ -202,7 +309,10 @@ export class ProgressSync {
   async flush(keepalive = false): Promise<void> {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    while (this.running) await this.running;
+    while (this.running || this.writes.size) {
+      if (this.running) await this.running;
+      else await Promise.allSettled(this.writes);
+    }
     if (!this.userId || this.dirty.size === 0) return;
     this.running = this.send(keepalive).finally(() => (this.running = null));
     await this.running;
@@ -211,12 +321,11 @@ export class ProgressSync {
   private async send(keepalive: boolean) {
     const userId = this.userId!;
     const generation = this.generation;
-    const storage = learnerStorage(userId, this.storage);
     const ids = [...this.dirty];
     this.dirty.clear();
     const now = this.clock();
     const payload: WireProgress = {};
-    for (const id of ids) payload[id] = toWire(loadProgress(id, storage), this.loadStamps(id), now);
+    for (const id of ids) payload[id] = this.bookAt(userId, id, now).book;
     try {
       const answer = await this.server.sync(payload, keepalive, userId);
       if (this.generation !== generation) return;
@@ -224,19 +333,23 @@ export class ProgressSync {
       for (const id of this.bookIds) {
         const remote = answer.books[id];
         if (!remote) continue;
-        const local = toWire(loadProgress(id, storage), this.loadStamps(id), now);
         const downloaded = fromWire(remote);
         const remoteFacts = toWire(downloaded.progress, downloaded.stamps, now);
-        const merged = mergeBook(local, remoteFacts);
-        // A fact that arrived only now is stored as it is; one the learner already has is left alone.
-        if (sameBook(merged, local)) continue;
-        const { progress, stamps } = fromWire(merged);
-        saveProgress(id, progress, storage);
-        this.write(storage, stampsKey(id), stamps);
-        changed.push(id);
-        // Facts the server did not have yet go out with the next request.
-        if (!sameBook(merged, remoteFacts)) this.dirty.add(id);
+        await this.updateBook(userId, id, (locked) => {
+          if (this.generation !== generation) return;
+          const { book: local, keys } = this.bookAt(userId, id, now);
+          const merged = mergeBook(local, remoteFacts);
+          const updated = !sameBook(merged, local);
+          if (locked || !this.storage().keys) {
+            if (updated || keys.length) this.storeBook(userId, id, merged, keys);
+          } else if (updated && !this.journal(userId, id, remoteFacts)) {
+            this.remember(userId, id, remoteFacts);
+          }
+          if (updated) changed.push(id);
+          if (!sameBook(merged, remoteFacts)) this.dirty.add(id);
+        });
       }
+      if (this.generation !== generation) return;
       this.emit(changed);
       if (this.dirty.size) this.arm(DEBOUNCE_MS);
     } catch (error) {

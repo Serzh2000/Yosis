@@ -372,7 +372,13 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
       const constrained = new Set(
         [...userSdc.matchAll(/get_nets \{([^}]+)\}/g)].map((match) => match[1]),
       );
-      const sdcText = userSdc + pllClockConstraints(flat, job.project.top, constrained);
+      const pllSdc = pllClockConstraints(flat, job.project.top, constrained, (output) =>
+        this.appendLog(
+          job,
+          `\nПредупреждение: для выхода rPLL ${output} не найдена однозначная скалярная тактовая сеть, ограничение не применено.\n`,
+        ),
+      );
+      const sdcText = userSdc + pllSdc;
       const sdc = sdcText !== '';
       if (sdc) await writeFile(path.join(job.directory, 'placement.sdc'), sdcText, 'utf8');
       if (TERMINAL.has(job.result.status)) return;

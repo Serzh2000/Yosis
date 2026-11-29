@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { VcdSignal, VcdTrace } from '../src/lib/vcd';
 import {
   clampWindow,
+  exceedsTransitionLimit,
   formatWaveTime,
   formatWaveValue,
   initialWindow,
@@ -49,6 +50,19 @@ test('dense transitions report a rendering limit rather than displaying a sample
   const limited = visibleSegments(signal, { start: 0, end: 25 }, 2);
   assert.equal(limited.truncated, true);
   assert.deepEqual(limited.segments, []);
+});
+
+test('the density check reads only timestamps and agrees with the rendered window limits', () => {
+  const changes = Array.from({ length: 1001 }, (_, time) => ({
+    time,
+    get value(): string {
+      throw new Error('Density checks should not read values or build segments');
+    },
+  }));
+  const trace = { ...signal, changes };
+  assert.equal(exceedsTransitionLimit(trace, { start: 0, end: 1000 }, 1000), false);
+  assert.equal(exceedsTransitionLimit(trace, { start: -1, end: 1000 }, 1000), true);
+  assert.equal(exceedsTransitionLimit(trace, { start: 10, end: 10 }, 0), false);
 });
 
 test('wide buses retain integer precision and unknown values across radix changes', () => {

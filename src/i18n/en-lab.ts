@@ -318,8 +318,8 @@ export const lab: Record<string, string> = {
   'Десятибитный АЦП по SPI; на канале 0 стоит потенциометр, его положение задаёт ползунок. Ответ идёт со второго такта после номера канала.':
     'A 10-bit ADC over SPI; a potentiometer sits on channel 0 and the slider sets its position. The answer starts on the second clock after the channel number.',
   'Дальномер HC-SR04': 'Range finder HC-SR04',
-  'Ультразвуковой дальномер: импульс на TRIG запускает измерение, на ECHO приходит импульс длиной 58 мкс на каждый сантиметр.':
-    'An ultrasonic range finder: a pulse on TRIG starts a measurement, and ECHO returns a pulse 58 µs long per centimeter.',
+  'Питай HC-SR04 от 5 В. Импульс на TRIG запускает измерение, а ECHO выдаёт 58 мкс на сантиметр. На реальной плате понизь уровень ECHO с 5 В до 3,3 В перед входом ПЛИС.':
+    'Power the HC-SR04 from 5 V. A pulse on TRIG starts the measurement, and ECHO gives 58 µs per centimetre. On real hardware, shift ECHO from 5 V to 3.3 V before the FPGA input.',
   'Датчик DHT11': 'Sensor DHT11',
   'Температура и влажность по одному проводу: ПЛИС тянет линию к нулю на 18 мс и отпускает, датчик отвечает 40 битами по длине импульса.':
     'Temperature and humidity over one wire: the FPGA pulls the line to zero for 18 ms and releases it, and the sensor answers with 40 bits coded by pulse width.',

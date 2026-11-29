@@ -27,10 +27,11 @@ module debounce #(
     wire s;
     sync2ff u_sync (.clk(clk), .async_in(in), .sync_out(s));
 
-    reg [15:0] cnt = 0;
+    localparam integer W = (N > 1) ? $clog2(N) : 1;
+    reg [W-1:0] cnt = 0;
     always @(posedge clk) begin
         if (s == out) cnt <= 0;                   // nothing changes: the count is reset
         else if (cnt == N - 1) begin out <= s; cnt <= 0; end
-        else cnt <= cnt + 16'd1;
+        else cnt <= cnt + 1'b1;
     end
 endmodule

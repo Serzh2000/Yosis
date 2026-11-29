@@ -187,6 +187,11 @@ test('a bench check counts parts and joined pins as it says', () => {
   assert.equal(benchStepHolds({ text: '', check: 'wired', part: 'led', count: 1 }, state), true);
   assert.equal(benchStepHolds({ text: '', check: 'wired', part: 'led', count: 2 }, state), false);
   assert.equal(benchStepHolds({ text: '', check: 'pins', part: 'led', count: 2 }, state), true);
+  const check = () => benchStepHolds({ text: '', check: 'pins', part: 'led', count: 2 }, state);
+  state.connections.wires[1] = { ...state.connections.wires[1], part: 'b', pin: 'A' };
+  assert.equal(check(), false, 'the same pin on two copies does not qualify');
+  state.connections.wires[1].part = 'a';
+  assert.equal(check(), false, 'two wires on the same pin do not qualify');
 });
 
 test('ids stay unique across the whole book, the guided course included', () => {

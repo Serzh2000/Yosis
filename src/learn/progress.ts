@@ -5,9 +5,12 @@ import { flattenBook, type BookDef, type LessonDef, type PageDef } from './conte
 
 import { localStore } from '../lib/storage';
 
-export type StorageGetter = () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+export type StorageGetter = () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & {
+  keys?(prefix: string): string[];
+};
 /** The browser's storage through the studio's guarded wrapper: a full or blocked one never throws. */
 export const defaultStorage: StorageGetter = () => ({
+  keys: (prefix) => localStore.keys(prefix),
   getItem: (key) => localStore.getItem(key),
   setItem: (key, value) => localStore.setItemStrict(key, value),
   removeItem: (key) => localStore.removeItem(key),
@@ -18,6 +21,8 @@ export const legacyOwnerKey = prefix + 'owner';
 export const ownerKey = 'yosis.learn.v2.owner';
 export const learnerScope = (owner: string | null) =>
   owner ? 'user:' + encodeURIComponent(owner) : 'guest';
+export const learnerStorageKey = (owner: string | null, key: string) =>
+  'yosis.learn.v3.' + learnerScope(owner) + '.' + key.slice(prefix.length);
 
 export function legacyLearner(storage = defaultStorage): string | null {
   const owner = read(storage, ownerKey) ?? read(storage, legacyOwnerKey);
@@ -26,9 +31,12 @@ export function legacyLearner(storage = defaultStorage): string | null {
 
 /** Copies old records only for their previous owner. New writes always have an owner. */
 export function learnerStorage(owner: string | null, storage = defaultStorage): StorageGetter {
-  const keyFor = (key: string) =>
-    'yosis.learn.v3.' + learnerScope(owner) + '.' + key.slice(prefix.length);
+  const keyFor = (key: string) => learnerStorageKey(owner, key);
   return () => ({
+    keys: (prefix) =>
+      (storage().keys?.(keyFor(prefix)) ?? []).map(
+        (key) => prefix + key.slice(keyFor(prefix).length),
+      ),
     getItem(key) {
       const scoped = storage().getItem(keyFor(key));
       if (scoped !== null || legacyLearner(storage) !== owner) return scoped;
@@ -178,14 +186,19 @@ export function recordQuiz(progress: BookProgress, pageId: string, choice: numbe
 const hasTask = (page: PageDef) => page.task !== undefined;
 
 /** done: every page with a task is done; started: something is done, skipped or answered. */
-export function lessonState(lesson: LessonDef, progress: BookProgress): LessonState {
+export function lessonState(
+  lesson: LessonDef,
+  progress: BookProgress,
+  answered?: ReadonlySet<string>,
+): LessonState {
   const tasks = lesson.pages.filter(hasTask);
   if (tasks.length > 0 && tasks.every((page) => progress.done.includes(page.id))) return 'done';
   const touched = lesson.pages.some(
     (page) =>
       progress.done.includes(page.id) ||
       progress.skipped.includes(page.id) ||
-      page.id in progress.quiz,
+      page.id in progress.quiz ||
+      answered?.has(page.id),
   );
   return touched ? 'started' : 'new';
 }

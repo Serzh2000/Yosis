@@ -190,6 +190,7 @@ export const POWER_PINS: readonly PinDef[] = [
   ['VCC', 'VCC', 'vcc'],
   ['GND', 'GND', 'gnd'],
 ];
+export const preferredSupply = (id: string) => (id === 'hc-sr04' ? '5V' : '3V3');
 /**
  * Pins of a part as it stands on the bench. The signal pins come from the part itself and
  * the two supply pins follow them, so signal pin numbers never change. A breadboard has holes,
@@ -200,7 +201,10 @@ export function partPins(def: PartDef, opts: PartOptions): readonly PinDef[] {
   const own = resolvePart(def, opts).pins;
   // The same properties give the very same list, so that lists can be compared cheaply.
   let full = withSupply.get(own);
-  if (!full) withSupply.set(own, (full = [...own, ...POWER_PINS]));
+  if (!full) {
+    full = def.id === 'hc-sr04' ? [POWER_PINS[0], ...own, POWER_PINS[1]] : [...own, ...POWER_PINS];
+    withSupply.set(own, full);
+  }
   return full;
 }
 const NO_PINS: readonly PinDef[] = [];

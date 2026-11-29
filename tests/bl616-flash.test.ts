@@ -27,6 +27,7 @@ import {
 } from '../src/lib/debugger-backups';
 import type { RomSerialPort } from '../src/lib/bl616-rom';
 import manifest from '../src/lib/dirtyjtag-package.json';
+import { DATABASES } from '../src/lib/storage';
 
 // Independent ROM peer: parses actual wire frames and changes a byte-addressed NOR.
 // It never calls production packet/framing or sector-plan helpers.
@@ -627,4 +628,33 @@ test('backup file restores a board in a fresh profile; wrong name, content or bo
     prepareDebuggerInstall(mock.port, 'restore', () => {}, undefined, { restoreFile: file }),
     /Восстановление не требуется/,
   );
+});
+
+test('a verified restore file repairs a damaged IndexedDB copy without replacing its date', async () => {
+  const mock = romDouble({ chipByte: 0x63 });
+  const plan = await prepareDebuggerInstall(mock.port, 'install', () => {});
+  const original = plan.backup;
+  const other = new Uint8Array(original.bytes.slice(0));
+  other[2] ^= 1;
+  const later = await saveDebuggerBackup(original.identity, other);
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(DATABASES.debuggerBackups.name);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction('backups', 'readwrite');
+      transaction.objectStore('backups').put({ ...original, bytes: other.buffer });
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally {
+    db.close();
+  }
+  await assert.rejects(originalDebuggerBackup(original.chipId), /повреждена/);
+  const repaired = await saveDebuggerBackup(original.identity, new Uint8Array(original.bytes));
+  assert.equal(repaired.createdAt, original.createdAt);
+  assert.equal((await originalDebuggerBackup(original.chipId))?.hash, original.hash);
+  assert.notEqual(later.hash, original.hash);
 });

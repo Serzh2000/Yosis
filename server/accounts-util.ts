@@ -113,6 +113,7 @@ export function generatePassword(length = 8): string {
 export interface Attempt {
   id?: string;
   at: number;
+  receivedAt?: number;
   bookId: string;
   pageId: string;
   total: number;
@@ -152,6 +153,7 @@ export function findStuck(
   }
   let worst: Stuck | null = null;
   for (const list of byPage.values()) {
+    list.sort((a, b) => a.at - b.at);
     const last = list[list.length - 1]!;
     if (isDone(last.bookId, last.pageId) || now - last.at > STUCK_WINDOW_MS) continue;
     let fails = 0;

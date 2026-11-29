@@ -1,10 +1,14 @@
 import { ATTEMPT_CODE_MAX, ATTEMPT_DETAIL_MAX, attemptText } from '../../../shared/learn-attempt';
 import { localStore, type KeyValueStore } from '../../lib/storage';
 import { learnerScope } from '../progress';
-import { api, type Attempt } from './api';
+import { ApiError, api, type Attempt } from './api';
 
-export type AttemptInput = Omit<Attempt, 'id' | 'at' | 'solved'>;
-type QueuedAttempt = AttemptInput & { id: string };
+export type AttemptInput = Omit<Attempt, 'id' | 'at' | 'receivedAt' | 'solved'>;
+type QueuedAttempt = AttemptInput & {
+  id: string;
+  at?: number;
+  rejected?: { status: number; message: string };
+};
 
 export class AttemptQueue {
   private active = false;
@@ -28,6 +32,7 @@ export class AttemptQueue {
     const attempt = {
       ...input,
       id,
+      at: Date.now(),
       code: attemptText(input.code, ATTEMPT_CODE_MAX),
       detail: attemptText(input.detail, ATTEMPT_DETAIL_MAX),
       error: attemptText(input.error, ATTEMPT_DETAIL_MAX),
@@ -40,7 +45,7 @@ export class AttemptQueue {
 
   start() {
     this.active = true;
-    void this.flush();
+    return this.flush();
   }
 
   stop() {
@@ -52,27 +57,40 @@ export class AttemptQueue {
     if (!this.active || this.running) return;
     clearTimeout(this.timer);
     this.running = true;
+    let retry = false;
     try {
       for (const key of this.store.keys(this.prefix)) {
         const value = this.store.getItem(key);
         if (value === null || this.pending.has(key)) continue;
         try {
           const attempt = JSON.parse(value) as QueuedAttempt | null;
-          if (attempt?.id === key.slice(this.prefix.length)) this.pending.set(key, attempt);
+          if (attempt?.id === key.slice(this.prefix.length) && !attempt.rejected)
+            this.pending.set(key, attempt);
         } catch {
           // Keep unreadable data in storage.
         }
       }
       for (const [key, attempt] of this.pending) {
         if (!this.active) break;
-        await this.send(attempt, this.owner);
-        this.store.removeItem(key);
+        try {
+          await this.send(attempt, this.owner);
+          this.store.removeItem(key);
+        } catch (error) {
+          if (!(error instanceof ApiError && [400, 413, 415, 422].includes(error.status))) {
+            retry = true;
+            if (error instanceof ApiError && [0, 401, 403, 429].includes(error.status)) break;
+            continue;
+          }
+          attempt.rejected = { status: error.status, message: error.message };
+          this.store.setItem(key, JSON.stringify(attempt));
+        }
         this.pending.delete(key);
       }
     } catch {
-      if (this.active) this.timer = setTimeout(this.flush, 15_000);
+      retry = true;
     } finally {
       this.running = false;
+      if (retry && this.active) this.timer = setTimeout(this.flush, 15_000);
     }
   };
 }

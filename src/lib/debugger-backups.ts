@@ -11,22 +11,24 @@ export interface DebuggerBackup {
   hash: string;
   bytes: ArrayBuffer;
 }
+function hasBackupMetadata(value: DebuggerBackup): boolean {
+  return Boolean(
+    value &&
+    value.version === 1 &&
+    /^[a-f0-9]{12}$/.test(value.chipId) &&
+    value.identity?.boot?.chipId === value.chipId &&
+    value.bytes instanceof ArrayBuffer &&
+    value.bytes.byteLength === value.identity.size &&
+    value.bytes.byteLength >= 2 ** 19 &&
+    value.bytes.byteLength <= MAX_DEBUGGER_FLASH &&
+    value.bytes.byteLength % FLASH_SECTOR === 0 &&
+    /^[a-f0-9]{64}$/.test(value.hash) &&
+    value.key === `${value.chipId}:${value.hash}` &&
+    Number.isFinite(value.createdAt),
+  );
+}
 export async function validateDebuggerBackup(value: DebuggerBackup): Promise<DebuggerBackup> {
-  if (
-    !value ||
-    value.version !== 1 ||
-    !/^[a-f0-9]{12}$/.test(value.chipId) ||
-    value.identity?.boot?.chipId !== value.chipId ||
-    !(value.bytes instanceof ArrayBuffer) ||
-    value.bytes.byteLength !== value.identity.size ||
-    value.bytes.byteLength < 2 ** 19 ||
-    value.bytes.byteLength > MAX_DEBUGGER_FLASH ||
-    value.bytes.byteLength % FLASH_SECTOR ||
-    !/^[a-f0-9]{64}$/.test(value.hash) ||
-    value.key !== `${value.chipId}:${value.hash}` ||
-    !Number.isFinite(value.createdAt) ||
-    (await firmwareHash(new Uint8Array(value.bytes))) !== value.hash
-  )
+  if (!hasBackupMetadata(value) || (await firmwareHash(new Uint8Array(value.bytes))) !== value.hash)
     throw new Error(t('Резервная копия BL616 повреждена. Запись запрещена.'));
   return value;
 }
@@ -70,16 +72,30 @@ export async function saveDebuggerBackup(
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction('backups', 'readwrite', { durability: 'strict' }),
         store = transaction.objectStore('backups');
-      // Keep the first timestamp for an identical image. Older originals are never overwritten.
       const request = store.index('chipId').getAll(backup.chipId);
       request.onsuccess = () => {
         const previous = request.result as DebuggerBackup[];
-        if (previous.some((item) => item.key === key)) return;
-        backup.createdAt = Math.max(
-          backup.createdAt,
-          ...previous.map((item) => item.createdAt + 1),
-        );
-        store.add(backup);
+        const existingRequest = store.get(key);
+        existingRequest.onsuccess = () => {
+          const existing = existingRequest.result as DebuggerBackup | undefined;
+          // Compare against the verified image inside the write transaction.
+          const incoming = new Uint8Array(backup.bytes);
+          if (
+            existing &&
+            hasBackupMetadata(existing) &&
+            existing.bytes.byteLength === incoming.length
+          ) {
+            const stored = new Uint8Array(existing.bytes);
+            if (stored.every((byte, index) => byte === incoming[index])) return;
+          }
+          if (existing && Number.isFinite(existing.createdAt))
+            backup.createdAt = existing.createdAt;
+          else
+            for (const item of previous)
+              if (Number.isFinite(item.createdAt))
+                backup.createdAt = Math.max(backup.createdAt, item.createdAt + 1);
+          store.put(backup);
+        };
       };
       transaction.oncomplete = () => resolve();
       transaction.onerror = transaction.onabort = () =>

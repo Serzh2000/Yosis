@@ -5,6 +5,8 @@ import { HEADER as TANG_HEADER, padTerminal } from '../../../../../../lib/lab/pa
 import { headerPins } from '../../../shared/pin-layout';
 import { partPinNames, partSize, type PartKind, lookOf } from '../../../shared/catalog';
 import {
+  HOLE_PITCH,
+  rowInPitches,
   breadboardRows,
   breadboardSize,
   breadboardStrip,
@@ -18,6 +20,7 @@ import {
   contactHoles,
 } from '../../../shared/mount';
 import {
+  splitPin,
   cabledKinds,
   moduleProfiles,
   benchAdapterKinds,
@@ -41,7 +44,7 @@ export interface Vec3 {
   z: number;
 }
 export const PX = 0.16;
-export const PITCH = 2.54;
+export const PITCH = HOLE_PITCH;
 /** Height of a Dupont housing that sits on a socket or covers a male pin. */
 export const HOUSING = 8.5;
 export const PCB = 1.6;
@@ -201,8 +204,7 @@ export function breadboardOffset(pin: string, value = 0) {
   if (!hole) return { x: 0, z: 0 };
   const x = (hole.column - (geometry.columns + 1) / 2) * PITCH,
     row = breadboardRows.indexOf(hole.row),
-    z =
-      row < 0 ? RAIL_Z[hole.row]! : row < 5 ? -3.81 - (4 - row) * PITCH : 3.81 + (row - 5) * PITCH;
+    z = row < 0 ? RAIL_Z[hole.row]! : rowInPitches(row) * PITCH;
   return { x, z: z + geometry.offsetZ(hole.board) };
 }
 
@@ -217,7 +219,12 @@ export function partFootprint(part: Pick<CircuitPart, 'kind'> & { value?: number
   const adapterSize = benchAdapterSizes[lookOf(part.kind)];
   if (adapterSize) return { width: adapterSize[0], depth: adapterSize[1] };
   const profile = moduleProfiles[part.kind];
-  if (profile) return { width: profile.size[0], depth: profile.size[1] };
+  if (profile) {
+    const count = partCatalog[part.kind].pixelCount;
+    const width =
+      lookOf(part.kind) === 'ws2812stick' && count === 16 ? profile.size[0] * 2 : profile.size[0];
+    return { width, depth: profile.size[1] };
+  }
   if (splitHeaders(lookOf(part.kind)))
     return {
       width: Math.max(Math.ceil(pins / 2) * PITCH + 8, Math.min(size.width * 0.155, 70)),
@@ -249,14 +256,6 @@ const twoRowModules = new Set<PartKind>([
   'levelshift',
   'nrf24',
 ]);
-/** Position of pin `i` of `count` in a two-row header, centred on the module. */
-export function splitPin(i: number, count: number, depth: number) {
-  const front = Math.ceil(count / 2),
-    row = i < front ? 0 : 1,
-    n = row ? count - front : front,
-    k = row ? i - front : i;
-  return { x: (k - (n - 1) / 2) * PITCH, z: row ? -depth / 2 + 2.5 : depth / 2 - 2.5 };
-}
 
 export function partCenter(part: Pick<CircuitPart, 'kind' | 'x' | 'y'>): Vec3 {
   const size = partSize(part.kind);
@@ -389,7 +388,7 @@ export function partLayout(part: CircuitPart, center = partCenter(part), bare = 
                 : ends
                   ? { x: (i === 0 ? -1 : 1) * (width / 2 - 2.5), z: 0 }
                   : splitHeaders(lookOf(part.kind))
-                    ? splitPin(i, pins.length, depth)
+                    ? splitPin(i, pins.length, depth, lookOf(part.kind))
                     : {
                         x: (i - (pins.length - 1) / 2) * PITCH,
                         z: lookOf(part.kind) === 'ws2812ring' ? 12.5 : depth / 2 - 2.5,
@@ -446,9 +445,11 @@ function mountedLayout(part: CircuitPart, board: PartLayout): PartLayout | null 
       z: contacts.reduce((sum, lead) => sum + lead.z, 0) / contacts.length,
     };
   // Modules hang their body behind the header row; bare components sit centred on their leads.
-  const behind = discreteKinds.has(lookOf(part.kind))
-    ? { x: 0, z: 0 }
-    : turnOffset(0, -(depth / 2 - 2.5), turn);
+  const look = lookOf(part.kind);
+  const behind =
+    discreteKinds.has(look) || look === 'shift595'
+      ? { x: 0, z: 0 }
+      : turnOffset(0, -(depth / 2 - 2.5), turn);
   return {
     part,
     center: { x: mean.x + behind.x, y: board.top, z: mean.z + behind.z },

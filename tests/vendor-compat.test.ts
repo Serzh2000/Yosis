@@ -211,3 +211,30 @@ test('compatibility preserves the synthesized connection of a port named reg$fla
     assert.deepEqual(ports['reg$flag'].bits, ports.y.bits);
   }
 });
+test('compatibility preserves the connections made by a continued macro with token pasting', async () => {
+  const content = [
+    '\x60define PORT(s) \\',
+    '  input reg\x60\x60s',
+    'module top(\x60PORT(_en), input passthrough, output [1:0] y);',
+    'assign y = {passthrough, reg_en};',
+    'endmodule',
+  ].join('\n');
+  const adapted = compatibleProject({ files: [{ name: 'top.v', content }] }, () => {}).files[0]
+    .content;
+  assert.match(adapted, /input reg\x60\x60s/);
+  async function ports(source: string) {
+    const files = await runYosys(
+      ['-p', 'read_verilog top.v; hierarchy -top top; write_json out.json'],
+      { 'top.v': source },
+      { stdout: () => {}, stderr: () => {}, decodeASCII: true },
+    );
+    const json = files!['out.json'];
+    assert.ok(typeof json === 'string' || json instanceof Uint8Array);
+    return (
+      JSON.parse(typeof json === 'string' ? json : new TextDecoder().decode(json)) as YosysNetlist
+    ).modules.top.ports;
+  }
+  const original = await ports(content);
+  assert.deepEqual(await ports(adapted), original);
+  assert.deepEqual(original.y.bits, [...original.reg_en.bits, ...original.passthrough.bits]);
+});

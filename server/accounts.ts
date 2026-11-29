@@ -165,8 +165,10 @@ export function sanitizeAttempt(raw: unknown, now = Date.now()): Attempt {
   const body = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   const total = count(body.total, 1000);
   const failed = Math.min(count(body.failed, 1000), total);
+  const at = body.at;
   const attempt: Attempt = {
-    at: now,
+    at: typeof at === 'number' && Number.isSafeInteger(at) && at >= 0 && at <= now ? at : now,
+    receivedAt: now,
     bookId: validId(body.bookId, 'Книга'),
     pageId: validId(body.pageId, 'Страница'),
     total,
@@ -504,7 +506,7 @@ export class AccountStore {
       if (next.attempts.length > ATTEMPTS_KEPT)
         next.attempts.splice(0, next.attempts.length - ATTEMPTS_KEPT);
       for (const old of next.attempts.slice(0, -ATTEMPTS_WITH_CODE)) delete old.code;
-      next.lastActiveAt = attempt.at;
+      next.lastActiveAt = Math.max(next.lastActiveAt ?? 0, attempt.receivedAt ?? attempt.at);
     });
   }
 
@@ -620,12 +622,16 @@ const DAY = 24 * 60 * 60 * 1000;
 function studentSummary(user: User, now: number) {
   const done: Record<string, string[]> = {};
   const skipped: Record<string, string[]> = {};
+  const answered: Record<string, string[]> = {};
   for (const [bookId, book] of Object.entries(user.books)) {
     done[bookId] = Object.keys(book.done);
     skipped[bookId] = Object.keys(book.skipped);
+    answered[bookId] = Object.keys(book.quiz);
   }
-  const stuck = findStuck(user.attempts, (bookId, pageId) =>
-    Boolean(user.books[bookId]?.done[pageId]),
+  const stuck = findStuck(
+    user.attempts,
+    (bookId, pageId) => Boolean(user.books[bookId]?.done[pageId]),
+    now,
   );
   return {
     ...publicUser(user),
@@ -635,10 +641,11 @@ function studentSummary(user: User, now: number) {
     note: user.note ?? '',
     done,
     skipped,
+    answered,
     attempts: {
       total: user.attempts.length,
       last7d: user.attempts.filter((item) => now - item.at <= 7 * DAY).length,
-      lastAt: user.attempts.length ? user.attempts[user.attempts.length - 1]!.at : null,
+      lastAt: user.attempts.length ? Math.max(...user.attempts.map((attempt) => attempt.at)) : null,
     },
     stuck,
   };
@@ -933,7 +940,7 @@ export function createAccountsRouter(
       res.json({
         student: studentSummary(student, Date.now()),
         books: student.books,
-        attempts: [...student.attempts].reverse(),
+        attempts: [...student.attempts].reverse().sort((a, b) => b.at - a.at),
       });
     }),
   );

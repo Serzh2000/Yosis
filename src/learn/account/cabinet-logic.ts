@@ -3,7 +3,17 @@
 import { language, t } from '../../lib/i18n';
 import type { BookDef, LessonDef } from '../content/schema';
 import { flattenBook } from '../content/schema';
-import { bookProgress, lessonState, type BookProgress, type LessonState } from '../progress';
+import {
+  bookProgress,
+  learnerStorage,
+  lessonState,
+  loadCurrent,
+  loadPlace,
+  type BookProgress,
+  type LessonState,
+  type StorageGetter,
+} from '../progress';
+import { resolveStart } from '../start';
 import type { StudentSummary } from './api';
 
 export interface LessonColumn {
@@ -25,7 +35,13 @@ export function progressOf(student: StudentSummary, bookId: string): BookProgres
 
 export function lessonStates(student: StudentSummary, book: BookDef): LessonState[] {
   const progress = progressOf(student, book.id);
-  return lessonColumns(book).map((column) => lessonState(column.lesson, progress));
+  const answered = new Set(student.answered?.[book.id]);
+  return lessonColumns(book).map((column) => lessonState(column.lesson, progress, answered));
+}
+
+export function resumePlace(userId: string, books: BookDef[], base?: StorageGetter) {
+  const storage = learnerStorage(userId, base);
+  return resolveStart({}, books, loadCurrent(storage), (id) => loadPlace(id, storage));
 }
 
 export const STATE_LABEL: Record<LessonState, string> = {

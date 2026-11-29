@@ -243,15 +243,17 @@ test('the clock a PLL makes is checked at its own frequency, worked out from its
             connections: { CLKOUT: [5], CLKOUTD: [6], CLKOUTP: [7] },
           },
         },
-        netnames: { fast: { bits: [5] }, slow: { bits: [6] } },
+        netnames: { clks: { bits: [5, 6, 7] }, fast: { bits: [5] }, slow: { bits: [6] } },
       },
     },
   });
   // 27 MHz × 32 / 9 = 96 MHz; CLKOUTD divides by DYN_SDIV_SEL = 4 → 24 MHz; CLKOUTP has no name.
+  const missing: string[] = [];
   assert.equal(
-    pllClockConstraints(flat, 'top', new Set()),
+    pllClockConstraints(flat, 'top', new Set(), (pin) => missing.push(pin)),
     'create_clock -name fast -period 10.417 [get_nets {fast}]\ncreate_clock -name slow -period 41.667 [get_nets {slow}]\n',
   );
+  assert.deepEqual(missing, ['pll.CLKOUTP']);
   assert.equal(
     pllClockConstraints(flat, 'top', new Set(['fast'])),
     'create_clock -name slow -period 41.667 [get_nets {slow}]\n',

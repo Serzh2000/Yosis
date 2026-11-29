@@ -184,3 +184,36 @@ test('conditional top declarations warn but do not block Quartus export', () => 
   };
   assert.throws(() => quartusProjectFiles(known), /Порта led нет/);
 });
+
+test('unrelated macros and an unknown neighbouring port do not hide a known direction conflict', () => {
+  for (const header of [
+    'output o',
+    '\x60EXTRA, output o',
+    'output o\n\x60ifdef OTHER\n, input optional_port\n\x60endif\n',
+  ]) {
+    const project = {
+      ...saylinxDemo,
+      files: [
+        { name: 'top.v', content: 'module top(' + header + '); endmodule' },
+        { name: 'unused.vh', content: '\x60define WIDTH 8' },
+        { name: 'board.qsf', content: 'set_location_assignment PIN_M15 -to o' },
+      ],
+    };
+    assert.ok(
+      checkSaylinxPins(project).some(({ level, pin }) => level === 'error' && pin === 'M15'),
+    );
+    assert.throws(() => quartusProjectFiles(project));
+  }
+});
+
+test('Quartus includes HDL subdirectories but does not invent a path for root files', () => {
+  const project = {
+    ...saylinxDemo,
+    files: [...saylinxDemo.files, { name: 'include/sub/config.vh', content: '\x60define WIDTH 8' }],
+  };
+  const qsf = quartusProjectFiles(project)['yosis.qsf'];
+  assert.deepEqual(
+    [...qsf.matchAll(/-name SEARCH_PATH (.*)/g)].map((match) => match[1]),
+    ['include/sub'],
+  );
+});

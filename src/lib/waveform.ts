@@ -12,6 +12,8 @@ export interface WaveSegment {
   value: string;
 }
 
+const TRANSITION_LIMIT = 2000;
+
 function upperBound(changes: VcdSignal['changes'], time: number): number {
   let low = 0;
   let high = changes.length;
@@ -32,7 +34,7 @@ export function valueAt(signal: VcdSignal, time: number): string {
 export function visibleSegments(
   signal: VcdSignal,
   window: TimeWindow,
-  limit = 2000,
+  limit = TRANSITION_LIMIT,
 ): { segments: WaveSegment[]; truncated: boolean } {
   if (window.end <= window.start) return { segments: [], truncated: false };
   const begin = upperBound(signal.changes, window.start);
@@ -40,7 +42,7 @@ export function visibleSegments(
   if (finish - begin > limit) return { segments: [], truncated: true };
   const segments: WaveSegment[] = [];
   let position = window.start;
-  let currentValue = valueAt(signal, position);
+  let currentValue = signal.changes[begin - 1]?.value ?? 'x'.repeat(signal.width);
   for (let index = begin; index < finish; index++) {
     const change = signal.changes[index];
     if (change.time > position)
@@ -51,6 +53,17 @@ export function visibleSegments(
   if (position < window.end)
     segments.push({ start: position, end: window.end, value: currentValue });
   return { segments, truncated: false };
+}
+
+export function exceedsTransitionLimit(
+  signal: VcdSignal,
+  window: TimeWindow,
+  limit = TRANSITION_LIMIT,
+): boolean {
+  return (
+    window.end > window.start &&
+    upperBound(signal.changes, window.end) - upperBound(signal.changes, window.start) > limit
+  );
 }
 
 export function formatWaveValue(value: string, width: number, radix: WaveformRadix): string {

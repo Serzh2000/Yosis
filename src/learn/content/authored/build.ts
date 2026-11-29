@@ -205,7 +205,12 @@ export function benchStepHolds(step: BenchLessonSpec['steps'][number], state: Be
     return [...owners].some((owner) =>
       required.every((pin) => wires.some((wire) => wire.part === owner && wire.pin === pin)),
     );
-  if (step.check === 'pins') return new Set(wires.map((wire) => wire.id)).size >= step.count;
+  if (step.check === 'pins')
+    return [...owners].some(
+      (owner) =>
+        new Set(wires.filter((wire) => wire.part === owner).map((wire) => wire.pin)).size >=
+        step.count,
+    );
   return new Set(wires.map((wire) => wire.part)).size >= step.count;
 }
 

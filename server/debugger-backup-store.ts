@@ -8,6 +8,28 @@ const MIN_BYTES = 512 * 1024;
 const MAX_BYTES = 16 * 1024 * 1024;
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
+async function backupCreatedAt(filename: string, fallback: number): Promise<number> {
+  try {
+    const text = await readFile(filename + '.created-at', 'utf8');
+    const at = Number(text);
+    if (!Number.isFinite(at) || at <= 0) throw new Error('Invalid backup timestamp');
+    return at;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return fallback;
+    throw error;
+  }
+}
+
+async function writeBackupFile(filename: string, contents: Uint8Array | string) {
+  const file = await open(filename, 'wx', 0o600);
+  try {
+    await file.writeFile(contents);
+    await file.sync();
+  } finally {
+    await file.close();
+  }
+}
+
 /** Recovery images are immutable and excluded from job retention. */
 export class DebuggerBackupStore {
   private readonly writes = new Map<string, Promise<unknown>>();
@@ -65,11 +87,12 @@ export class DebuggerBackupStore {
       if (!entry.startsWith(`${chipId}-`) || !/^[a-f0-9]{12}-[a-f0-9]{64}\.bin$/.test(entry))
         continue;
       const hash = entry.slice(13, -4);
-      const metadata = await stat(path.join(directory, entry));
+      const filename = path.join(directory, entry);
+      const metadata = await stat(filename);
       results.push({
         hash,
         size: metadata.size,
-        createdAt: metadata.birthtimeMs || metadata.mtimeMs,
+        createdAt: await backupCreatedAt(filename, metadata.birthtimeMs || metadata.mtimeMs),
       });
     }
     return results.sort((a, b) => a.createdAt - b.createdAt || a.hash.localeCompare(b.hash));
@@ -112,18 +135,22 @@ export class DebuggerBackupStore {
         if (used + bytes.byteLength > this.quotaBytes)
           throw new RequestError('Недостаточно места для резервной копии на сервере.', 507);
         const temporary = path.join(directory, '.' + randomUUID() + '.tmp');
-        const file = await open(temporary, 'wx', 0o600);
+        const timestamp = temporary + '.created-at';
         try {
-          try {
-            await file.writeFile(bytes);
-            await file.sync();
-          } finally {
-            await file.close();
-          }
+          await writeBackupFile(temporary, bytes);
           await this.readVerified(temporary, hash);
+          // Migrate legacy metadata before replacing the inode.
+          const metadata = await stat(replacing ? filename : temporary);
+          const createdAt = await backupCreatedAt(
+            filename,
+            metadata.birthtimeMs || metadata.mtimeMs,
+          );
+          await writeBackupFile(timestamp, String(createdAt));
+          await rename(timestamp, filename + '.created-at');
           await rename(temporary, filename);
         } finally {
           await rm(temporary, { force: true });
+          await rm(timestamp, { force: true });
         }
       });
     this.writes.set(owner, writing);

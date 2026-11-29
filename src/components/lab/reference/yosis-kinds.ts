@@ -1,4 +1,10 @@
-import { partPins, propValue, type PartDef, type PartOptions } from '../../../lib/lab/catalog';
+import {
+  partPins,
+  propValue,
+  resolvePart,
+  type PartDef,
+  type PartOptions,
+} from '../../../lib/lab/catalog';
 import { partCatalog, type PartKind } from './shared/catalog';
 import { cabledKinds, instrumentKinds, moduleProfiles } from './shared/physical';
 import { standaloneKinds, uprightKinds, setSegmentLeads } from './shared/mount';
@@ -107,7 +113,16 @@ export function kindFor(def: PartDef, opts: PartOptions): PartKind {
   // A button with a latch is the reference's latching button; the picture follows the property.
   const look =
     def.id === 'button' && opts.latching ? ('latchbtn' as PartKind) : (LOOKS[def.id] ?? FALLBACK);
-  const key = `y:${def.id}:${look}:${pins.join(',')}` as PartKind;
+  const resolved = resolvePart(def, opts);
+  const pixelCount =
+    def.id === 'ws2812'
+      ? Number(resolved.params.pixels)
+      : def.id === 'ring'
+        ? resolved.pins.length
+        : undefined;
+  const key = ['y', def.id, look, pins.join(','), ...(pixelCount ? [pixelCount] : [])].join(
+    ':',
+  ) as PartKind;
   if (partCatalog[key]) return key;
   const base = partCatalog[look];
   partCatalog[key] = {
@@ -116,6 +131,7 @@ export function kindFor(def: PartDef, opts: PartOptions): PartKind {
     pins,
     look,
     segmentDigits: def.id === 'segn' ? Number(propValue(def, opts, 'digits')) : undefined,
+    pixelCount: pixelCount ?? base.pixelCount,
     supply: { vcc: 'VCC', gnd: 'GND', min: 2.7 },
     // What the electrical solver of the reference would do with it is the laboratory's job.
     drive: undefined,

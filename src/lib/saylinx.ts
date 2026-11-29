@@ -158,8 +158,8 @@ export function quartusProjectFiles(input: Project): Record<string, string> {
     if (/^(output_files|db|incremental_db|yosis\.qsf|yosis\.qpf)\//i.test(name))
       throw new Error(t('Выберите другую папку для файла {name}. Это папка Quartus.', { name }));
     files[name] = content;
-    const directory = name.slice(0, name.lastIndexOf('/'));
-    if (directory && /\.(v|sv|vh|svh)$/.test(name)) searchPaths.add(directory);
+    const slash = name.lastIndexOf('/');
+    if (slash > 0 && /\.(v|sv|vh|svh)$/.test(name)) searchPaths.add(name.slice(0, slash));
     const type = name.endsWith('.sv')
       ? 'SYSTEMVERILOG_FILE'
       : name.endsWith('.v')

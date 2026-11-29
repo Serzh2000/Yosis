@@ -63,6 +63,7 @@ export async function request<T>(
 export interface Attempt {
   id?: string;
   at: number;
+  receivedAt?: number;
   bookId: string;
   pageId: string;
   total: number;
@@ -87,6 +88,7 @@ export interface StudentSummary extends PublicUser {
   note: string;
   done: Record<string, string[]>;
   skipped: Record<string, string[]>;
+  answered?: Record<string, string[]>;
   attempts: { total: number; last7d: number; lastAt: number | null };
   stuck: Stuck | null;
 }
@@ -135,8 +137,10 @@ export const api = {
       { books },
       { keepalive, userId },
     ),
-  attempt: (body: Omit<Attempt, 'at' | 'solved'>, userId?: string) =>
-    request<{ ok: true }>('POST', '/api/learn-progress/attempt', body, { userId }),
+  attempt: (
+    body: Omit<Attempt, 'at' | 'receivedAt' | 'solved'> & { at?: number },
+    userId?: string,
+  ) => request<{ ok: true }>('POST', '/api/learn-progress/attempt', body, { userId }),
   overview: () => request<Overview>('GET', '/api/teacher/overview'),
   student: (id: string) => request<StudentDetail>('GET', `/api/teacher/students/${id}`),
   updateStudent: (

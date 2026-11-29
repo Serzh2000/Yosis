@@ -1918,11 +1918,14 @@ const kitDetail: Partial<Record<string, Detail>> = {
   dht22: (b) => dhtBody(b, '#f2efe6', 15, 7.5, 18),
   ds18b20: (b) => toNinetyTwo(b, 'DS18B20'),
   ws2812stick: (b) => {
-    for (let i = 0; i < 8; i++) pixel(b, -22 + i * 6.3, -2, i);
+    const count = partCatalog[b.part.kind].pixelCount!;
+    const span = b.width - 12;
+    for (let i = 0; i < count; i++) pixel(b, (i / (count - 1) - 0.5) * span, -2, i);
   },
   ws2812ring: (b) => {
-    for (let i = 0; i < 16; i++) {
-      const angle = (i / 16) * Math.PI * 2;
+    const count = partCatalog[b.part.kind].pixelCount!;
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2;
       pixel(b, Math.cos(angle) * 15.75, -4 + Math.sin(angle) * 15.75, i, angle);
     }
   },

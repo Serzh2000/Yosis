@@ -57,6 +57,23 @@ export function hasProtectedVerilog(/** @type {SourceFile} */ file) {
   );
 }
 
+/** Hide macro definitions, including continued lines, from port rewrites. */
+function maskDefinitions(/** @type {string} */ source, /** @type {string} */ masked) {
+  const parts = [];
+  let from = 0;
+  for (const { index } of masked.matchAll(/(?<!\x60)\x60define\b/g)) {
+    if (index < from) continue;
+    let end = index;
+    do {
+      end = source.indexOf('\n', end + 1);
+    } while (end >= 0 && /\\\r?$/.test(source.slice(end - 2, end)));
+    if (end < 0) end = source.length;
+    parts.push(masked.slice(from, index), masked.slice(index, end).replace(/[^\n]/g, '#'));
+    from = end;
+  }
+  return parts.join('') + masked.slice(from);
+}
+
 /** A real constant may work in one context and fail synthesis in another. */
 export function reportRealParameters(
   /** @type {Project} */ project,
@@ -93,10 +110,13 @@ export function compatibleProject(
     if (systemVerilog || !/\.(v|vh)$/.test(file.name)) return file;
     // Preserve the port direction and let the compiler diagnose writes to inputs.
     const parts = [];
-    const source = mask(file.content);
+    const source = maskDefinitions(file.content, mask(file.content));
     let from = 0;
     let first = -1;
-    for (const match of source.matchAll(/(?<![\w$\x60])input(\s+)reg(?![\w$])/g)) {
+    for (const match of source.matchAll(/(?<![\w$\x60])input(\s+)reg(?![\w$]|[^\S\n]*\x60\x60)/g)) {
+      let before = match.index - 1;
+      while (before >= 0 && /\s/.test(source[before])) before--;
+      if (source.startsWith('\x60\x60', before - 1)) continue;
       const at = match.index + 'input'.length + match[1].length;
       if (first < 0) first = at;
       parts.push(file.content.slice(from, at), '   ');

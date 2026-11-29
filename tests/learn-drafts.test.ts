@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import 'fake-indexeddb/auto';
 import { ApiError } from '../src/learn/account/api';
 import { ProgressSync, stampsKey } from '../src/learn/account/sync';
 import { exerciseDraft } from '../src/learn/drafts';
@@ -15,6 +16,10 @@ import type { WireProgress } from '../shared/learn-sync';
 import { BENCH_PROJECT, benchStorageKey, migrateBench } from '../src/learn/BenchTask';
 import { STORAGE_KEYS } from '../src/lib/storage';
 import { AttemptQueue } from '../src/learn/account/attempts';
+import { resumePlace } from '../src/learn/account/cabinet-logic';
+import { books } from '../src/learn/content/books';
+import { flattenBook } from '../src/learn/content/schema';
+import { saveCurrent, savePlace } from '../src/learn/progress';
 
 class Store {
   data = new Map<string, string>();
@@ -153,6 +158,96 @@ test('two tabs keep edits and migrated timestamps with their respective owners',
   second.detach();
 });
 
+test('two tabs of the same account merge completions, skips and quiz answers before sending', async () => {
+  const store = new Store();
+  const storage = () => store;
+  const sent: WireProgress[] = [];
+  const server = {
+    sync: async (books: WireProgress) => {
+      sent.push(books);
+      return { books };
+    },
+  };
+  const a = new ProgressSync(['book'], server, storage, () => 99);
+  const b = new ProgressSync(['book'], server, storage, () => 100);
+  try {
+    await Promise.all([a.start('alice'), b.start('alice')]);
+    const stale = emptyProgress();
+    a.recordChange('alice', 'book', stale, {
+      done: ['a'],
+      skipped: ['open-a', 'b'],
+      quiz: { a: 1 },
+    });
+    b.recordChange('alice', 'book', stale, {
+      done: ['b'],
+      skipped: ['open-b'],
+      quiz: { b: 0 },
+    });
+    await Promise.all([a.flush(), b.flush()]);
+    assert.deepEqual(Object.keys(sent.at(-1)!.book.done).sort(), ['a', 'b']);
+    assert.deepEqual(loadProgress('book', learnerStorage('alice', storage)), {
+      done: ['a', 'b'],
+      skipped: ['open-a', 'open-b'],
+      quiz: { a: 1, b: 0 },
+    });
+    assert.deepEqual(a.loadStamps('book').quiz, { a: 99, b: 100 });
+  } finally {
+    a.detach();
+    b.detach();
+  }
+});
+
+test('a page change is durable before its cross-tab lock is acquired', async (context) => {
+  const pending: (() => void)[] = [];
+  Object.defineProperty(navigator, 'locks', {
+    configurable: true,
+    value: {
+      request: (_key: string, update: () => void) =>
+        new Promise<void>((resolve) => {
+          pending.push(() => {
+            update();
+            resolve();
+          });
+        }),
+    },
+  });
+  context.after(() => Reflect.deleteProperty(navigator, 'locks'));
+  const area = new Store();
+  const storage = () => area;
+  const a = new ProgressSync(['book'], undefined, storage);
+  const b = new ProgressSync(['book'], undefined, storage);
+  a.recordChange('alice', 'book', emptyProgress(), { ...emptyProgress(), done: ['page'] });
+  assert.equal(pending.length, 1);
+  assert.deepEqual(b.loadBookProgress('alice', 'book').done, ['page']);
+  assert.deepEqual(b.loadBookProgress('bob', 'book').done, []);
+  pending[0]();
+  await a.flush();
+  assert.equal(area.keys('yosis.learn.v3.user:alice.book.book.progress.pending.').length, 0);
+  assert.deepEqual(b.loadBookProgress('alice', 'book').done, ['page']);
+});
+
+test('an unavailable lock keeps page changes in the journal, or in memory while writes fail', async (context) => {
+  Object.defineProperty(navigator, 'locks', {
+    configurable: true,
+    value: { request: () => Promise.reject(new Error('Unavailable lock')) },
+  });
+  context.after(() => Reflect.deleteProperty(navigator, 'locks'));
+  const store = new Store();
+  const storage = () => store;
+  const first = new ProgressSync(['book'], undefined, storage);
+  const second = new ProgressSync(['book'], undefined, storage);
+  const progress = { ...emptyProgress(), done: ['a'] };
+  first.recordChange('alice', 'book', emptyProgress(), progress);
+  await first.flush();
+  assert.deepEqual(loadProgress('book', learnerStorage('alice', storage)).done, []);
+  assert.deepEqual(second.loadBookProgress('alice', 'book').done, ['a']);
+  store.blocked = true;
+  first.recordChange('alice', 'book', progress, { ...progress, done: ['a', 'b'] });
+  await first.flush();
+  assert.deepEqual(first.loadBookProgress('alice', 'book').done, ['a', 'b']);
+  assert.deepEqual(first.loadBookProgress('bob', 'book').done, []);
+});
+
 test('only the previous owner inherits the legacy bench', () => {
   const area = new Store();
   const legacy = STORAGE_KEYS.labLayout(BENCH_PROJECT.id!);
@@ -186,6 +281,7 @@ test('a long offline attempt survives reload and retries under its original owne
   failing.add(input);
   const [key, value] = [...area.data.entries()][0];
   const payload = JSON.parse(value);
+  assert.ok(Number.isSafeInteger(payload.at));
   assert.equal(payload.code.length, 4000);
   assert.ok(Buffer.byteLength(value) < 32 * 1024);
   failing.start();
@@ -203,4 +299,51 @@ test('a long offline attempt survives reload and retries under its original owne
   await Promise.resolve();
   assert.equal(area.getItem(key), null);
   reopened.stop();
+});
+
+test('a permanent rejection keeps the attempt and its reason, but subsequent attempts reach the server', async () => {
+  const storage = new Store();
+  const key = 'yosis.learn.v3.user:alice.attempt.';
+  const bad = { id: 'a'.repeat(32), pageId: '' };
+  const good = { id: 'b'.repeat(32), bookId: 'book', pageId: 'page', total: 1, failed: 0 };
+  storage.setItem(key + bad.id, JSON.stringify(bad));
+  storage.setItem(key + good.id, JSON.stringify(good));
+  const sent: unknown[] = [];
+  const send = async (attempt: { id?: string }) => {
+    sent.push(attempt.id);
+    if (attempt.id === bad.id) throw new ApiError(400, 'Invalid page');
+    return { ok: true as const };
+  };
+  const queue = new AttemptQueue('alice', send, storage);
+  await queue.start();
+  queue.stop();
+  assert.deepEqual(sent, [bad.id, good.id]);
+  assert.deepEqual(JSON.parse(storage.getItem(key + bad.id)!), {
+    ...bad,
+    rejected: { status: 400, message: 'Invalid page' },
+  });
+  assert.equal(storage.getItem(key + good.id), null);
+  const reopened = new AttemptQueue('alice', send, storage);
+  await reopened.start();
+  reopened.stop();
+  assert.deepEqual(sent, [bad.id, good.id]);
+});
+
+test('the cabinet resumes at each learner’s own book and bookmark', () => {
+  const store = new Store();
+  const storage = () => store;
+  const [first, second] = books.filter((book) => book.available);
+  const a = flattenBook(first)[1].page.id;
+  const b = flattenBook(second)[1].page.id;
+  saveCurrent({ bookId: first.id, pageId: a }, storage);
+  const alice = learnerStorage('alice', storage);
+  const bob = learnerStorage('bob', storage);
+  saveCurrent({ bookId: second.id, pageId: 'old-bookmark' }, alice);
+  savePlace(second.id, b, alice);
+  saveCurrent({ bookId: first.id, pageId: flattenBook(first)[0].page.id }, bob);
+  assert.deepEqual(resumePlace('alice', books, storage), { bookId: second.id, pageId: b });
+  assert.deepEqual(resumePlace('bob', books, storage), {
+    bookId: first.id,
+    pageId: flattenBook(first)[0].page.id,
+  });
 });
