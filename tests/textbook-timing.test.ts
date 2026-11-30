@@ -11,6 +11,15 @@ for (const locale of ['', '-en']) {
   test('the SDRAM exercise and its answer allow 4096 refresh commands in 64 ms' + locale, () => {
     const chapter = read('tex' + locale + '/chapters/08_sdram.tex');
     const answers = read('tex' + locale + '/chapters/a2_answers.tex');
+    const fields = chapter.split('addr = 0x000100}')[1].split('\n')[0];
+    assert.deepEqual(
+      [...fields.matchAll(/(ba|row|col) = (\w+)/g)].map((m) => [m[1], Number(m[2])]),
+      [
+        ['ba', 0],
+        ['row', 1],
+        ['col', 0],
+      ],
+    );
     const refresh = /\\rfloor = (\d+)/.exec(chapter);
     assert.ok(refresh);
     const cycles = Number(refresh[1]);
@@ -24,6 +33,8 @@ for (const locale of ['', '-en']) {
     'the textbook debounce output remains live at classroom and board thresholds' + locale,
     async () => {
       const source = read('code' + locale + '/10_clocks/sync2ff.v');
+      assert.match(source, /MTBF/);
+      assert.doesNotMatch(source, /сюда она уже не доходит|does not reach this point/);
       for (const n of [4, 135_000]) {
         const outputs = await runYosys(
           [
@@ -46,6 +57,16 @@ for (const locale of ['', '-en']) {
       }
     },
   );
+
+  test('the I²C exercise sends R/W before the ninth ACK clock' + locale, () => {
+    const chapter = read('tex' + locale + '/chapters/06a_uart.tex');
+    const exercise = chapter
+      .split('\\stars{3}')
+      .find((text) =>
+        text.includes(locale ? 'send the 7 address bits' : 'передайте 7 бит адреса'),
+      )!;
+    assert.match(exercise, /R\/W.*(?:девятом такте|ninth clock pulse).*SDA.*SDA.*ACK/u);
+  });
 
   test('the textbook PWM divider gives a two-second breathing cycle' + locale, () => {
     const source = read('code' + locale + '/06_pwm_breath/pwm_breath.v');

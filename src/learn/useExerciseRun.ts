@@ -10,6 +10,7 @@ export interface RunResult {
   failed: number;
   detail: string;
   code: string;
+  outcome?: 'service-error';
 }
 
 /**
@@ -57,7 +58,7 @@ export function useExerciseRun(onResult: (result: RunResult) => void) {
         const message =
           failure instanceof Error ? failure.message : t('Не удалось запустить проверку.');
         setError(message);
-        report.current({ total: 0, failed: 0, detail: message, code });
+        report.current({ total: 0, failed: 0, detail: message, code, outcome: 'service-error' });
       }
     } finally {
       if (mine === run.current) setBusy(false);

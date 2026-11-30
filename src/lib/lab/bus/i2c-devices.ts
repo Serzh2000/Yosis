@@ -169,6 +169,7 @@ export class Ds1307 extends I2cDevice {
   private base = Date.UTC(2000, 0, 1, 0, 0, 0);
   private since = 0;
   private halted = true;
+  private twelveHour = false;
   private weekday = 1;
   private address7 = option(this.opts, 'address', 0x68);
   constructor(...args: ConstructorParameters<typeof I2cDevice>) {
@@ -208,7 +209,7 @@ export class Ds1307 extends I2cDevice {
     return [
       bcd(f.second) | (this.halted ? 0x80 : 0),
       bcd(f.minute),
-      bcd(f.hour),
+      this.twelveHour ? 0x40 | (f.hour >= 12 ? 0x20 : 0) | bcd(f.hour % 12 || 12) : bcd(f.hour),
       this.weekdayAt(cycle),
       bcd(f.date),
       bcd(f.month),
@@ -243,8 +244,12 @@ export class Ds1307 extends I2cDevice {
       f.second = Math.min(59, unbcd(byte & 0x7f));
       this.halted = (byte & 0x80) !== 0;
     } else if (register === 1) f.minute = Math.min(59, unbcd(byte));
-    else if (register === 2) f.hour = Math.min(23, unbcd(byte & 0x3f));
-    else if (register === 3) this.weekday = byte & 7 || 1;
+    else if (register === 2) {
+      this.twelveHour = (byte & 0x40) !== 0;
+      f.hour = this.twelveHour
+        ? (Math.min(12, unbcd(byte & 0x1f)) % 12) + (byte & 0x20 ? 12 : 0)
+        : Math.min(23, unbcd(byte & 0x3f));
+    } else if (register === 3) this.weekday = byte & 7 || 1;
     else if (register === 4) f.date = Math.max(1, Math.min(31, unbcd(byte)));
     else if (register === 5) f.month = Math.max(1, Math.min(12, unbcd(byte)));
     else f.year = unbcd(byte);

@@ -10,6 +10,9 @@ for (const [edition, checks] of [
   [
     'ru',
     [
+      /7 бит адреса, затем бит R\/W.*?На девятом такте передатчик отпускает SDA, а приёмник тянет SDA к нулю для ACK/iu,
+      /снижает.*?вероятность сбоя.*?среднему времени между сбоями \(MTBF\)/iu,
+      /addr = 0x000100\s*[-—–]+\s*ba = 0, row = 1, col = 0x00/iu,
       /4096 команд AUTO REFRESH за 64 мс.*?один запрос на 1562 такта/iu,
       /между соседними значениями последовательности меняется ровно один бит.*?для передачи произвольного слова используют асинхронный FIFO или квитирование/iu,
       /буквы от uart_demo.*?назначьте clk на генератор 27 МГц, а tx.*?для приёма данных от компьютера нужен верхний модуль с входом rx/iu,
@@ -20,6 +23,9 @@ for (const [edition, checks] of [
   [
     'en',
     [
+      /7 address bits followed by the R\/W bit.*?On the ninth clock pulse, the transmitter releases SDA and the receiver pulls SDA low for ACK/iu,
+      /reduces the.*?probability of failure.*?mean time between failures \(MTBF\)/iu,
+      /addr = 0x000100\s*[-—–]+\s*ba = 0, row = 1, col = 0x00/iu,
       /4096 AUTO REFRESH commands.*?64 ms.*?one request per 1562 clock cycles/iu,
       /one bit changes between adjacent values.*?to send an arbitrary word, use an asynchronous FIFO or a handshake/iu,
       /letters from uart_demo.*?assign clk to the 27 MHz oscillator and tx.*?receiving data from the computer requires a top module with an rx input/iu,

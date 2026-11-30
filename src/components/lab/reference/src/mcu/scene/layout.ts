@@ -38,6 +38,12 @@ import {
   type McuProject,
 } from '../../../shared/mcu';
 
+function ringPad(index: number, count: number) {
+  const radius = 15.75;
+  const angle = Math.PI / 2 + (((count - 1) / 2 - index) * PITCH) / radius;
+  return { x: radius * Math.cos(angle), z: -4 + radius * Math.sin(angle) };
+}
+
 export interface Vec3 {
   x: number;
   y: number;
@@ -395,12 +401,11 @@ export function partLayout(part: CircuitPart, center = partCenter(part), bare = 
                 ? { x: (i - (pins.length - 1) / 2) * PITCH, z: depth / 2 - 2.5 }
                 : ends
                   ? { x: (i === 0 ? -1 : 1) * (width / 2 - 2.5), z: 0 }
-                  : splitHeaders(lookOf(part.kind))
-                    ? splitPin(i, pins.length, depth, lookOf(part.kind))
-                    : {
-                        x: (i - (pins.length - 1) / 2) * PITCH,
-                        z: lookOf(part.kind) === 'ws2812ring' ? 12.5 : depth / 2 - 2.5,
-                      };
+                  : lookOf(part.kind) === 'ws2812ring'
+                    ? ringPad(i, pins.length)
+                    : splitHeaders(lookOf(part.kind))
+                      ? splitPin(i, pins.length, depth, lookOf(part.kind))
+                      : { x: (i - (pins.length - 1) / 2) * PITCH, z: depth / 2 - 2.5 };
       const offset = turnOffset(local.x, local.z, turn);
       return {
         terminal: partTerminal(part.id, pin),

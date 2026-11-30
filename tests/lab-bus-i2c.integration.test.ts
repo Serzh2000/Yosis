@@ -30,14 +30,15 @@ test('LCD behind a PCF8574 backpack shows text, custom characters and a 20x4 lay
     ...nibble(rs, value & 15),
   ];
   const text = (value: string) => [...value].flatMap((char) => byte(1, char.charCodeAt(0)));
-  const sequence = [
-    ...nibble(0, 3),
+  const setup = [
     ...nibble(0, 3),
     ...nibble(0, 3),
     ...nibble(0, 2),
     ...byte(0, 0x28),
     ...byte(0, 0x0c),
     ...byte(0, 0x01),
+  ];
+  const sequence = [
     ...byte(0, 0x06),
     // Custom character 0: a heart (CGRAM address 0, eight rows), then back to DDRAM.
     ...byte(0, 0x40),
@@ -52,9 +53,20 @@ test('LCD behind a PCF8574 backpack shows text, custom characters and a 20x4 lay
     ...byte(0, 0xd4), // fourth row
     ...text('row4'),
   ];
-  const lab = await bench(i2cScript([...writes(0x27, ...sequence), STOP]), CST, [
-    { id: 'lcd-i2c', opts: { size: '20x4' }, wires: WIRES },
-  ]);
+  const script = i2cScript(
+    [
+      ...writes(0x27, ...nibble(0, 3)),
+      STOP,
+      { wait: 50 },
+      ...writes(0x27, ...setup),
+      STOP,
+      { wait: 20 },
+      ...writes(0x27, ...sequence),
+      STOP,
+    ],
+    70,
+  );
+  const lab = await bench(script, CST, [{ id: 'lcd-i2c', opts: { size: '20x4' }, wires: WIRES }]);
   const { lcd } = lab.devices[0] as LcdI2c;
   lab.runUntil('done', 3_000_000);
   assert.equal(lcd.columns, 20);
@@ -66,7 +78,7 @@ test('LCD behind a PCF8574 backpack shows text, custom characters and a 20x4 lay
   assert.equal(lcd.text(2).slice(0, 4), 'row3');
   assert.equal(lcd.text(3).slice(0, 4), 'row4');
   assert.ok(lcd.displayOn);
-  assert.ok(lcd.tooFast > 0, 'the script has no delays, and the display notices');
+  assert.equal(lcd.tooFast, 0, 'the driver leaves time for clear and ordinary writes');
 });
 
 test('LM75 reports the temperature set on the part as two register bytes', async () => {

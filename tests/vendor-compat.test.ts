@@ -264,3 +264,35 @@ test('compatibility preserves the connections made by a continued macro with tok
     ...original.passthrough.bits,
   ]);
 });
+
+test('macro rewrites follow undef, redefinition, include order and source order', () => {
+  const files = [
+    { name: 'before.v', content: '`define UNIT(x) x' },
+    {
+      name: 'top.v',
+      content: [
+        '`UNIT(input reg)',
+        '`include "object.vh"',
+        'module `UNIT(input reg a, output y); assign y = a; endmodule',
+      ].join('\n'),
+    },
+    { name: 'object.vh', content: '`undef UNIT\n`define UNIT top' },
+    { name: 'after.v', content: '`define UNIT(x) x' },
+  ];
+  const { files: adapted } = compatibleProject({ files }, () => {});
+  assert.match(adapted[1].content, /\x60UNIT\(input reg\)\n/);
+  assert.match(adapted[1].content, /module \x60UNIT\(input\s+a,/);
+  const single = compatibleProject(
+    {
+      files: [
+        {
+          name: 'top.v',
+          content:
+            '`define UNIT(x) x\n`undef UNIT\n`define UNIT top\nmodule `UNIT(input reg a); endmodule',
+        },
+      ],
+    },
+    () => {},
+  );
+  assert.match(single.files[0].content, /module \x60UNIT\(input\s+a\)/);
+});

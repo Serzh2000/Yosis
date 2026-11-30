@@ -123,7 +123,7 @@ test('HD44780 in 8-bit mode with the cursor, shift and entry-mode commands', asy
       16'd1: begin rs <= w[8]; d <= w[7:0]; end
       16'd40: e <= 1;
       16'd80: e <= 0;
-      16'd4000: begin t <= 0; i <= i + 1; if (i == ${items.length - 1}) done <= 1; end
+      (i == 2 ? 16'd45000 : 16'd4000): begin t <= 0; i <= i + 1; if (i == ${items.length - 1}) done <= 1; end
     endcase
   end
 endmodule`,
@@ -152,6 +152,7 @@ endmodule`,
   );
   const { lcd } = lab.devices[0] as LcdParallel;
   lab.runUntil('done', 1_000_000);
+  assert.equal(lcd.tooFast, 0);
   assert.ok(lcd.cursorOn && lcd.blinkOn);
   // "AB" was written at 0 and 1; the display shifted left by one: B is at column 0.
   assert.equal(lcd.shift, 1);

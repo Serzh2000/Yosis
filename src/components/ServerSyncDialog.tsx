@@ -12,6 +12,7 @@ import {
 } from '../lib/server-sync';
 import type { CourseBackup, ServerProjectSummary } from '../lib/server-sync';
 import { t } from '../lib/i18n';
+import { ApiError } from '../lib/api';
 
 export function ServerSyncDialog({
   project,
@@ -132,7 +133,15 @@ export function ServerSyncDialog({
               onClick={() =>
                 void run(async () => {
                   if (deleting) {
-                    await removeServerProject(deleting.id);
+                    try {
+                      await removeServerProject(deleting.id, deleting.revision);
+                    } catch (cause) {
+                      if (cause instanceof ApiError && [404, 409].includes(cause.status)) {
+                        setDeleting(null);
+                        setProjects(await serverProjects().catch(() => projects));
+                      }
+                      throw cause;
+                    }
                     setProjects((previous) => previous.filter((item) => item.id !== deleting.id));
                     setDeleting(null);
                   } else if (confirm === 'upload') {

@@ -74,27 +74,91 @@ function maskDefinitions(/** @type {string} */ source, /** @type {string} */ mas
   return parts.join('') + masked.slice(from);
 }
 
-/** Macro arguments can turn into identifiers through token pasting. */
-function maskMacroArguments(
-  /** @type {string} */ source,
-  /** @type {Map<string, boolean>} */ functionMacros,
+/** Hide definitions and function-like arguments using the macros visible at each token. */
+function scanMacros(
+  /** @type {string} */ filename,
+  /** @type {Map<string, { raw: string, masked: string }>} */ sources,
+  /** @type {Map<string, boolean>} */ macros,
+  /** @type {Map<string, string>} */ scanned,
+  /** @type {Set<string>} */ stack,
 ) {
+  if (stack.has(filename)) return;
+  const input = sources.get(filename);
+  if (!input) return;
+  stack.add(filename);
+  const { raw, masked } = input;
+  const protectedText = scanned.get(filename) ?? maskDefinitions(raw, masked);
   const parts = [];
   let from = 0;
-  for (const match of source.matchAll(/(?<!\x60)\x60([A-Za-z_][\w$]*)\s*\(/g)) {
-    if (match.index < from || functionMacros.get(match[1]) === false) continue;
+  let skip = 0;
+  /** @type {{ parent: boolean, taken: boolean }[]} */
+  const conditions = [];
+  let active = true;
+  for (const match of masked.matchAll(/(?<!\x60)\x60([A-Za-z_][\w$]*)/g)) {
+    if (match.index < skip) continue;
+    const [, name] = match;
     const start = match.index + match[0].length;
-    let end = start;
-    let depth = 1;
-    while (end < source.length && depth) {
-      const char = source[end++];
-      if (char === '(') depth++;
-      else if (char === ')') depth--;
+    const tail = masked.slice(start);
+    if (name === 'define') {
+      skip = start;
+      do {
+        const newline = raw.indexOf('\n', skip);
+        skip = newline < 0 ? raw.length : newline + 1;
+      } while (skip < raw.length && /\\\r?\n$/.test(raw.slice(skip - 3, skip)));
+      const def = /^[^\S\r\n]+([A-Za-z_][\w$]*)(\()?/u.exec(tail);
+      if (active && def) macros.set(def[1], def[2] !== undefined);
+    } else if (name === 'ifdef' || name === 'ifndef') {
+      const symbol = /^[^\S\r\n]+([A-Za-z_][\w$]*)/.exec(tail)?.[1] ?? '';
+      const taken = macros.has(symbol) === (name === 'ifdef');
+      conditions.push({ parent: active, taken });
+      active = active && taken;
+    } else if (name === 'else' || name === 'elsif') {
+      const branch = conditions.at(-1);
+      if (!branch) continue;
+      const symbol = /^[^\S\r\n]+([A-Za-z_][\w$]*)/.exec(tail)?.[1] ?? '';
+      const take = name === 'else' || macros.has(symbol);
+      active = branch.parent && !branch.taken && take;
+      branch.taken ||= take;
+    } else if (name === 'endif') {
+      active = conditions.pop()?.parent ?? active;
+    } else if (name === 'undef') {
+      const symbol = /^[^\S\r\n]+([A-Za-z_][\w$]*)/.exec(tail)?.[1];
+      if (active && symbol) macros.delete(symbol);
+    } else if (name === 'include') {
+      if (!active) continue;
+      const include = /^[^\S\r\n]+"([^"\r\n]+)"/.exec(raw.slice(start))?.[1];
+      if (!include) continue;
+      const folders = new Set([
+        '',
+        ...[...sources.keys()].map((item) => item.slice(0, item.lastIndexOf('/') + 1)),
+      ]);
+      for (const folder of folders) {
+        const target = folder + include.replace(/^\.\//, '');
+        if (!sources.has(target)) continue;
+        scanMacros(target, sources, macros, scanned, stack);
+        break;
+      }
+    } else {
+      if (active && macros.get(name) === false) continue;
+      const paren = /^\s*\(/.exec(tail);
+      if (!paren) continue;
+      let end = start + paren[0].length;
+      let depth = 1;
+      while (end < masked.length && depth) {
+        const char = masked[end++];
+        if (char === '(') depth++;
+        else if (char === ')') depth--;
+      }
+      parts.push(
+        protectedText.slice(from, start),
+        protectedText.slice(start, end).replace(/[^\n]/g, '#'),
+      );
+      from = end;
+      skip = end;
     }
-    parts.push(source.slice(from, start), source.slice(start, end).replace(/[^\n]/g, '#'));
-    from = end;
   }
-  return parts.join('') + source.slice(from);
+  scanned.set(filename, parts.join('') + protectedText.slice(from));
+  stack.delete(filename);
 }
 
 /** A real constant may work in one context and fail synthesis in another. */
@@ -127,25 +191,30 @@ export function compatibleProject(
   const sources = new Map(
     project.files
       .filter((file) => !systemVerilog && /\.(v|vh)$/.test(file.name))
-      .map((file) => [file.name, mask(file.content.replace(/^\uFEFF/, ''))]),
+      .map((file) => {
+        const raw = file.content.replace(/^\uFEFF/, '');
+        return [file.name, { raw, masked: mask(raw) }];
+      }),
   );
-  const functionMacros = new Map();
-  for (const source of sources.values())
-    for (const [, name, args] of source.matchAll(
-      /(?<!\x60)\x60define[^\S\r\n]+([A-Za-z_][\w$]*)(\()?/g,
-    ))
-      functionMacros.set(name, !!args || functionMacros.get(name) === true);
+  const macros = new Map([
+    ['YOSYS', false],
+    ['SYNTHESIS', false],
+  ]);
+  const scanned = new Map();
+  for (const name of sources.keys())
+    if (name.endsWith('.v')) scanMacros(name, sources, macros, scanned, new Set());
+  for (const name of sources.keys())
+    if (!scanned.has(name)) scanMacros(name, sources, new Map(), scanned, new Set());
   const files = project.files.map((original) => {
     // A file saved by Notepad starts with a byte-order mark that Yosys reads as an invalid token.
     const file =
       original.content.charCodeAt(0) === 0xfeff
         ? { ...original, content: original.content.slice(1) }
         : original;
-    const masked = sources.get(file.name);
-    if (masked === undefined) return file;
+    const source = scanned.get(file.name);
+    if (source === undefined) return file;
     // Preserve the port direction and let the compiler diagnose writes to inputs.
     const parts = [];
-    const source = maskMacroArguments(maskDefinitions(file.content, masked), functionMacros);
     let from = 0;
     let first = -1;
     for (const match of source.matchAll(/(?<![\w$\x60])input(\s+)reg(?![\w$]|[^\S\n]*\x60\x60)/g)) {

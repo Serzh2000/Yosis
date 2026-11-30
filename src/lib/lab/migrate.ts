@@ -1,10 +1,10 @@
-import { padTerminal } from './pads';
+import { headerByFpga, padTerminal } from './pads';
 import { addMissing, withSupply } from './supply';
 import { LED_COLORS, partById, partPins, partSupplyPins } from './catalog';
 import type { Options } from './devices';
 import type { LabLayout, LabPart, LabWire, Turn } from './runtime';
 import { t } from '../../../shared/i18n';
-import { circuitPart } from '../../components/lab/reference/bridge';
+import { circuitPart, resolveConnections } from '../../components/lab/reference/bridge';
 import { leadHoles, leadOffsets } from '../../components/lab/reference/shared/mount';
 import { freeSpot } from './layout-ops';
 
@@ -109,6 +109,7 @@ export function migrateLayout(raw: unknown): LabLayout | null {
       turn: isTurn(item.turn) ? item.turn : 0,
       ...(typeof item.label === 'string' && item.label ? { label: item.label } : {}),
       ...(mount && !flat ? { mount } : {}),
+      ...(def.id === 'sr595' && mount && item.checkMount === true ? { checkMount: true } : {}),
       opts,
     });
   }
@@ -153,6 +154,36 @@ export function migrateLayout(raw: unknown): LabLayout | null {
   return flat ? withSupply(addMissing(layout)) : layout;
 }
 
+function sr595Evidence(connections: ReturnType<typeof resolveConnections>, uid: string) {
+  const pins = connections.wires.filter((wire) => wire.part === uid);
+  const rails = new Map(pins.map(({ pin, fpga }) => [pin, headerByFpga.get(fpga)?.rail]));
+  const vcc = rails.get('VCC');
+  const powered = vcc === '3V3' || vcc === '5V';
+  const power = Number(powered) + Number(rails.get('GND') === 'GND');
+  const wrong = pins.some(({ pin, fpga }) => {
+    const rail = rails.get(pin);
+    if (pin === 'VCC') return !powered;
+    if (pin === 'GND') return rail !== 'GND';
+    return pin === 'Q7S' && fpga < 0;
+  });
+  const required = pins.filter(
+    ({ pin, fpga }) => ['DS', 'SHCP', 'STCP'].includes(pin) && fpga >= 0,
+  ).length;
+  const wireIds = new Set(pins.flatMap(({ id }) => connections.netWires.get(id) ?? []));
+  return {
+    power,
+    required,
+    invalid: wrong || connections.shorts.some(({ nets }) => nets.some((id) => wireIds.has(id))),
+  };
+}
+
+function fitsSr595Better(a: ReturnType<typeof sr595Evidence>, b: ReturnType<typeof sr595Evidence>) {
+  if (a.invalid) return false;
+  if (b.invalid) return a.power > 0 || a.required > 0;
+  if (a.power === 2 && b.power < 2) return true;
+  return b.power === 0 && b.required === 0 && (a.power > 0 || a.required > 0);
+}
+
 function migrateMounts(layout: LabLayout, unversioned: boolean) {
   const { parts, wires } = layout;
   const ids = new Set(wires.map((wire) => wire.id));
@@ -177,7 +208,33 @@ function migrateMounts(layout: LabLayout, unversioned: boolean) {
     const value = board ? circuitPart(board).value : 0;
     const legacyOffsets = seg ? leadOffsets(model.kind) : pins.map((_, i) => i);
     const oldHoles = board && mount && leadHoles(model, mount.hole, value, legacyOffsets);
-    // Unversioned saves use the original holes when both footprints fit.
+    if (part.def === 'sr595' && mount) {
+      const currentHoles = board && leadHoles(model, mount.hole, value);
+      if (oldHoles && currentHoles && board) {
+        const legacy = oldHoles.map((hole, i) => ({
+          id: `legacy-sr595-${part.uid}-${i}`,
+          from: `${part.uid}:${pins[i]}`,
+          to: `${board.uid}:${hole}`,
+        }));
+        const old = sr595Evidence(
+          resolveConnections({
+            ...layout,
+            parts: parts.map((item) => (item === part ? { ...part, mount: undefined } : item)),
+            wires: [...wires, ...legacy],
+          }),
+          part.uid,
+        );
+        const current = sr595Evidence(resolveConnections(layout), part.uid);
+        if (fitsSr595Better(current, old)) continue;
+        if (!fitsSr595Better(old, current)) {
+          part.checkMount = true;
+          continue;
+        }
+      } else if (!oldHoles) {
+        if (!currentHoles) part.checkMount = true;
+        continue;
+      }
+    }
     if (oldHoles && board) {
       const holes =
         seg && partSupplyPins(def, part.opts)[0][2] === 'vcc'

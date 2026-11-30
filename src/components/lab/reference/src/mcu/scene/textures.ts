@@ -474,14 +474,14 @@ export function waveScreen(channels = 4) {
   });
 }
 
-export function segmentScreen(color: string, digits = 4, colon = true) {
+export function segmentScreen(color: string, digits = 4, colon = true, maxIntensity = 7) {
   const pitch = 66,
     width = digits * pitch + (colon ? 24 : 12);
   return screen(width, 112, (g, c, state) => {
     g.fillStyle = '#16171c';
     g.fillRect(0, 0, c.width, c.height);
     const on = state?.powered === true && state.displayOn === true,
-      level = 0.45 + (0.55 * (state?.intensity ?? 7)) / 7,
+      level = 0.45 + 0.55 * ((state?.intensity ?? maxIntensity) / maxIntensity),
       grids = state?.matrix ?? [];
     g.fillStyle = color;
     for (let digit = 0; digit < digits; digit++) {

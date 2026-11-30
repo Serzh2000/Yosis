@@ -1513,7 +1513,7 @@ const kitDetail: Partial<Record<string, Detail>> = {
   relay4: (b) => relayBank(b, 4),
   max7219seg: (b) => {
     add(b, box(64, 7, 15, mat('#1b1d22', 0.5), 0, b.top, -4), 64, 15);
-    screenPlane(b, segmentScreen(b.part.color, 8, false), 62, 12.5, 0, b.top + 7.02, -4);
+    screenPlane(b, segmentScreen(b.part.color, 8, false, 15), 62, 12.5, 0, b.top + 7.02, -4);
   },
   ds1302: (b) => {
     chipBlock(b, 'DS1302', 9.4, 6.4, -8, -2, 3.2);

@@ -258,3 +258,18 @@ test('Quartus export still rejects an output on a button when top$helper comes f
   project.files[1].content = 'set_location_assignment PIN_E10 -to o';
   assert.match(quartusProjectFiles(project)['yosis.qsf'], /PIN_E10 -to o/);
 });
+
+test('a parameterized bus retains its direction in pin validation and export', () => {
+  const project = {
+    ...saylinxDemo,
+    top: 'top',
+    files: [
+      { name: 'top.v', content: 'module top #(parameter W=2)(output [W-1:0] y, z); endmodule' },
+      { name: 'board.qsf', content: 'set_location_assignment PIN_M15 -to y[0]\n' },
+    ],
+  };
+  assert.equal(saylinxPortPlan(project).complete, false);
+  assert.equal(checkSaylinxPins(project).find(({ signal }) => signal === 'y[0]')?.level, 'error');
+  assert.equal(checkSaylinxPins(project, [{ signal: 'z[1]', pin: 'M15' }])[0]?.level, 'error');
+  assert.throws(() => quartusProjectFiles(project), /y\[0\]/);
+});

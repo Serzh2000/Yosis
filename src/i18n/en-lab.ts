@@ -1,5 +1,6 @@
 /** Английские тексты области «lab». Ключ — русская фраза из кода. */
 export const lab: Record<string, string> = {
+  'Проверь подключение регистра 74HC595.': 'Check the 74HC595 shift register wiring.',
   // Каталог: цвета и общие свойства
   Красный: 'Red',
   Зелёный: 'Green',

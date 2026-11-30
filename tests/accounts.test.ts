@@ -8,6 +8,7 @@ import {
   readFileSync,
   readdirSync,
   writeFileSync,
+  unlinkSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -344,4 +345,54 @@ test('disk failure leaves the published password, session, accounts and progress
   } finally {
     if (existsSync(temp)) rmdirSync(temp);
   }
+});
+
+test('service failures do not count as wrong answers or interrupt a failure streak', () => {
+  const now = Date.now();
+  const base = { bookId: 'verilog', pageId: 'and' };
+  const service = sanitizeAttempt({ ...base, outcome: 'service-error', detail: 'HTTP 503' }, now);
+  const legacy = sanitizeAttempt({ ...base, total: 0, failed: 0, detail: 'HTTP 503' }, now);
+  assert.equal(service.outcome, 'service-error');
+  assert.equal(
+    findStuck([service, legacy, service], () => false, now),
+    null,
+  );
+  const fail = sanitizeAttempt({ ...base, total: 2, failed: 1 }, now - 1);
+  assert.equal(findStuck([fail, service, fail, legacy, fail], () => false, now)?.fails, 3);
+});
+
+test('bulk student receipts replay original credentials across concurrent requests and reloads', async (t) => {
+  const folder = mkdtempSync(path.join(tmpdir(), 'logra-bulk-'));
+  t.after(() => {
+    for (const name of readdirSync(folder)) {
+      if (name !== 'accounts.json') continue;
+      unlinkSync(path.join(folder, name));
+    }
+    rmdirSync(folder);
+  });
+  const filename = path.join(folder, 'accounts.json');
+  const store = new AccountStore(filename);
+  const requestId = 'a1'.repeat(16);
+  const lines = ['Ada Lovelace', 'Ada Lovelace', 'x'];
+  const [first, second] = await Promise.all([
+    store.addStudents('teacher', requestId, lines, null),
+    store.addStudents('teacher', requestId, lines, null),
+  ]);
+  assert.equal(first.created.length, 2);
+  assert.equal(first.skipped.length, 1);
+  assert.deepEqual(second, first);
+  const saved = readFileSync(filename, 'utf8');
+  assert.ok(!saved.includes(requestId));
+  for (const { password } of first.created) assert.ok(!saved.includes(password));
+  const reopened = new AccountStore(filename);
+  assert.deepEqual(await reopened.addStudents('teacher', requestId, lines, null), first);
+  await assert.rejects(reopened.addStudents('teacher', requestId, ['Other Student'], null), {
+    status: 409,
+  });
+  const student = reopened.findById(first.created[0].id)!;
+  await reopened.setPassword(student, 'updated password', false);
+  const replay = await reopened.addStudents('teacher', requestId, lines, null);
+  assert.deepEqual(replay.created, first.created.slice(1));
+  assert.ok(await checkPassword(student, 'updated password'));
+  assert.equal(reopened.list('student').length, 2);
 });

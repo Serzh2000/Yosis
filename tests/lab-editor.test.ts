@@ -148,8 +148,6 @@ test('a part goes onto a breadboard when there is one, else to a free place', ()
 
 test('old single-row breakouts move to explicit jumpers without losing their breadboard nets', () => {
   for (const [def, hole, pin, legacyContact] of [
-    ['sr595', 'e6', 'DS', 'a6'],
-    ['sr595', 'f6', 'GND', 'j11'],
     ['sr165', 'e6', 'PL', 'a6'],
     ['adc-mcp3008', 'e6', 'CS', 'a6'],
     ['pcf8574', 'e6', 'SDA', 'a6'],
@@ -209,6 +207,128 @@ test('a versioned sr595 already mounted in two rows retains that mount and its n
   assert.deepEqual(layout.parts[1].mount, { on: 'bb', hole: 'f6' });
   assert.equal(resolveConnections(layout).wires[0]?.pin, 'VCC');
   assert.deepEqual(migrateLayout(layout), layout);
+});
+
+test('unversioned 74HC595 migration matches the historical electrical layout', () => {
+  const oneRow = ['DS', 'SHCP', 'STCP', 'Q7S', 'VCC', 'GND'];
+  const connections = (layout: LabLayout) =>
+    Object.fromEntries(
+      resolveConnections(layout)
+        .wires.filter(({ part }) => part === 'chip')
+        .map(({ pin, fpga }) => [pin, fpga]),
+    );
+  for (const { label, hole, signals, footprint } of [
+    {
+      label: 'pass 5: only one row fits',
+      hole: 'e6',
+      signals: [['a6', '75']],
+      footprint: 'single',
+    },
+    {
+      label: 'one row with power and data',
+      hole: 'f6',
+      signals: [
+        ['h10', '3V3'],
+        ['j11', 'GND'],
+        ['h6', '75'],
+      ],
+      footprint: 'single',
+    },
+    {
+      label: 'one row powered by 5 V',
+      hole: 'f6',
+      signals: [
+        ['h10', '5V'],
+        ['j11', 'GND'],
+      ],
+      footprint: 'single',
+    },
+    {
+      label: 'pass 6: unrelated GPIO on the other half',
+      hole: 'f6',
+      signals: [
+        ['h10', '3V3'],
+        ['c7', '75'],
+      ],
+      footprint: 'single',
+    },
+    {
+      label: 'pass 7: power in c7/c8',
+      hole: 'f6',
+      signals: [
+        ['c7', '3V3'],
+        ['c8', 'GND'],
+      ],
+      footprint: 'double',
+    },
+    {
+      label: 'two rows with data and clock',
+      hole: 'f6',
+      signals: [
+        ['h6', '75'],
+        ['c6', '80'],
+        ['c7', '3V3'],
+        ['c8', 'GND'],
+      ],
+      footprint: 'double',
+    },
+    {
+      label: 'data alone works in either layout',
+      hole: 'f6',
+      signals: [['h6', '75']],
+      footprint: 'ambiguous',
+    },
+    {
+      label: 'both power pairs are possible',
+      hole: 'f6',
+      signals: [
+        ['h10', '3V3'],
+        ['j11', 'GND'],
+        ['c7', '3V3'],
+        ['c8', 'GND'],
+      ],
+      footprint: 'ambiguous',
+    },
+  ] as const) {
+    const saved: LabLayout = {
+      parts: [
+        { uid: 'bb', def: 'breadboard', x: 0, y: 0, turn: 0, opts: {} },
+        { uid: 'chip', def: 'sr595', x: 100, y: 100, turn: 0, opts: {}, mount: { on: 'bb', hole } },
+      ],
+      wires: signals.map(([contact, target], i) => ({
+        id: 'saved-' + i,
+        from: 'bb:' + contact,
+        to: 'board:' + target,
+      })),
+    };
+    // Before a691a40 the leads followed the catalog order. a691a40 split them 3 + 3.
+    const holes =
+      footprint === 'single'
+        ? oneRow.map((_, i) => hole[0] + (6 + i))
+        : ['f6', 'f7', 'f8', 'c6', 'c7', 'c8'];
+    const historical = {
+      parts: [saved.parts[0], { ...saved.parts[1], mount: undefined }],
+      wires: [
+        ...saved.wires,
+        ...oneRow.map((pin, i) => ({
+          id: 'historical-' + pin,
+          from: 'chip:' + pin,
+          to: 'bb:' + holes[i],
+        })),
+      ],
+    };
+    const migrated = migrateLayout(saved)!;
+    assert.deepEqual(connections(migrated), connections(historical), label);
+    assert.deepEqual(migrated.wires.slice(0, saved.wires.length), saved.wires, label);
+    assert.deepEqual(
+      migrated.parts[1].mount,
+      footprint === 'single' ? undefined : saved.parts[1].mount,
+      label,
+    );
+    assert.equal(!!migrated.parts[1].checkMount, footprint === 'ambiguous', label);
+    if (footprint !== 'single') assert.deepEqual(migrated.wires, saved.wires, label);
+    assert.deepEqual(migrateLayout(migrated), migrated, label);
+  }
 });
 
 test('an unrelated wire on the other half of the breadboard cannot redirect old sr595 power', () => {

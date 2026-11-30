@@ -114,7 +114,9 @@ export function checkSaylinxPins(
   const declaration = (signal: string) => {
     const indexed = /^(.*)\[(0|[1-9]\d*)\]$/.exec(signal);
     const port = byName.get(indexed?.[1] ?? signal);
-    if (!port?.range) return indexed ? undefined : port;
+    if (!port) return;
+    if (port.range === undefined) return port;
+    if (port.range === null) return indexed ? undefined : port;
     const bit = indexed ? Number(indexed[2]) - port.range.low : -1;
     if (bit >= 0 && bit < port.range.width) return port;
   };

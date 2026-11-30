@@ -92,9 +92,14 @@ export class UserStore {
       return saved;
     });
   }
-  delete(user: string, id: string) {
+  delete(user: string, id: string, previousRevision?: string) {
     return this.serialize(user, async () => {
-      await this.get(user, id);
+      const { revision } = await this.get(user, id);
+      if (revision !== previousRevision)
+        throw new RequestError(
+          'Проект изменён в другой вкладке. Откройте свежую версию перед удалением.',
+          409,
+        );
       await rm(this.filename(user, id));
     });
   }

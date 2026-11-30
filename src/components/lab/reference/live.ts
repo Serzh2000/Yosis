@@ -173,8 +173,8 @@ function busState(device: Device, view: Record<string, unknown>, base: DeviceSta
       return { ...base, displayOn: Boolean(view.on), intensity, matrix: digits };
     }
     case 'max7219': {
-      const intensity = (view.intensity as number | undefined) ?? 0;
-      const on = !view.shutdown;
+      const intensity = view.test ? 15 : ((view.intensity as number | undefined) ?? 0);
+      const on = Boolean(view.test || !view.shutdown);
       if (device.shape === 'bus-digits')
         return {
           ...base,
@@ -383,10 +383,9 @@ export function liveOf(runtime: LabRuntime | null, layout: LabLayout): Live {
       const value = inputOf(part, device);
       if (value !== undefined) inputs.set(part.uid, { value });
     }
-    for (const [pin, wires] of runtime.connections.netWires) {
-      const wire = runtime.connections.wires.find((item) => item.id === pin);
-      if (!wire || !wires.length) continue;
-      const target = runtime.targets.get(wire.fpga);
+    for (const { id: pin, fpga } of runtime.connections.wires) {
+      if (!runtime.connections.netWires.get(pin)?.length) continue;
+      const target = runtime.targets.get(fpga);
       const level = target && runtime.sim.values[target.net] ? 1 : 0;
       if (!values.has(pin)) values.set(pin, voltage(level * SUPPLY, level));
     }

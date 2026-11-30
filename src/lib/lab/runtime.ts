@@ -34,6 +34,8 @@ export interface LabPart {
   label?: string;
   /** Plugged into a breadboard: its pins are in neighbouring holes of one row, from `hole`. */
   mount?: Mount;
+  /** An unversioned 74HC595 mount could match either historical footprint. */
+  checkMount?: true;
   /** Saved properties (see the part's schema) and the state a running part keeps. */
   opts: Options;
 }

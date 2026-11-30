@@ -41,10 +41,10 @@ export async function uploadProject(project: Project, revision?: string): Promis
     body: JSON.stringify({ project: validateProject(project) }),
   });
 }
-export async function removeServerProject(id: string): Promise<void> {
+export async function removeServerProject(id: string, revision: string): Promise<void> {
   await requestVoid(
     `/api/projects/${id}`,
-    { method: 'DELETE' },
+    { method: 'DELETE', headers: { 'If-Match': revision } },
     t('Не удалось удалить проект на сервере.'),
   );
 }

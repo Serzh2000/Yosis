@@ -645,6 +645,11 @@ export function LabPanel({
 
   return (
     <section className="lab-workspace" aria-label={t('Лаборатория')}>
+      {layout.parts.some((part) => part.checkMount) && (
+        <div className="lab-error" role="alert">
+          {t('Проверь подключение регистра 74HC595.')}
+        </div>
+      )}
       <header className={`lab-toolbar ${toolsOpen ? 'more-open' : ''}`}>
         <div className="lab-run" role="group" aria-label={t('Ход времени')}>
           <button

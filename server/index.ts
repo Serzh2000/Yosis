@@ -166,7 +166,7 @@ export function createApp(
     ),
   );
   app.delete('/api/projects/:id', async (request, response) => {
-    await userStore.delete(response.locals.user, request.params.id);
+    await userStore.delete(response.locals.user, request.params.id, request.get('if-match'));
     response.status(204).end();
   });
   app.get('/api/progress', async (_request, response) =>

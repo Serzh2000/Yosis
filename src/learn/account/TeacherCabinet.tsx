@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { WireProgress } from '../../../shared/learn-sync';
+import { sha256Bytes } from '../../lib/programming-client';
+import { sessionStore, STORAGE_KEYS } from '../../lib/storage';
 import { t, translateServerMessage } from '../../lib/i18n';
 import { books } from '../content/books';
 import { flattenBook, type BookDef } from '../content/schema';
@@ -434,15 +436,37 @@ function AddStudents({
     skipped: { line: string; reason: string }[];
   } | null>(null);
   const [problem, setProblem] = useState('');
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(new Map<string, string>());
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    const lines = names
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const payload = JSON.stringify([lines, classId]);
+    const key = STORAGE_KEYS.bulkStudents(sha256Bytes(new TextEncoder().encode(payload)));
+    const requestId =
+      pending.current.get(key) ??
+      sessionStore.getItem(key) ??
+      Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+        byte.toString(16).padStart(2, '0'),
+      ).join('');
+    pending.current.set(key, requestId);
+    sessionStore.setItem(key, requestId);
     try {
-      setResult(await api.bulk(names, classId || null));
+      setResult(await api.bulk(names, classId || null, requestId));
+      pending.current.delete(key);
+      sessionStore.removeItem(key);
       setProblem('');
       setNames('');
       await onChanged();
     } catch (error) {
       setProblem(problemText(error));
+    } finally {
+      setBusy(false);
     }
   };
   return (
@@ -451,7 +475,13 @@ function AddStudents({
       <form className="acct-form" onSubmit={submit}>
         <label>
           <span>{t('Имена, по одному в строке')}</span>
-          <textarea value={names} onChange={(e) => setNames(e.target.value)} rows={5} required />
+          <textarea
+            value={names}
+            onChange={(e) => setNames(e.target.value)}
+            rows={5}
+            disabled={busy}
+            required
+          />
           <small>
             {t(
               'Логины и временные пароли придумает сервер. Настоящие фамилии вписывать не обязательно: подойдёт «Аня К.».',
@@ -460,7 +490,7 @@ function AddStudents({
         </label>
         <label>
           <span>{t('Класс')}</span>
-          <select value={classId} onChange={(e) => setClassId(e.target.value)}>
+          <select value={classId} onChange={(e) => setClassId(e.target.value)} disabled={busy}>
             <option value="">{t('Без класса')}</option>
             {overview.classes.map((group) => (
               <option key={group.id} value={group.id}>
@@ -469,7 +499,7 @@ function AddStudents({
             ))}
           </select>
         </label>
-        <button type="submit" className="acct-btn primary">
+        <button type="submit" className="acct-btn primary" disabled={busy}>
           {t('Создать учеников')}
         </button>
       </form>

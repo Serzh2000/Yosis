@@ -208,6 +208,11 @@ export function benchStepHolds(step: BenchLessonSpec['steps'][number], state: Be
       );
       return pads.every((pad) => pad !== undefined) && new Set(pads).size === required.length;
     });
+  if (step.check === 'pins' && step.part === 'led')
+    return (
+      new Set(wires.map((wire) => wire.part)).size >= step.count &&
+      new Set(wires.map((wire) => wire.fpga)).size >= step.count
+    );
   if (step.check === 'pins')
     return [...owners].some((owner) => {
       const connected = wires.filter((wire) => wire.part === owner);

@@ -1,19 +1,40 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Download, ExternalLink, Usb, Workflow } from 'lucide-react';
 import type { Project } from '../../shared/types';
 import { SAYLINX_RBF_BYTES, type SaylinxBuildResult } from '../../shared/saylinx-programming';
-import { download as downloadArtifact, request } from '../lib/api';
+import { ApiError, download as downloadArtifact, request } from '../lib/api';
 import { USB_BLASTER_FILTER, UsbBlasterWebUsbTransport } from '../lib/usbblaster-webusb';
 import type { WebUsbDevice } from '../lib/ftdi-webusb';
 import type { ProgrammingProgress } from '../lib/gowin-jtag';
 import { t } from '../lib/i18n';
 import { pollJob } from '../lib/job-client';
-import { sha256 } from '../lib/programming-client';
+import { sha256, sha256Bytes } from '../lib/programming-client';
 import { downloadBlob } from '../lib/projects';
 import { SaylinxJtag } from '../lib/saylinx-jtag';
 import { quartusProjectFiles, saylinxSchematic } from '../lib/saylinx';
 
+import { localStore, STORAGE_KEYS } from '../lib/storage';
+
 const builds = '/api/saylinx/builds';
+const submitting = new Map<string, Promise<SaylinxBuildResult>>();
+
+function submitBuild(key: string, project: Project) {
+  const existing = submitting.get(key);
+  if (existing) return existing;
+  // Capture the id even if the build panel unmounts during the POST.
+  const pending = request<SaylinxBuildResult>(builds, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ project }),
+  })
+    .then((result) => {
+      localStore.setItem(key, result.id);
+      return result;
+    })
+    .finally(() => submitting.delete(key));
+  submitting.set(key, pending);
+  return pending;
+}
 const active = (job: SaylinxBuildResult) => job.status === 'queued' || job.status === 'running';
 const webUsb = () =>
   (
@@ -46,7 +67,13 @@ export function SaylinxProgramming({ project }: { project: Project }) {
   useLayoutEffect(() => {
     currentSource.current = source;
   }, [source]);
-  useLayoutEffect(() => () => work.current?.abort(), []);
+  useLayoutEffect(
+    () => () => {
+      work.current?.abort();
+      work.current = null;
+    },
+    [],
+  );
 
   useEffect(() => {
     const check = new AbortController();
@@ -64,7 +91,7 @@ export function SaylinxProgramming({ project }: { project: Project }) {
     return () => check.abort();
   }, [healthRetry]);
 
-  function begin(kind: 'build' | 'usb') {
+  const begin = useCallback((kind: 'build' | 'usb') => {
     if (work.current) return;
     const controller = new AbortController();
     work.current = controller;
@@ -72,48 +99,68 @@ export function SaylinxProgramming({ project }: { project: Project }) {
     setError('');
     setProgress(undefined);
     return controller;
-  }
+  }, []);
 
-  function end(controller: AbortController) {
+  const end = useCallback((controller: AbortController) => {
     if (work.current !== controller) return;
     work.current = null;
     if (!controller.signal.aborted) setOperation(undefined);
-  }
+  }, []);
 
-  async function build() {
-    const controller = begin('build');
-    if (!controller) return;
-    const { signal } = controller;
-    setImage(undefined);
-    setJob(undefined);
-    try {
-      let result = await request<SaylinxBuildResult>(builds, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ project }),
-        signal,
-      });
-      const endpoint = `${builds}/${result.id}`;
-      setJob(result);
-      while (active(result)) {
-        await new Promise((resolve) => setTimeout(resolve, 850));
-        result = await pollJob(endpoint, result, signal);
+  const buildKey = useMemo(
+    () => STORAGE_KEYS.saylinxBuild(sha256Bytes(new TextEncoder().encode(source))),
+    [source],
+  );
+  const build = useCallback(
+    async (project: Project, resume = false) => {
+      const saved = resume ? localStore.getItem(buildKey) : null;
+      const pending = resume ? submitting.get(buildKey) : undefined;
+      if (resume && !saved && !pending) return;
+      const controller = begin('build');
+      if (!controller) return;
+      const { signal } = controller;
+      setImage(undefined);
+      setJob(undefined);
+      try {
+        let result = await (saved
+          ? request<SaylinxBuildResult>(`${builds}/${encodeURIComponent(saved)}`, { signal })
+          : (pending ?? submitBuild(buildKey, project)));
+        signal.throwIfAborted();
+        const endpoint = `${builds}/${result.id}`;
         setJob(result);
+        while (active(result)) {
+          await new Promise((resolve) => setTimeout(resolve, 850));
+          signal.throwIfAborted();
+          result = await pollJob(endpoint, result, signal);
+          setJob(result);
+        }
+        if (result.status !== 'success') {
+          localStore.removeItem(buildKey);
+          throw new Error(result.error || result.stage);
+        }
+        const bytes = await downloadArtifact(`${endpoint}/artifacts/design.rbf`, { signal });
+        if (bytes.length !== SAYLINX_RBF_BYTES)
+          throw new Error(t('Quartus вернул битстрим неожиданного размера.'));
+        const hash = await sha256(bytes);
+        if (hash !== result.sha256) throw new Error(t('Контрольная сумма битстрима не совпала.'));
+        signal.throwIfAborted();
+        setImage({ source, bytes });
+      } catch (cause) {
+        if (!signal.aborted) {
+          if (resume && cause instanceof ApiError && cause.status === 404)
+            localStore.removeItem(buildKey);
+          else setError(cause instanceof Error ? cause.message : String(cause));
+        }
+      } finally {
+        end(controller);
       }
-      if (result.status !== 'success') throw new Error(result.error || result.stage);
-      const bytes = await downloadArtifact(`${endpoint}/artifacts/design.rbf`, { signal });
-      if (bytes.length !== SAYLINX_RBF_BYTES)
-        throw new Error(t('Quartus вернул битстрим неожиданного размера.'));
-      const hash = await sha256(bytes);
-      if (hash !== result.sha256) throw new Error(t('Контрольная сумма битстрима не совпала.'));
-      signal.throwIfAborted();
-      setImage({ source, bytes });
-    } catch (cause) {
-      if (!signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      end(controller);
-    }
-  }
+    },
+    [begin, end, buildKey, source],
+  );
+
+  useEffect(() => {
+    void build(project, true);
+  }, [build, project]);
 
   async function runJtag(action: 'select' | 'program') {
     const controller = begin('usb');
@@ -191,7 +238,7 @@ export function SaylinxProgramming({ project }: { project: Project }) {
             type="button"
             className="button"
             disabled={!!operation || (!available && !demoOnly)}
-            onClick={() => void build()}
+            onClick={() => void build(project)}
           >
             <Workflow size={16} aria-hidden="true" />
             {t('Собрать битстрим')}

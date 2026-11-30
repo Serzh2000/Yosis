@@ -85,11 +85,18 @@ interface Session {
   userId: string;
   expiresAt: number;
 }
+interface BulkReceipt {
+  key: string;
+  payload: string;
+  issued: { id: string; salt: string; displayName: string }[];
+  skipped: { line: string; reason: string }[];
+}
 interface Data {
   version: number;
   users: User[];
   sessions: Session[];
   classes: ClassGroup[];
+  bulk?: BulkReceipt[];
 }
 
 const sha256 = (value: string) => crypto.createHash('sha256').update(value).digest('hex');
@@ -155,7 +162,8 @@ const count = (raw: unknown, max: number): number => {
 /** Builds a clean attempt from a request body; throws when the page is unknown. */
 export function sanitizeAttempt(raw: unknown, now = Date.now()): Attempt {
   const body = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
-  const total = count(body.total, 1000);
+  const serviceError = body.outcome === 'service-error';
+  const total = serviceError ? 0 : count(body.total, 1000);
   const failed = Math.min(count(body.failed, 1000), total);
   const at = body.at;
   const attempt: Attempt = {
@@ -166,6 +174,7 @@ export function sanitizeAttempt(raw: unknown, now = Date.now()): Attempt {
     total,
     failed,
     solved: false,
+    ...(serviceError ? { outcome: 'service-error' as const } : {}),
   };
   if (typeof body.id === 'string' && /^[a-f0-9]{32}$/.test(body.id)) attempt.id = body.id;
   const error = attemptText(body.error, ATTEMPT_DETAIL_MAX);
@@ -216,7 +225,15 @@ export function migrateData(raw: unknown): Data {
       typeof item.userId === 'string' &&
       Number.isFinite(item.expiresAt),
   );
-  return { version: DATA_VERSION, users, sessions, classes };
+  const bulk = list<BulkReceipt>(source.bulk).filter(
+    (item) =>
+      item &&
+      typeof item.key === 'string' &&
+      typeof item.payload === 'string' &&
+      Array.isArray(item.issued) &&
+      Array.isArray(item.skipped),
+  );
+  return { version: DATA_VERSION, users, sessions, classes, ...(bulk.length ? { bulk } : {}) };
 }
 
 export class AccountStore {
@@ -248,12 +265,12 @@ export class AccountStore {
       session.expiresAt = Math.min(session.expiresAt, limit);
   }
 
-  private change<T>(apply: (draft: Data) => T): Promise<T> {
+  private change<T>(apply: (draft: Data) => T | Promise<T>): Promise<T> {
     const operation = this.writing
       .catch(() => {})
       .then(async () => {
         const draft = structuredClone(this.data);
-        const result = apply(draft);
+        const result = await apply(draft);
         if (this.file) {
           await mkdir(path.dirname(this.file), { recursive: true });
           const temp = `${this.file}.${process.pid}.tmp`;
@@ -382,6 +399,74 @@ export class AccountStore {
         throw new AccountError(400, 'Такого класса нет.');
       draft.users.push(user);
       return user;
+    });
+  }
+
+  addStudents(teacherId: string, requestId: string, lines: string[], classId: string | null) {
+    const key = sha256(teacherId + ':' + requestId);
+    const payload = sha256(JSON.stringify([lines, classId]));
+    // Only the requester can regenerate these passwords. The receipt keeps no password or key.
+    const passwordFor = (id: string) =>
+      crypto
+        .createHmac('sha256', requestId)
+        .update(teacherId + ':' + id)
+        .digest('base64url')
+        .replace(/[-_]/g, '')
+        .slice(0, 12);
+    return this.change(async (draft) => {
+      const receipts = (draft.bulk ??= []);
+      let receipt = receipts.find((item) => item.key === key);
+      if (receipt && receipt.payload !== payload)
+        throw new AccountError(409, 'Этот запрос уже использован для другого списка учеников.');
+      if (!receipt) {
+        if (classId && !draft.classes.some((group) => group.id === classId))
+          throw new AccountError(400, 'Такого класса нет.');
+        receipt = { key, payload, issued: [], skipped: [] };
+        const taken = new Set(draft.users.map((user) => user.login.toLowerCase()));
+        for (const line of lines) {
+          let displayName: string;
+          try {
+            displayName = validateDisplayName(line);
+          } catch (error) {
+            if (!(error instanceof AccountError)) throw error;
+            receipt.skipped.push({ line: line.slice(0, 60), reason: error.message });
+            continue;
+          }
+          const id = crypto.randomUUID();
+          const login = suggestLogin(displayName, (candidate) => taken.has(candidate));
+          const { salt, hash } = await hashPassword(passwordFor(id));
+          draft.users.push({
+            id,
+            displayName,
+            login,
+            salt,
+            hash,
+            role: 'student',
+            classId,
+            createdAt: Date.now(),
+            mustChangePassword: true,
+            books: {},
+            attempts: [],
+          });
+          taken.add(login);
+          receipt.issued.push({ id, salt, displayName });
+        }
+        receipts.push(receipt);
+      }
+      const skipped = [...receipt.skipped];
+      const created = receipt.issued.flatMap(({ id, salt, displayName }) => {
+        const user = draft.users.find((item) => item.id === id);
+        if (user?.salt === salt && user.mustChangePassword)
+          return [
+            { id, displayName: user.displayName, login: user.login, password: passwordFor(id) },
+          ];
+        skipped.push({
+          line: displayName,
+          reason: 'Временный пароль уже изменён или ученик удалён.',
+        });
+        return [];
+      });
+      return { created, skipped };
     });
   }
 
@@ -883,7 +968,7 @@ export function createAccountsRouter(
   router.post(
     '/teacher/students/bulk',
     wrap(async (req, res) => {
-      requireTeacher(req);
+      const teacher = requireTeacher(req);
       const input = body(req);
       const lines = (typeof input.names === 'string' ? input.names : '')
         .split(/\r?\n/)
@@ -892,29 +977,13 @@ export function createAccountsRouter(
       if (!lines.length) throw new AccountError(400, 'Впишите хотя бы одно имя.');
       if (lines.length > 100)
         throw new AccountError(400, 'За один раз можно добавить до 100 учеников.');
-      const classId = classIdOf(input.classId);
-      const created: { id: string; displayName: string; login: string; password: string }[] = [];
-      const skipped: { line: string; reason: string }[] = [];
-      for (const line of lines) {
-        try {
-          const displayName = validateDisplayName(line);
-          const login = suggestLogin(displayName, (candidate) =>
-            Boolean(store.findByLogin(candidate)),
-          );
-          const password = generatePassword();
-          const user = await store.createUser('student', displayName, login, password, {
-            classId,
-            mustChangePassword: true,
-          });
-          created.push({ id: user.id, displayName, login, password });
-        } catch (error) {
-          skipped.push({
-            line: line.slice(0, 60),
-            reason: error instanceof AccountError ? error.message : 'Не удалось создать.',
-          });
-        }
-      }
-      res.status(201).json({ created, skipped });
+      const requestId = input.requestId;
+      if (typeof requestId !== 'string' || !/^[0-9a-f]{32}$/.test(requestId))
+        throw new AccountError(400, 'Неверный идентификатор запроса.');
+      if (input.classId != null && typeof input.classId !== 'string')
+        throw new AccountError(400, 'Такого класса нет.');
+      const classId = input.classId || null;
+      res.status(201).json(await store.addStudents(teacher.id, requestId, lines, classId));
     }),
   );
 

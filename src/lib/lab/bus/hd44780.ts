@@ -47,19 +47,26 @@ export class Hd44780 {
     }
   }
 
+  status(cycle: number): number {
+    return (cycle < this.busyUntil ? 0x80 : 0) | this.address;
+  }
+
   byte(rs: number, value: number, cycle: number) {
-    if (this.checking && cycle < this.busyUntil) this.tooFast++;
+    const startupFunctionSet = !this.checking && !rs && (value & 0xe0) === 0x20;
+    if (!startupFunctionSet && cycle < this.busyUntil) {
+      this.tooFast++;
+      return;
+    }
+    if (!startupFunctionSet) this.checking = true;
     this.rev++;
     if (rs) {
       this.write(value);
-      this.busyUntil = cycle + us(37 * 0.9);
+      this.busyUntil = cycle + us(37);
       return;
     }
     this.command(value);
     const slow = value === 0x01 || (value & 0xfe) === 0x02;
-    this.busyUntil = cycle + (slow ? ms(1.52 * 0.9) : us(37 * 0.9));
-    // The 8-bit function sets of the start-up need longer waits that are not checked.
-    if (value > 0x3f || (value & 0xf0) === 0x00) this.checking = true;
+    this.busyUntil = cycle + (slow ? ms(1.52) : us(37));
   }
 
   private command(value: number) {

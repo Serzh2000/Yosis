@@ -271,3 +271,24 @@ test('a missing English chunk leaves the textbook usable and the retry restores 
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(retry).toHaveCount(0);
 });
+
+test('the course keeps an explicitly selected language through navigation and reload', async ({
+  page,
+}) => {
+  await accounts(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get: () => {
+        throw new DOMException('Storage blocked', 'SecurityError');
+      },
+    });
+  });
+  await page.goto('/learn?lang=en');
+  await expect(page).toHaveURL(/\/learn\/[^/]+\/[^/]+\?lang=en$/);
+  const start = page.url();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => page.url()).not.toBe(start);
+  await expect(page).toHaveURL(/\?lang=en$/);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+});

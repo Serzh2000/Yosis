@@ -190,10 +190,35 @@ class NumberDisplay extends Device {
 
 /** Two back-to-back LEDs on two pins: current flows, and one colour shows, when they differ. */
 class Bicolor extends Device {
-  protected update() {
-    // Lit shares assume the two pins switch independently, which is exact for steady levels.
-    const [p, n] = [this.duty[0], this.duty[1]];
-    this.view = { b: [this.probes[0] ? p * (1 - n) : 0, this.probes[1] ? n * (1 - p) : 0] };
+  private levels = [0, 0];
+  private litCycles = [0, 0];
+  private since = 0;
+
+  start() {
+    this.levels = this.pins.map((_, pin) => this.level(pin));
+    this.since = this.host.cycle();
+  }
+  private activeColor() {
+    if (this.levels[0] === this.levels[1]) return -1;
+    return this.levels[0] ? 0 : 1;
+  }
+  private collect(cycle: number) {
+    const color = this.activeColor();
+    if (color >= 0) this.litCycles[color] += cycle - this.since;
+    this.since = cycle;
+  }
+  pinChanged(pin: number, level: 0 | 1, cycle: number) {
+    this.collect(cycle);
+    this.levels[pin] = level;
+  }
+  protected update(cycle: number, elapsed: number) {
+    this.collect(cycle);
+    this.view = {
+      b: this.litCycles.map((cycles, color) =>
+        elapsed > 0 ? cycles / elapsed : Number(this.activeColor() === color),
+      ),
+    };
+    this.litCycles.fill(0);
   }
 }
 

@@ -165,7 +165,13 @@ test('server project storage separates users, checks stable identity and rejects
     await assert.rejects(store.save('alice', '../escape', project));
     await store.saveProgress('alice', { course: { lesson: 'led', completed: ['welcome'] } });
     assert.equal(await store.progress('bob'), null);
-    await store.delete('alice', id);
+    await assert.rejects(
+      store.delete('alice', id, saved.revision),
+      (error) => error instanceof RequestError && error.status === 409,
+    );
+    await assert.rejects(store.delete('alice', id), { status: 409 });
+    assert.equal((await store.get('alice', id)).revision, updated.revision);
+    await store.delete('alice', id, updated.revision);
     await assert.rejects(
       store.save('alice', id, updated.project, updated.revision),
       (error) => error instanceof RequestError && error.status === 409,

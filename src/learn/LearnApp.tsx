@@ -1,4 +1,4 @@
-import { t } from '../lib/i18n';
+import { t, withUrlLanguage } from '../lib/i18n';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Cpu, GraduationCap, Workflow } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme';
@@ -82,7 +82,7 @@ function Lesson({ owner }: { owner: string | null }) {
   // The address follows the page, and the page is remembered for next time.
   useEffect(() => {
     const path = learnRoutePath(route);
-    if (location.pathname !== path) history.replaceState(null, '', path);
+    if (location.pathname !== path) history.replaceState(null, '', withUrlLanguage(path));
     saveCurrent(route, storage);
     savePlace(route.bookId, route.pageId, storage);
     document.title = `${current.lesson?.title ?? book.title} — Logra`;
@@ -97,7 +97,7 @@ function Lesson({ owner }: { owner: string | null }) {
   }, [storage, place]);
   const go = useCallback((bookId: string, pageId: string) => {
     setRoute({ bookId, pageId });
-    history.pushState(null, '', learnRoutePath({ bookId, pageId }));
+    history.pushState(null, '', withUrlLanguage(learnRoutePath({ bookId, pageId })));
   }, []);
   const goPage = useCallback((pageId: string) => go(book.id, pageId), [go, book.id]);
 
@@ -190,6 +190,7 @@ function Lesson({ owner }: { owner: string | null }) {
         total: result.total,
         failed: result.failed,
         detail: result.detail || undefined,
+        outcome: result.outcome,
         code: result.code,
       });
       if (result.total > 0 && result.failed === 0) taskDone(page.id);

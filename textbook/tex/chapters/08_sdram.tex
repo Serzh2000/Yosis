@@ -126,7 +126,7 @@ $4 \text{ банка} \times 2048 \text{ строк} \times 256 \text{ стол�
 
 \textbf{В Logra.} Вкладка «Код»: модуль с \code{input [20:0] addr} и \code{output [1:0] ba, output [10:0] row, output [7:0] col}; строка \code{assign \{ba, row, col\} = addr;}.
 
-\textbf{Ожидаемый результат.} Для \code{addr = 0x1FFFFF} получается \code{ba = 3}, \code{row = 0x7FF}, \code{col = 0xFF}; для \code{addr = 0x000100} --- \code{ba = 0}, \code{row = 0}, \code{col = 0x00} и \code{row = 1} (следующая строка).
+\textbf{Ожидаемый результат.} Для \code{addr = 0x1FFFFF} получается \code{ba = 3}, \code{row = 0x7FF}, \code{col = 0xFF}; для \code{addr = 0x000100} --- \code{ba = 0}, \code{row = 1}, \code{col = 0x00}.
 
 \textbf{Как проверить.} Диаграммы: задайте несколько адресов и сверьте поля; на RTL нет ни одного вентиля --- только провода, это переименование битов.
 

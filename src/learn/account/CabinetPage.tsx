@@ -1,4 +1,4 @@
-import { t } from '../../lib/i18n';
+import { t, withUrlLanguage } from '../../lib/i18n';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTheme } from '../../hooks/useTheme';
 import type { WireProgress } from '../../../shared/learn-sync';
@@ -36,7 +36,7 @@ export function CabinetFrame({
   return (
     <div className="mcu-studio acct-page">
       <header className="acct-top">
-        <a className="acct-back" href="/learn">
+        <a className="acct-back" href={withUrlLanguage('/learn')}>
           {t('← К учебнику')}
         </a>
         <h1>{title}</h1>
@@ -48,7 +48,7 @@ export function CabinetFrame({
               className="acct-link"
               onClick={() =>
                 void account.signOut().then((ok) => {
-                  if (ok) location.href = '/learn';
+                  if (ok) location.href = withUrlLanguage('/learn');
                 })
               }
             >
@@ -121,7 +121,7 @@ function StudentCabinet() {
           {placeBook.title}
           {placeLesson ? `: ${placeLesson.title}` : ''}
         </p>
-        <a className="acct-primary as-link" href={learnRoutePath(place)}>
+        <a className="acct-primary as-link" href={withUrlLanguage(learnRoutePath(place))}>
           {t('Продолжить с этого места')}
         </a>
       </section>
@@ -207,7 +207,7 @@ function Body({ view }: { view: CabinetView }) {
       ) : (
         <section className="acct-card">
           <p>{t('Кабинет учителя доступен только учителю.')}</p>
-          <a className="acct-link" href="/learn/cabinet">
+          <a className="acct-link" href={withUrlLanguage('/learn/cabinet')}>
             {t('Мой кабинет')}
           </a>
         </section>
@@ -217,7 +217,7 @@ function Body({ view }: { view: CabinetView }) {
       account.user.role === 'teacher' ? (
         <section className="acct-card">
           <p>{t('Ты вошёл как учитель.')}</p>
-          <a className="acct-primary as-link" href="/learn/teacher">
+          <a className="acct-primary as-link" href={withUrlLanguage('/learn/teacher')}>
             {t('Открыть кабинет учителя')}
           </a>
         </section>

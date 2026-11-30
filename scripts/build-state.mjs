@@ -106,7 +106,12 @@ export async function buildIsCurrent(root, fingerprint) {
     const assets = JSON.parse(
       await readFile(path.join(root, 'dist', '.vite', 'manifest.json'), 'utf8'),
     );
+    if (assets['index.html']?.isEntry !== true || !/\.m?js$/.test(assets['index.html'].file))
+      return false;
     for (const entry of Object.values(assets)) {
+      for (const dependency of [...(entry.imports ?? []), ...(entry.dynamicImports ?? [])]) {
+        if (!Object.hasOwn(assets, dependency)) return false;
+      }
       for (const name of [entry.file, ...(entry.css ?? []), ...(entry.assets ?? [])]) {
         if (typeof name !== 'string' || !name || path.isAbsolute(name) || name.includes('..'))
           return false;

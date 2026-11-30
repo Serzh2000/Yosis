@@ -208,6 +208,14 @@ test('parallel displays use their configured digits and address each decimal poi
   dots.length = 0;
   segmentScreen('red', 4, true).paint({ powered: true, displayOn: true, matrix: [0, 0x80] }, []);
   assert.deepEqual(dots, [1, 1]);
+  for (let intensity = 0; intensity <= 15; intensity++) {
+    dots.length = 0;
+    segmentScreen('red', 2, false, 15).paint(
+      { powered: true, displayOn: true, matrix: [0, 0x80], intensity },
+      [],
+    );
+    assert.deepEqual(dots, [0.08, 0.45 + 0.55 * (intensity / 15)]);
+  }
 });
 
 test('all Tang supply contacts are selectable and contacts on one rail share a net', () => {
@@ -369,4 +377,13 @@ test('clearing highlights releases geometries and both material types', () => {
   assert.equal(disposed, 4);
   disposeBoardMarks(group);
   assert.equal(disposed, 4);
+});
+
+test('all copper pads of a loose 12-LED ring fit on the annulus', () => {
+  const layout = partLayout(circuitPart(part('ring', { pixels: 12 })));
+  assert.equal(layout.pins.length, 14);
+  for (const pad of layout.pins) {
+    const radial = Math.hypot(pad.x - layout.center.x, pad.z - (layout.center.z - 4));
+    assert.ok(radial - 1.35 >= 12.5 && radial + 1.35 <= 19, pad.label);
+  }
 });

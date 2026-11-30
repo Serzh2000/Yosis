@@ -137,7 +137,7 @@ export function movePart(
   mount: Mount | null,
 ): LabLayout {
   return mapParts(layout, [uid], (part) => {
-    const { mount: _old, ...loose } = part;
+    const { mount: _old, checkMount: _checkMount, ...loose } = part;
     return mount ? { ...loose, x, y, mount } : { ...loose, x, y };
   });
 }

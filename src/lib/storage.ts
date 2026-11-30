@@ -15,6 +15,8 @@ export const STORAGE_KEYS = {
   legacyCurrentProject: 'yosis.current.v1',
   /** sessionStorage: последняя сборка текущей вкладки, `{id, snapshot}`. */
   lastBuild: 'yosis.build.v1',
+  saylinxBuild: (sourceHash: string) => `yosis.saylinx-build.v1.${sourceHash}`,
+  bulkStudents: (payloadHash: string) => `yosis.bulk-students.v1.${payloadHash}`,
   /** sessionStorage: последнее размещение на кристалле, `{id, project}`. */
   physicalJob: 'yosis.physical.v1',
   /** localStorage: пройденные уроки (`LessonsPanel`), массив идентификаторов. */

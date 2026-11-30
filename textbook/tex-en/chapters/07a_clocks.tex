@@ -182,10 +182,11 @@ unlucky value gets straight into the logic, the circuit breaks.
 \subsection{The Two-Flip-Flop Synchronizer}
 
 A simple solution is to pass the signal through a chain of \emph{two}
-flip-flops in the receiving domain. The first one may become metastable, but
-it has a whole clock cycle to ``decide,'' and the second one receives an
-already stable value. The probability that metastability survives a whole
-clock cycle is negligibly small.
+flip-flops in the receiving domain. The first one may become metastable.
+It has almost a full clock cycle to settle. If metastability persists,
+the second flip-flop may also sample an unstable value. Two stages reduce
+the probability of failure. Reliability is measured by the mean time
+between failures (MTBF).
 
 \vfile{\codepath/10_clocks/sync2ff.v}{code/10\_clocks/sync2ff.v}
 

@@ -2,7 +2,7 @@ import type { Project } from './types';
 
 type PortRange = { low: number; width: number };
 type PortSignal = { name: string; direction: 'input' | 'output' | 'inout' };
-type PortDeclaration = PortSignal & { range: PortRange | null; conditional?: true };
+type PortDeclaration = PortSignal & { range: PortRange | null | undefined; conditional?: true };
 
 const conditions =
   /(?<!\x60)\x60(?:(ifdef|ifndef|elsif)\b[^\S\r\n]+[A-Za-z_][\w$]*|(else|endif)\b)/g;
@@ -80,7 +80,7 @@ export function inspectPortDeclarations(project: Project) {
     const ports: PortDeclaration[] = [];
     let direction: PortSignal['direction'] | null = null;
     let conditionalDirection = false;
-    let range: PortRange | null = null;
+    let range: PortDeclaration['range'] = null;
     let complete = true;
     for (const raw of items) {
       let scanned = 0;
@@ -104,11 +104,8 @@ export function inspectPortDeclarations(project: Project) {
         const bracket = /^(?:(?:wire|reg|logic|signed|unsigned)\s+)*(\[[^\]]*\])?/.exec(item);
         item = item.slice(bracket ? bracket[0].length : 0).trim();
         if (bracket?.[1]) {
-          range = numericRange(bracket[1]);
-          if (!range) {
-            complete = false;
-            direction = null;
-          }
+          range = numericRange(bracket[1]) ?? undefined;
+          if (!range) complete = false;
         }
       }
       const name = /^([A-Za-z_][A-Za-z0-9_$]*)\s*(?:=.*)?$/s.exec(item);
@@ -137,8 +134,8 @@ export function parsePortDeclarations(project: Project): PortDeclaration[] | nul
 export function expandPortDeclarations(ports: PortDeclaration[]): PortSignal[] {
   const signals: PortSignal[] = [];
   for (const { name, direction, range } of ports) {
-    if (!range) signals.push({ name, direction });
-    else
+    if (range === null) signals.push({ name, direction });
+    else if (range)
       for (let bit = 0; bit < range.width; bit++)
         signals.push({ name: `${name}[${range.low + bit}]`, direction });
   }

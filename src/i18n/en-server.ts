@@ -3,6 +3,13 @@
  * текст из `server/` и `shared/`; сообщения со значениями разбирает `server-patterns.ts`.
  */
 export const server: Record<string, string> = {
+  'Этот запрос уже использован для другого списка учеников.':
+    'This request was already used for a different student list.',
+  'Временный пароль уже изменён или ученик удалён.':
+    'The temporary password has been changed or the student was removed.',
+  'Неверный идентификатор запроса.': 'Invalid request ID.',
+  'Проект изменён в другой вкладке. Откройте свежую версию перед удалением.':
+    'The project changed in another tab. Open the latest version before deleting it.',
   // Клиентские сообщения о сбоях запросов
   'Ошибка сервиса: {status}': 'Service error: {status}',
   'Не удалось сохранить прогресс на сервере.': 'Could not save the progress on the server.',

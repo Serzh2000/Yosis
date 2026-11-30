@@ -64,16 +64,20 @@ export function DebuggerInstaller({ disabled, closeUart, onBusy, onInstalled, on
     abort = useRef<AbortController | null>(null);
   const journal = useRef<RomTranscript | null>(null),
     fileInput = useRef<HTMLInputElement>(null);
+  const restoreSelection = useRef(0);
   async function chooseRestoreFile(file: File | undefined) {
     if (fileInput.current) fileInput.current.value = '';
     if (!file) return;
+    const selection = ++restoreSelection.current;
     setError('');
     setRestoreFile(null);
     try {
       if (file.size > 16 * 1024 * 1024) throw new Error(t('Файл больше flash BL616.'));
-      setRestoreFile(await readBackupFile(file.name, new Uint8Array(await file.arrayBuffer())));
+      const backup = await readBackupFile(file.name, new Uint8Array(await file.arrayBuffer()));
+      if (mounted.current && selection === restoreSelection.current) setRestoreFile(backup);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (mounted.current && selection === restoreSelection.current)
+        setError(cause instanceof Error ? cause.message : String(cause));
     }
   }
   useEffect(() => {

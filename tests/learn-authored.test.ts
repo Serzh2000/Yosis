@@ -186,10 +186,10 @@ test('a bench check counts parts and joined pins as it says', () => {
   assert.equal(benchStepHolds({ text: '', check: 'placed', part: 'led', count: 3 }, state), false);
   assert.equal(benchStepHolds({ text: '', check: 'wired', part: 'led', count: 1 }, state), true);
   assert.equal(benchStepHolds({ text: '', check: 'wired', part: 'led', count: 2 }, state), false);
-  assert.equal(benchStepHolds({ text: '', check: 'pins', part: 'led', count: 2 }, state), true);
+  assert.equal(benchStepHolds({ text: '', check: 'pins', part: 'led', count: 2 }, state), false);
   const check = () => benchStepHolds({ text: '', check: 'pins', part: 'led', count: 2 }, state);
   state.connections.wires[1] = { ...state.connections.wires[1], part: 'b', pin: 'A' };
-  assert.equal(check(), false, 'the same pin on two copies does not qualify');
+  assert.equal(check(), true, 'the same pin on two LED copies qualifies');
   state.connections.wires[1].part = 'a';
   assert.equal(check(), false, 'two wires on the same pin do not qualify');
 });
@@ -233,6 +233,24 @@ test('RGB credit requires all three signal pins on a single LED', () => {
   assert.deepEqual(holds(), [true, true]);
 });
 
+test('the two-LED lesson accepts two anodes on independent FPGA pads', () => {
+  const step = schematicBenchSpecs.find((spec) => spec.id === 'two-leds-circuit')!;
+  const layout: LabLayout = {
+    parts: ['a', 'b'].map((uid) => ({ uid, def: 'led', x: 0, y: 0, turn: 0, opts: {} })),
+    wires: [
+      { id: 'first', from: 'a:A', to: 'board:75' },
+      { id: 'second', from: 'b:A', to: 'board:80' },
+    ],
+  };
+  const result = () =>
+    step.steps.map((item) =>
+      benchStepHolds(item, { layout, connections: resolveConnections(layout) }),
+    );
+  assert.deepEqual(result(), [true, true, true]);
+  layout.wires[1].to = 'board:75';
+  assert.deepEqual(result(), [true, true, false]);
+});
+
 test('DIP credit requires four distinct FPGA contacts on one switch', () => {
   const layout: LabLayout = {
     parts: [{ uid: 'dip', def: 'dip', x: 0, y: 0, turn: 0, opts: {} }],
@@ -249,4 +267,7 @@ test('DIP credit requires four distinct FPGA contacts on one switch', () => {
   assert.equal(holds(), false);
   [75, 80, 15, 16].forEach((pin, i) => (layout.wires[i].to = 'board:' + pin));
   assert.equal(holds(), true);
+  layout.parts.push({ ...layout.parts[0], uid: 'other' });
+  layout.wires[3].from = 'other:4';
+  assert.equal(holds(), false, 'the four contacts must belong to the same DIP');
 });

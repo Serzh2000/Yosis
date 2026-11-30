@@ -100,7 +100,7 @@ test('startup reuses complete output, rebuilds source changes and missing assets
     );
     await writeFile(
       path.join(root, 'dist/.vite/manifest.json'),
-      JSON.stringify({ main: { file: 'main.js', css: ['main.css'] } }),
+      JSON.stringify({ 'index.html': { isEntry: true, file: 'main.js', css: ['main.css'] } }),
     );
     for (const name of [
       'dist/index.html',
@@ -111,7 +111,16 @@ test('startup reuses complete output, rebuilds source changes and missing assets
     ]) {
       await writeFile(path.join(root, name), 'built');
     }
+    const manifest = path.join(root, 'dist/.vite/manifest.json');
+    const entry = { isEntry: true, file: 'main.js', css: ['main.css'] };
     assert.equal(await buildIsCurrent(root, fingerprint), true);
+    await writeFile(manifest, '{}');
+    assert.equal(await buildIsCurrent(root, fingerprint), false, 'entry point is missing');
+    for (const type of ['imports', 'dynamicImports']) {
+      await writeFile(manifest, JSON.stringify({ 'index.html': { ...entry, [type]: ['chunk'] } }));
+      assert.equal(await buildIsCurrent(root, fingerprint), false, 'dependency is missing');
+    }
+    await writeFile(manifest, JSON.stringify({ 'index.html': entry }));
     await writeFile(path.join(root, 'public', 'firmware.bin'), 'firmware');
     assert.equal(
       await buildIsCurrent(root, fingerprint),

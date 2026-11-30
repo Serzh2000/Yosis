@@ -495,15 +495,23 @@ test('the teacher manages classes and learners and issues temporary passwords', 
     const bulk = await teacher.call('POST', '/api/teacher/students/bulk', {
       names: 'Иванова Анна\nИванова Анна\n\nПетров Пётр\nx',
       classId: group.id,
+      requestId: 'a'.repeat(32),
     });
     assert.equal(bulk.status, 201);
+    const replay = await teacher.call('POST', '/api/teacher/students/bulk', {
+      names: 'Иванова Анна\nИванова Анна\n\nПетров Пётр\nx',
+      classId: group.id,
+      requestId: 'a'.repeat(32),
+    });
+    assert.equal(replay.status, 201);
+    assert.deepEqual(replay.json, bulk.json);
     assert.deepEqual(
       bulk.json.created.map((item: { login: string }) => item.login),
       ['ivanova.anna', 'ivanova.anna2', 'petrov.petr'],
     );
     assert.equal(bulk.json.skipped.length, 1);
     const first = bulk.json.created[0];
-    assert.match(first.password, /^[A-Za-z0-9]{8}$/);
+    assert.match(first.password, /^[A-Za-z0-9]{12}$/);
 
     // The temporary password works and is flagged for a change; changing it clears the flag.
     const pupil = new Client(base);

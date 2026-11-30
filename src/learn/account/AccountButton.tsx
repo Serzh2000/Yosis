@@ -1,4 +1,4 @@
-import { t } from '../../lib/i18n';
+import { t, withUrlLanguage } from '../../lib/i18n';
 import { UserRound } from 'lucide-react';
 import { useAccount } from './AccountProvider';
 
@@ -20,7 +20,9 @@ export function AccountButton() {
       disabled={account.status === 'loading'}
       onClick={() => {
         if (account.user)
-          location.href = account.user.role === 'teacher' ? '/learn/teacher' : '/learn/cabinet';
+          location.href = withUrlLanguage(
+            account.user.role === 'teacher' ? '/learn/teacher' : '/learn/cabinet',
+          );
         else account.openAuth();
       }}
     >

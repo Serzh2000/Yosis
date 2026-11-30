@@ -25,20 +25,31 @@ function lcdView(lcd: Hd44780, extra: Record<string, unknown> = {}) {
 export class LcdI2c extends I2cDevice {
   readonly lcd = new Hd44780(this.params.columns as number, this.params.rows as number);
   private port = 0xff;
+  private statusLow = false;
   private address7 = option(this.opts, 'address', 0x27);
   address(address: number) {
     return address === this.address7;
   }
   write(byte: number, cycle: number) {
-    const fell = (this.port & 0x04) !== 0 && (byte & 0x04) === 0;
+    const previous = this.port;
+    const fell = (previous & 0x04) !== 0 && (byte & 0x04) === 0;
     this.port = byte;
     // The controller latches on the falling edge of E, and only when writing (RW low).
-    if (fell && !(byte & 0x02)) this.lcd.nibble(byte & 1, byte >> 4, cycle);
+    if (fell) {
+      if (!(byte & 0x02)) {
+        this.statusLow = false;
+        this.lcd.nibble(byte & 1, byte >> 4, cycle);
+      } else if ((previous & 0x03) === 0x02 && !this.lcd.eightBit) {
+        this.statusLow = !this.statusLow;
+      }
+    }
     return true;
   }
-  read() {
-    // Reading the expander returns the pins; the busy flag (D7) of the display is always clear.
-    return this.port & 0x7f;
+  read(cycle: number) {
+    if ((this.port & 0x07) !== 0x06) return this.port;
+    const status = this.lcd.status(cycle);
+    const nibble = this.statusLow ? (status & 0x0f) << 4 : status & 0xf0;
+    return this.port & (0x0f | nibble);
   }
   protected update() {
     this.view = lcdView(this.lcd, { backlight: (this.port & 0x08) !== 0 });

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { strFromU8, unzipSync } from 'fflate';
 
@@ -81,6 +82,31 @@ test('Saylinx build availability recovers after a health error', async ({ page }
   healthy = true;
   await retry.click();
   await expect(build).toBeEnabled();
+  let submissions = 0;
+  let resumed = 0;
+  const job = { id: 'saved-job', status: 'queued', stage: 'Quartus', logs: '' };
+  await page.route('**/api/saylinx/builds', (route) => {
+    submissions++;
+    return route.fulfill({ json: job });
+  });
+  await page.route('**/api/saylinx/builds/saved-job', (route) => {
+    resumed++;
+    return route.fulfill({ json: job });
+  });
+  await page.route('**/api/saylinx/builds/saved-job/status?*', (route) =>
+    route.fulfill({
+      json: { ...job, status: 'running', logs: '', nextLogOffset: 0, logReset: false },
+    }),
+  );
+  await build.click();
+  await expect
+    .poll(() => page.evaluate(() => Object.values(localStorage).includes('saved-job')))
+    .toBe(true);
+  await page.reload();
+  const connection = page.getByRole('tab', { name: 'Подключение', exact: true });
+  await connection.click();
+  await expect.poll(() => resumed).toBeGreaterThan(0);
+  expect(submissions).toBe(1);
 });
 
 test('create project, inspect RTL, simulate, place and reload the same workspace', async ({
@@ -391,4 +417,47 @@ test('reloading a page with a project open returns to the work, not to the proje
   await page.reload();
   await expect(page.getByRole('button', { name: /^Синтезировать/ })).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Проекты' })).not.toBeVisible();
+});
+
+test('a slow backup verification never replaces the latest selected file', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () {
+      if (this.name.startsWith('bl616-aaaaaaaaaaaa-'))
+        await new Promise<void>((resolve) => {
+          window.addEventListener('release-first-backup', () => resolve(), { once: true });
+        });
+      return original.call(this);
+    };
+    const digest = SubtleCrypto.prototype.digest;
+    let digests = 0;
+    SubtleCrypto.prototype.digest = async function (algorithm, data) {
+      const result = await digest.call(this, algorithm, data);
+      if (data.byteLength === 2 ** 19 && ++digests === 2)
+        document.documentElement.dataset.backupDigested = 'true';
+      return result;
+    };
+  });
+  await page.goto('/');
+  await dismissProjects(page);
+  await openRealBoardTabs(page);
+  await page.getByRole('tab', { name: 'Подключение', exact: true }).click();
+  await page.getByRole('button', { name: 'Отладчик', exact: true }).click();
+  const input = page.locator('.programming-setup input[type=file]');
+  const select = async (chipId: string, fill: number) => {
+    const buffer = Buffer.alloc(2 ** 19, fill);
+    const hash = createHash('sha256').update(buffer).digest('hex');
+    await input.setInputFiles({
+      name: 'bl616-' + chipId + '-' + hash + '.bin',
+      mimeType: 'application/octet-stream',
+      buffer,
+    });
+  };
+  await select('aaaaaaaaaaaa', 0x12);
+  await select('bbbbbbbbbbbb', 0x34);
+  const review = page.locator('.debugger-install-review');
+  await expect(review).toContainText('bbbbbbbbbbbb');
+  await page.evaluate(() => window.dispatchEvent(new Event('release-first-backup')));
+  await expect(page.locator('html')).toHaveAttribute('data-backup-digested', 'true');
+  await expect(review).toContainText('bbbbbbbbbbbb');
 });

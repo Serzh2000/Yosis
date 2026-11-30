@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { BusDevice } from '../src/lib/lab/bus/base';
+import { Ds1307 } from '../src/lib/lab/bus/i2c-devices';
+import { LcdI2c } from '../src/lib/lab/bus/lcd';
 import { Max7219, Mcp3008 } from '../src/lib/lab/bus/serial-devices';
 import { Ssd1306 } from '../src/lib/lab/bus/ssd1306';
 import { HcSr04 } from '../src/lib/lab/bus/sensors';
 import { partById } from '../src/lib/lab/catalog';
-import type { DeviceHost } from '../src/lib/lab/devices';
+import { createDevice, type DeviceHost } from '../src/lib/lab/devices';
 import type { LabProbe } from '../src/lib/lab/engine';
 import { LabRuntime, type LabLayout } from '../src/lib/lab/runtime';
 import { liveOf } from '../src/components/lab/reference/live';
@@ -150,4 +152,138 @@ test('SSD1306 starts in page mode and wraps its column and page in all three mod
   write(0x00, 0x20, 1, 0x21, 4, 5, 0x22, 1, 2);
   write(0x40, 6, 7, 8, 9, 10);
   assert.deepEqual(readWindow(), [10, 8, 7, 9]);
+});
+
+test('DS1307 preserves 12-hour mode through noon and midnight', () => {
+  for (const [hour, readback] of [
+    [0x51, 0x72],
+    [0x71, 0x52],
+    [0x61, 0x62],
+    [0x23, 0x00],
+  ]) {
+    const rtc = new Ds1307(partById.get('rtc-ds1307')!, {}, host);
+    rtc.begin(0);
+    for (const byte of [0, 0x59, 0x59, hour]) rtc.write(byte, 0);
+    rtc.begin(0);
+    rtc.write(2, 0);
+    assert.equal(rtc.read(), hour);
+    rtc.begin(27_000_000);
+    rtc.write(2, 27_000_000);
+    assert.equal(rtc.read(), readback);
+  }
+});
+
+test('HD44780 drops writes during clear and exposes BF via the PCF8574', () => {
+  const back = new LcdI2c(partById.get('lcd-i2c')!, {}, host);
+  back.lcd.nibble(0, 2, 0);
+  back.lcd.nibble(0, 0, 2000);
+  back.lcd.nibble(0, 1, 2001);
+  back.lcd.nibble(1, 4, 2010);
+  back.lcd.nibble(1, 1, 2011);
+  assert.equal(back.lcd.ddram[0], 0x20);
+  assert.equal(back.lcd.tooFast, 1);
+  back.write(0xf2, 2020);
+  back.write(0xf6, 2021);
+  assert.equal(back.read(2022), 0x86);
+  back.write(0xf2, 2023);
+  back.write(0xf6, 2024);
+  assert.equal(back.read(2025), 0x06, 'low nibble contains address bits');
+  back.write(0xf2, 2026);
+  back.write(0xf6, 50000);
+  assert.equal(back.read(50000), 0x06, 'busy flag clears');
+  back.lcd.nibble(1, 4, 50001);
+  back.lcd.nibble(1, 2, 50002);
+  assert.equal(back.lcd.ddram[0], 0x42);
+});
+
+test('MAX7219 display test lights every LED at full brightness during shutdown', () => {
+  for (const mode of ['matrix', 'digits']) {
+    const layout: LabLayout = {
+      parts: [{ uid: 'max', def: 'max7219', x: 0, y: 0, turn: 0, opts: { mode } }],
+      wires: [
+        { id: 'power', from: 'max:VCC', to: 'board:5V' },
+        { id: 'ground', from: 'max:GND', to: 'board:GND' },
+      ],
+    };
+    const runtime = new LabRuntime(
+      { top: 'top', nets: 2, ports: [], gates: [], dffs: [] },
+      { name: 'MAX7219', top: 'top', board: 'tangnano20k', files: [] },
+      layout,
+    );
+    const chip = runtime.devices.get('max') as Max7219;
+    const set = inputPins(chip);
+    const write = (frame: number) => {
+      set(2, 0);
+      for (let bit = 15; bit >= 0; bit--) {
+        set(1, 0);
+        set(0, ((frame >> bit) & 1) as 0 | 1);
+        set(1, 1);
+      }
+      set(2, 1);
+    };
+    const state = () => {
+      chip.frame(0, 0);
+      return liveOf(runtime, layout).frame.devices!.max;
+    };
+    write(0x0f01);
+    state();
+    assert.equal(chip.view.shutdown, true);
+    assert.deepEqual(state().matrix, Array(8).fill(0xff));
+    assert.equal(state().displayOn, true);
+    assert.equal(state().intensity, 15);
+    write(0x0f00);
+    assert.equal(state().displayOn, false);
+  }
+});
+
+test('a bicolor LED follows the instantaneous voltage across its leads', () => {
+  let high = 0;
+  const led = createDevice(partById.get('bicolor')!, {}, { ...host, high: () => high });
+  const probe = { level: 0 } as LabProbe;
+  led.probes = [probe, probe];
+  led.start();
+  for (const pin of [0, 1]) led.pinChanged(pin, 1, 5);
+  for (const pin of [0, 1]) led.pinChanged(pin, 0, 10);
+  high = 5;
+  led.frame(10, 10);
+  assert.deepEqual(led.view.b, [0, 0]);
+  led.pinChanged(0, 1, 10);
+  led.pinChanged(0, 0, 14);
+  led.pinChanged(1, 1, 14);
+  led.pinChanged(1, 0, 17);
+  led.frame(20, 10);
+  assert.deepEqual(led.view.b, [0.4, 0.3]);
+});
+
+test('live wire voltages visit the resolved wires once per frame', () => {
+  const layout: LabLayout = {
+    parts: Array.from({ length: 128 }, (_, i) => ({
+      uid: 'led' + i,
+      def: 'led',
+      x: 0,
+      y: 0,
+      turn: 0,
+      opts: {},
+    })),
+    wires: Array.from({ length: 128 }, (_, i) => ({
+      id: 'wire-' + i,
+      from: 'led' + i + ':A',
+      to: 'board:75',
+    })),
+  };
+  const runtime = new LabRuntime(
+    { top: 'top', nets: 2, ports: [], gates: [], dffs: [] },
+    { name: 'Wires', top: 'top', board: 'tangnano20k', files: [] },
+    layout,
+  );
+  let visits = 0;
+  runtime.connections.wires = new Proxy(runtime.connections.wires, {
+    get(target, key, receiver) {
+      if (typeof key === 'string' && /^\d+$/.test(key)) visits++;
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  const { solution } = liveOf(runtime, layout);
+  assert.equal(visits, 128);
+  assert.equal(solution.values.get('led127:A')?.voltage, 0);
 });

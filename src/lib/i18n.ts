@@ -20,6 +20,12 @@ export function readLanguage(): Language {
     : languageFor(typeof window === 'undefined' ? undefined : navigator.languages);
 }
 
+/** Carries an explicitly selected URL language across navigation. */
+export function withUrlLanguage(path: string, search = globalThis.location?.search ?? ''): string {
+  const lang = new URLSearchParams(search).get('lang');
+  return lang === 'en' || lang === 'ru' ? path + '?lang=' + lang : path;
+}
+
 /** Запоминает язык и перезагружает страницу: тексты собираются при загрузке. */
 export function switchLanguage(next: Language): void {
   const url = new URL(window.location.href);

@@ -228,7 +228,7 @@ can test your state machine before turning on the board.
 
 \textbf{How to check.} Waveforms: mark both conditions. Then open the Lab tab (the Check group), find the I$^2$C device in the parts list, and see how it responds to an address.
 
-\stars{1} repeat: find START and STOP. \stars{2} modify: add the 7 address bits and an ACK bit to the sequence. \stars{3} project: Security Panel stage---an indicator on I$^2$C; acceptance criterion: the waveform shows START, the address, the direction bit, ACK, the data byte, and STOP.
+\stars{1} repeat: find START and STOP. \stars{2} modify: send the 7 address bits followed by the R/W bit (0 for write, 1 for read). On the ninth clock pulse, the transmitter releases SDA and the receiver pulls SDA low for ACK. \stars{3} project: Security Panel stage---an indicator on I$^2$C; acceptance criterion: the waveform shows START, the address, the direction bit, ACK, the data byte, and STOP.
 \end{diybox}
 
 \section{Questions and Problems}
