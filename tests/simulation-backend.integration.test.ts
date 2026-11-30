@@ -32,16 +32,48 @@ const project: Project = {
   ],
 };
 
-async function wait(manager: SimulationManager, result: SimulationResult) {
+async function wait(manager: SimulationManager, result: SimulationResult, expected = 'success') {
   const deadline = Date.now() + 20_000;
   while (result.status === 'queued' || result.status === 'running') {
     assert.ok(Date.now() < deadline, 'Simulation must complete before test deadline');
     await delay(25);
     result = await manager.get(result.id);
   }
-  assert.equal(result.status, 'success', result.error + '\n' + result.logs);
+  assert.equal(result.status, expected, result.error + '\n' + result.logs);
   return result;
 }
+
+test('simulation distinguishes a source diagnostic and an infrastructure timeout', async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'yosis-sim-failure-'));
+  class TrackedSimulation extends SimulationManager {
+    private resolveFinished!: () => void;
+    readonly finished = new Promise<void>((resolve) => {
+      this.resolveFinished = resolve;
+    });
+    protected afterFinish() {
+      this.resolveFinished();
+    }
+  }
+  const manager = new TrackedSimulation(path.join(directory, 'compile'));
+  const timedOut = new TrackedSimulation(path.join(directory, 'timeout'), 1);
+  try {
+    const broken = {
+      ...project,
+      files: [{ name: 'top.v', content: 'module top(input a, output y); assign y = a;' }],
+    };
+    const rejected = await wait(manager, await manager.create(broken, config), 'error');
+    await manager.finished;
+    assert.equal(rejected.failureKind, 'compile', rejected.logs.split('\n').slice(-5).join('\n'));
+    assert.ok(rejected.diagnostics.some(({ severity }) => severity === 'error'));
+    const expired = await wait(timedOut, await timedOut.create(project, config), 'error');
+    await timedOut.finished;
+    assert.match(expired.error ?? '', /превысила/);
+    assert.equal(expired.failureKind, undefined);
+  } finally {
+    await Promise.all([manager.close(), timedOut.close()]);
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test('simulation configuration rejects injection, conflicting controls and invalid numeric limits', () => {
   assert.deepEqual({ ...validateSimulationConfig(config), inputs: { ...config.inputs } }, config);

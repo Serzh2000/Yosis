@@ -84,6 +84,7 @@ export function useProjectStore(initialId?: string) {
           top: result.top,
           fileCount: result.files.length,
           updatedAt: Date.now(),
+          revision: getProjectRevision(result)!,
         },
         ...previous.filter((item) => item.id !== result.id),
       ]);
@@ -163,9 +164,14 @@ export function useProjectStore(initialId?: string) {
       });
     }
   }, []);
-  const remove = useCallback(async (id: string) => {
+  const remove = useCallback(async (id: string, revision: string) => {
     await writeQueue.current;
-    await deleteProject(id);
+    try {
+      await deleteProject(id, revision);
+    } catch (cause) {
+      await listProjects().then(setSavedProjects, () => {});
+      throw cause;
+    }
     setSavedProjects((previous) => previous.filter((item) => item.id !== id));
   }, []);
   const duplicate = useCallback(async (id: string, name: string) => {
@@ -176,12 +182,8 @@ export function useProjectStore(initialId?: string) {
   }, []);
   const rename = useCallback(async (id: string, name: string) => {
     await writeQueue.current;
-    const renamed = await renameProject(id, name);
-    setSavedProjects((previous) =>
-      previous.map((item) =>
-        item.id === id ? { ...item, name: renamed.name, updatedAt: Date.now() } : item,
-      ),
-    );
+    await renameProject(id, name);
+    setSavedProjects(await listProjects());
   }, []);
   return {
     project,

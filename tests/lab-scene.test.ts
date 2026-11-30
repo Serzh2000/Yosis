@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { disposeBoardMarks } from '../src/components/lab/reference/src/mcu/scene/stage';
 import { circuitPart, resolveConnections, toProject } from '../src/components/lab/reference/bridge';
+import { liveOf } from '../src/components/lab/reference/live';
 import {
   boardLayout,
   benchLayout,
@@ -87,6 +88,103 @@ test('two-row breakouts with incompatible row spacing stay loose and wire from t
     assert.equal(new Set(layout.pins.map((pin) => pin.z)).size, 2, def);
     for (const turn of [0, 1, 2, 3] as const)
       assert.equal(leadHoles({ ...model, turn }, 'e8', 1), null, def);
+  }
+});
+
+test('switch supply contacts are distinct when picked or carried and keep their hole assignments', () => {
+  const board = circuitPart(part('breadboard', { columns: 63 }, 'bb'));
+  for (const item of [
+    part('button', { latching: true }),
+    part('sw-toggle'),
+    part('sw-slide'),
+    part('sw-rocker'),
+  ]) {
+    const model = circuitPart(item);
+    for (const bare of [false, true]) {
+      const layout = partLayout(model, undefined, bare);
+      assert.equal(new Set(layout.pins.map(({ x, z }) => x + ':' + z)).size, 3, item.def);
+    }
+    assert.deepEqual(leadHoles(model, 'e12', board.value), ['e12', 'e13', 'e14']);
+  }
+});
+
+test('a mounted DIP keeps the two rows and pin identities of its loose model', () => {
+  const board = part('breadboard', { columns: 63 }, 'bb');
+  const dip = part('dip', { count: 4 });
+  const free = partLayout(circuitPart(dip));
+  const mount = { on: 'bb', hole: 'e12' };
+  const mounted = { ...dip, mount };
+  const layout: LabLayout = { parts: [board, mounted], wires: [] };
+  const project = toProject(layout);
+  const holes = ['e12', 'e13', 'e14', 'e15', 'f12', 'f15'];
+  assert.deepEqual(leadHoles(project.parts[1], mount.hole, project.parts[0].value), holes);
+  const plugged = benchLayout(project).get(dip.uid)!;
+  const links = new Map(mountLinks(project));
+  for (const [i, pin] of plugged.pins.entries()) {
+    assert.equal(links.get(pin.terminal), 'bb:' + holes[i]);
+    assert.ok(Math.abs(pin.x - plugged.center.x - (free.pins[i].x - free.center.x)) < 1e-8);
+    assert.ok(Math.abs(pin.z - plugged.center.z - (free.pins[i].z - free.center.z)) < 1e-8);
+  }
+
+  const old: LabLayout = {
+    ...layout,
+    version: 2,
+    wires: [{ id: 'clock', from: 'bb:a15', to: 'board:75' }],
+  };
+  const migrated = migrateLayout(old)!;
+  assert.equal(migrated.parts[1].mount, undefined);
+  assert.deepEqual(migrated.wires[0], old.wires[0]);
+  assert.equal(resolveConnections(migrated).wires.find(({ id }) => id === 'dip:4')?.fpga, 75);
+  assert.deepEqual(migrateLayout(migrated), migrated);
+});
+
+test('a six-digit counter paints 000001 after the first rising clock edge', (context) => {
+  const item = part('counter', { digits: 6 });
+  const layout: LabLayout = {
+    parts: [item],
+    wires: [
+      { id: 'power', from: 'counter:VCC', to: 'board:3V3' },
+      { id: 'ground', from: 'counter:GND', to: 'board:GND' },
+    ],
+  };
+  const runtime = new LabRuntime(
+    { top: 'top', nets: 2, ports: [], gates: [], dffs: [] },
+    { name: 'Counter', top: 'top', board: 'tangnano20k', files: [] },
+    layout,
+  );
+  const counter = runtime.devices.get(item.uid)!;
+  counter.pinChanged(0, 1, 0);
+  counter.frame(0, 0);
+  const state = liveOf(runtime, layout).frame.devices![item.uid];
+  assert.equal(state.matrix?.length, 6);
+  assert.notEqual(state.matrix?.[0], state.matrix?.[5]);
+  const model = circuitPart(item);
+  assert.notEqual(model.kind, circuitPart(part('counter', { digits: 4 })).kind);
+  const segments: number[] = [];
+  const paint = new Proxy(
+    {
+      measureText: () => ({ width: 1 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+      fillRect(x: number) {
+        if (x >= 340) segments.push(paint.globalAlpha);
+      },
+      globalAlpha: 1,
+    },
+    { get: (target, key) => Reflect.get(target, key) ?? (() => {}) },
+  );
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ getContext: () => paint }) },
+  });
+  context.after(() => Reflect.deleteProperty(globalThis, 'document'));
+  const visual = buildPart(partLayout(model));
+  try {
+    segments.length = 0;
+    visual.update({ state, leds: [], powered: true, time: 0 });
+    assert.equal(segments.length, 7);
+    assert.equal(segments.filter((alpha) => alpha === 1).length, 2);
+  } finally {
+    visual.dispose();
   }
 });
 

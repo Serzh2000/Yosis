@@ -52,8 +52,9 @@ $2^N$ levels---this is \term{quantization}, and $N$ is the resolution of the con
 
 Quality depends on the sampling rate and the resolution. The
 Nyquist--Shannon sampling theorem states that a signal with the highest frequency
-$f_{max}$ can be reconstructed without loss if it is measured at a rate
-of at least $2 f_{max}$. That is why for sound up to 20~kHz compact discs use
+$f_{max}$ can be reconstructed from exact samples if the sampling rate is
+strictly greater than $2 f_{max}$. At equality, every sample of a sine wave
+at $f_{max}$ with zero initial phase lands on a zero crossing. That is why for sound up to 20~kHz compact discs use
 44.1~kHz. The resolution determines the quantization step: for a reference voltage
 $U_{\text{ref}}$ and a resolution of $N$ bits, one \term{least significant bit} (LSB) corresponds to
 \[
@@ -448,8 +449,8 @@ The answers are collected in Appendix~\ref{app:answers}.
         corresponds to one least significant bit?
   \item \stars{1}~How many bits are needed to distinguish voltages with a step of at most
         10~mV in the range 0--5~V?
-  \item \stars{1}~At what minimum rate must a signal with a frequency of
-        up to 3~kHz be measured so that it can be reconstructed from the samples?
+  \item \stars{1}~What condition must the sampling rate satisfy to reconstruct
+        any signal with frequencies up to 3~kHz from exact samples?
   \item \stars{1}~The code 192 is applied to the input of a PWM DAC. What fraction of the time is
         the output equal to one? What average voltage do you get at a supply of
         3.3~V?

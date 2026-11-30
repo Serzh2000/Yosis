@@ -203,7 +203,7 @@ function Body({ view }: { view: CabinetView }) {
   else if (view === 'teacher')
     content =
       account.user.role === 'teacher' ? (
-        <TeacherCabinet />
+        <TeacherCabinet key={account.user.id} teacherId={account.user.id} />
       ) : (
         <section className="acct-card">
           <p>{t('Кабинет учителя доступен только учителю.')}</p>

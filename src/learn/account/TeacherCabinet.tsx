@@ -6,14 +6,7 @@ import { t, translateServerMessage } from '../../lib/i18n';
 import { books } from '../content/books';
 import { flattenBook, type BookDef } from '../content/schema';
 import { bookProgress, lessonState } from '../progress';
-import {
-  ApiError,
-  api,
-  type CreatedStudent,
-  type Overview,
-  type StudentDetail,
-  type StudentSummary,
-} from './api';
+import { ApiError, api, type Overview, type StudentDetail, type StudentSummary } from './api';
 import {
   STATE_LABEL,
   STATE_MARK,
@@ -49,7 +42,7 @@ function download(name: string, text: string) {
 
 type Tab = 'class' | 'people';
 
-export function TeacherCabinet() {
+export function TeacherCabinet({ teacherId }: { teacherId: string }) {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [problem, setProblem] = useState('');
   const [tab, setTab] = useState<Tab>('class');
@@ -62,6 +55,7 @@ export function TeacherCabinet() {
       setProblem(problemText(error));
     }
   }, []);
+  const issuance = useStudentIssuance(teacherId, reload);
   useEffect(() => {
     void reload();
   }, [reload]);
@@ -105,9 +99,16 @@ export function TeacherCabinet() {
         ))}
       </div>
       {tab === 'class' ? (
-        <ClassTable overview={overview} onOpen={setOpenId} />
+        <>
+          {issuance.result && (
+            <button type="button" className="acct-btn" onClick={() => setTab('people')}>
+              {t('Открыть выданные пароли')}
+            </button>
+          )}
+          <ClassTable overview={overview} onOpen={setOpenId} />
+        </>
       ) : (
-        <People overview={overview} onOpen={setOpenId} onChanged={reload} />
+        <People overview={overview} onOpen={setOpenId} onChanged={reload} issuance={issuance} />
       )}
       <details className="acct-card">
         <summary>{t('Мой пароль и имя')}</summary>
@@ -311,15 +312,17 @@ function People({
   overview,
   onOpen,
   onChanged,
+  issuance,
 }: {
   overview: Overview;
   onOpen: (id: string) => void;
   onChanged: () => Promise<void>;
+  issuance: ReturnType<typeof useStudentIssuance>;
 }) {
   return (
     <>
       <Classes overview={overview} onChanged={onChanged} />
-      <AddStudents overview={overview} onChanged={onChanged} />
+      <AddStudents overview={overview} issuance={issuance} />
       <section className="acct-card" aria-labelledby="acct-people-h">
         <h2 id="acct-people-h">{t('Все ученики')}</h2>
         {overview.students.length === 0 ? (
@@ -422,89 +425,149 @@ function Classes({ overview, onChanged }: { overview: Overview; onChanged: () =>
   );
 }
 
-function AddStudents({
-  overview,
-  onChanged,
-}: {
-  overview: Overview;
-  onChanged: () => Promise<void>;
-}) {
+function useStudentIssuance(teacherId: string, onChanged: () => Promise<void>) {
+  const lastKey = STORAGE_KEYS.lastBulkStudents(teacherId);
+  const [receipt, setReceipt] = useState(() =>
+    sessionStore.readJson(
+      lastKey,
+      (value) => {
+        const entry = value as { key?: unknown; id?: unknown } | null;
+        return typeof entry?.key === 'string' &&
+          entry.key.startsWith(STORAGE_KEYS.bulkStudents('')) &&
+          typeof entry.id === 'string' &&
+          /^[0-9a-f]{32}$/.test(entry.id)
+          ? { key: entry.key, id: entry.id }
+          : null;
+      },
+      null,
+    ),
+  );
+  const initialReceipt = useRef(receipt);
   const [names, setNames] = useState('');
   const [classId, setClassId] = useState('');
-  const [result, setResult] = useState<{
-    created: CreatedStudent[];
-    skipped: { line: string; reason: string }[];
-  } | null>(null);
+  const [result, setResult] = useState<Awaited<ReturnType<typeof api.bulk>> | null>(null);
   const [problem, setProblem] = useState('');
-  const [busy, setBusy] = useState(false);
-  const pending = useRef(new Map<string, string>());
+  const [busy, setBusy] = useState(!!receipt);
+  const pending = useRef(false);
+  const run = useCallback(
+    async (issue: () => ReturnType<typeof api.bulk>) => {
+      if (pending.current) return;
+      pending.current = true;
+      setBusy(true);
+      setProblem('');
+      try {
+        setResult(await issue());
+        setNames('');
+        await onChanged();
+      } catch (error) {
+        setProblem(problemText(error));
+      } finally {
+        pending.current = false;
+        setBusy(false);
+      }
+    },
+    [onChanged],
+  );
+  useEffect(() => {
+    const saved = initialReceipt.current;
+    if (saved) void run(() => api.recoverBulk(saved.id));
+  }, [run]);
+
+  const confirm = () => {
+    if (!receipt) return;
+    sessionStore.removeItem(receipt.key);
+    sessionStore.removeItem(lastKey);
+    setReceipt(null);
+    setResult(null);
+    setProblem('');
+  };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy) return;
-    setBusy(true);
+    if (pending.current || result) return;
     const lines = names
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter(Boolean);
     const payload = JSON.stringify([lines, classId]);
     const key = STORAGE_KEYS.bulkStudents(sha256Bytes(new TextEncoder().encode(payload)));
+    if (receipt && key !== receipt.key) {
+      setProblem(t('Чтобы повторить выдачу, введите тот же список и выберите тот же класс.'));
+      return;
+    }
     const requestId =
-      pending.current.get(key) ??
+      receipt?.id ??
       sessionStore.getItem(key) ??
       Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
         byte.toString(16).padStart(2, '0'),
       ).join('');
-    pending.current.set(key, requestId);
     sessionStore.setItem(key, requestId);
-    try {
-      setResult(await api.bulk(names, classId || null, requestId));
-      pending.current.delete(key);
-      sessionStore.removeItem(key);
-      setProblem('');
-      setNames('');
-      await onChanged();
-    } catch (error) {
-      setProblem(problemText(error));
-    } finally {
-      setBusy(false);
-    }
+    const next = { key, id: requestId };
+    setReceipt(next);
+    sessionStore.writeJson(lastKey, next);
+    await run(() => api.bulk(names, classId || null, requestId));
   };
+  const recover = receipt ? () => void run(() => api.recoverBulk(receipt.id)) : undefined;
+  return { names, setNames, classId, setClassId, result, problem, busy, submit, recover, confirm };
+}
+
+function AddStudents({
+  overview,
+  issuance,
+}: {
+  overview: Overview;
+  issuance: ReturnType<typeof useStudentIssuance>;
+}) {
+  const { names, setNames, classId, setClassId, result, problem, busy, submit, recover, confirm } =
+    issuance;
   return (
     <section className="acct-card" aria-labelledby="acct-add-h">
       <h2 id="acct-add-h">{t('Добавить учеников списком')}</h2>
-      <form className="acct-form" onSubmit={submit}>
-        <label>
-          <span>{t('Имена, по одному в строке')}</span>
-          <textarea
-            value={names}
-            onChange={(e) => setNames(e.target.value)}
-            rows={5}
-            disabled={busy}
-            required
-          />
-          <small>
-            {t(
-              'Логины и временные пароли придумает сервер. Настоящие фамилии вписывать не обязательно: подойдёт «Аня К.».',
-            )}
-          </small>
-        </label>
-        <label>
-          <span>{t('Класс')}</span>
-          <select value={classId} onChange={(e) => setClassId(e.target.value)} disabled={busy}>
-            <option value="">{t('Без класса')}</option>
-            {overview.classes.map((group) => (
-              <option key={group.id} value={group.id}>
-                {group.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" className="acct-btn primary" disabled={busy}>
-          {t('Создать учеников')}
-        </button>
-      </form>
+      {result ? (
+        <Credentials rows={result.created} skipped={result.skipped} onConfirm={confirm} />
+      ) : (
+        <form className="acct-form" onSubmit={submit}>
+          <label>
+            <span>{t('Имена, по одному в строке')}</span>
+            <textarea
+              value={names}
+              onChange={(e) => setNames(e.target.value)}
+              rows={5}
+              disabled={busy}
+              required
+            />
+            <small>
+              {t(
+                'Логины и временные пароли придумает сервер. Настоящие фамилии вписывать не обязательно: подойдёт «Аня К.».',
+              )}
+            </small>
+          </label>
+          <label>
+            <span>{t('Класс')}</span>
+            <select value={classId} onChange={(e) => setClassId(e.target.value)} disabled={busy}>
+              <option value="">{t('Без класса')}</option>
+              {overview.classes.map((group) => (
+                <option key={group.id} value={group.id}>
+                  {group.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="submit" className="acct-btn primary" disabled={busy}>
+            {t('Создать учеников')}
+          </button>
+        </form>
+      )}
       {problem ? <Message text={problem} bad /> : null}
-      {result ? <Credentials rows={result.created} skipped={result.skipped} /> : null}
+      {recover && !result && !busy && (
+        <div className="acct-actions">
+          <button type="button" className="acct-btn" onClick={recover}>
+            {t('Восстановить выдачу паролей')}
+          </button>
+          <button type="button" className="acct-btn" onClick={confirm}>
+            {t('Завершить выдачу паролей')}
+          </button>
+        </div>
+      )}
     </section>
   );
 }
@@ -513,17 +576,23 @@ function AddStudents({
 function Credentials({
   rows,
   skipped = [],
+  onConfirm,
 }: {
   rows: { displayName: string; login: string; password: string }[];
   skipped?: { line: string; reason: string }[];
+  onConfirm?: () => void;
 }) {
   return (
     <div className="acct-print">
       <h3>{t('Логины и временные пароли')}</h3>
       <p className="acct-meta">
-        {t(
-          'Пароли показаны один раз: потом их можно только сбросить. Ученику предложат сменить пароль при входе.',
-        )}
+        {onConfirm
+          ? t(
+              'Сохраните пароли перед завершением выдачи. Ученику предложат сменить пароль при входе.',
+            )
+          : t(
+              'Пароли показаны один раз: потом их можно только сбросить. Ученику предложат сменить пароль при входе.',
+            )}
       </p>
       <table className="acct-table">
         <thead>
@@ -547,10 +616,12 @@ function Credentials({
         <ul className="acct-skipped">
           {skipped.map((item, at) => (
             <li key={at}>
-              {t('«{line}» не добавлен: {reason}', {
-                line: item.line,
-                reason: translateServerMessage(item.reason),
-              })}
+              {item.line
+                ? t('«{line}» не добавлен: {reason}', {
+                    line: item.line,
+                    reason: translateServerMessage(item.reason),
+                  })
+                : translateServerMessage(item.reason)}
             </li>
           ))}
         </ul>
@@ -566,6 +637,11 @@ function Credentials({
         >
           {t('Скачать CSV')}
         </button>
+        {onConfirm && (
+          <button type="button" className="acct-btn" onClick={onConfirm}>
+            {t('Завершить выдачу паролей')}
+          </button>
+        )}
       </div>
     </div>
   );

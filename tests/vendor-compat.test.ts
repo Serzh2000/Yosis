@@ -296,3 +296,30 @@ test('macro rewrites follow undef, redefinition, include order and source order'
   );
   assert.match(single.files[0].content, /module \x60UNIT\(input\s+a\)/);
 });
+
+test('an included .svh can redefine an object macro in a Verilog project', async () => {
+  const files = [
+    {
+      name: 'top.v',
+      content: [
+        '\x60define PORT before',
+        '\x60include "ports.svh"',
+        'module top(\x60PORT(input reg), output y); assign y = reg_bus; endmodule',
+      ].join('\n'),
+    },
+    { name: 'ports.svh', content: '\x60undef PORT\n\x60define PORT(x) x\x60\x60_bus' },
+  ];
+  for (const sources of [files, compatibleProject({ files }, () => {}).files as typeof files]) {
+    const output = await runYosys(
+      ['-p', 'read_verilog top.v; hierarchy -top top; write_json out.json'],
+      Object.fromEntries(sources.map(({ name, content }) => [name, content])),
+      { stdout: () => {}, stderr: () => {}, decodeASCII: true },
+    );
+    const json = output!['out.json'];
+    assert.ok(typeof json === 'string' || json instanceof Uint8Array);
+    const { ports } = (
+      JSON.parse(typeof json === 'string' ? json : new TextDecoder().decode(json)) as YosysNetlist
+    ).modules.top;
+    assert.deepEqual(ports.reg_bus.bits, ports.y.bits);
+  }
+});

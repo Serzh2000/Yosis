@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Project, SimulationResult } from '../shared/types';
-import { runSimulation } from '../src/lib/simulation-client';
+import { runSimulation, SimulationCompileError } from '../src/lib/simulation-client';
 
 const project: Project = { name: 'test', top: 'top', board: 'tangnano20k', files: [] };
 const config = {
@@ -36,6 +36,28 @@ test('an already cancelled simulation does not submit a new job', async (context
   controller.abort();
   await assert.rejects(runSimulation(project, config, controller.signal), { name: 'AbortError' });
   assert.equal(calls, 0);
+});
+
+test('only compiler failures are reported as learner errors', async (context) => {
+  const result = { ...queued, status: 'error', error: 'syntax error' };
+  const responses = [
+    () => Promise.resolve(Response.json({ ...result, failureKind: 'compile' })),
+    () => Promise.reject(new Error('offline')),
+    () => Promise.resolve(Response.json({ error: 'server failed' }, { status: 503 })),
+    () => Promise.resolve(Response.json({ ...result, error: 'timeout' })),
+  ];
+  context.mock.method(globalThis, 'fetch', () => responses.shift()!());
+  const run = () => runSimulation(project, config, new AbortController().signal);
+  await assert.rejects(run(), SimulationCompileError);
+  for (const message of ['offline', 'server failed', 'timeout']) {
+    await assert.rejects(
+      run(),
+      (error: unknown) =>
+        error instanceof Error &&
+        !(error instanceof SimulationCompileError) &&
+        error.message === message,
+    );
+  }
 });
 
 test('cancellation from a progress callback cancels the server job and skips polling', async (context) => {

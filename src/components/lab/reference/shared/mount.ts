@@ -44,6 +44,25 @@ const segmentLeads: Record<string, Lead> = {
 export function setSegmentLeads(kind: PartKind, pins: string[]) {
   leadColumns[kind] = [...pins.map((pin) => segmentLeads[pin]), [-1, -1]];
 }
+export const switchLooks = new Set<PartKind>([
+  'button',
+  'latchbtn',
+  'slideswitch',
+  'toggleswitch',
+  'rockerswitch',
+  'dip',
+]);
+export function setSwitchLeads(kind: PartKind, pins: string[]) {
+  const dip = lookOf(kind) === 'dip';
+  const switchLeads: Record<string, Lead> = { OUT: 0, VCC: 1, GND: 2 };
+  const lastSignal = pins.length - 3;
+  leadColumns[kind] = pins.map((pin, index) => {
+    if (!dip) return switchLeads[pin];
+    if (pin === 'VCC') return [0, 1];
+    if (pin === 'GND') return [lastSignal, 1];
+    return index;
+  });
+}
 export const hasLeadOffsets = (kind: PartKind) => Object.hasOwn(leadColumns, kind);
 /** DIP package: pin 1 bottom-left (row f side), counting anticlockwise seen from above. */
 const dip = (pins: number): Lead[] =>
@@ -98,16 +117,22 @@ export function leadHoles(
   const turn = (part.turn ?? 0) & 3,
     rowIndex = breadboardRows.indexOf(anchor.row);
   const look = lookOf(part.kind);
-  if (!legacyOffsets && ['shift595', 'shift165', 'pcf8574', 'ads1115'].includes(look)) {
+  const labDip = look === 'dip' && part.kind !== look;
+  if (!legacyOffsets && (labDip || ['shift595', 'shift165', 'pcf8574', 'ads1115'].includes(look))) {
     if (rowIndex < 0) return null;
     const count = partCatalog[part.kind].pins.length;
-    const depth = moduleProfiles[part.kind]?.size[1] ?? moduleProfiles[look]!.size[1];
-    const first = splitPin(0, count, depth, look);
+    const depth = moduleProfiles[part.kind]?.size[1] ?? moduleProfiles[look]?.size[1] ?? 0;
+    const pads = labDip
+      ? leadOffsets(part.kind).map(([column, row]) => ({ x: column, z: row * 3 }))
+      : Array.from({ length: count }, (_, i) => {
+          const pin = splitPin(i, count, depth, look);
+          return { x: pin.x / HOLE_PITCH, z: pin.z / HOLE_PITCH };
+        });
+    const first = pads[0];
     const holes: string[] = [];
-    for (let i = 0; i < count; i++) {
-      const pin = splitPin(i, count, depth, look);
-      const x = (pin.x - first.x) / HOLE_PITCH;
-      const z = (pin.z - first.z) / HOLE_PITCH;
+    for (const pin of pads) {
+      const x = pin.x - first.x;
+      const z = pin.z - first.z;
       const [dx, dz] = turn === 0 ? [x, z] : turn === 1 ? [-z, x] : turn === 2 ? [-x, -z] : [z, -x];
       const column = Math.round(anchor.column + dx);
       const row = [...breadboardRows].findIndex(

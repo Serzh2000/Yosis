@@ -173,6 +173,28 @@ test('DS1307 preserves 12-hour mode through noon and midnight', () => {
   }
 });
 
+test('DS1307 preserves the subsecond phase on writes to registers 1–6', () => {
+  for (const register of [1, 2, 3, 4, 5, 6]) {
+    const rtc = new Ds1307(partById.get('rtc-ds1307')!, {}, host);
+    const write = (address: number, value: number, cycle: number) => {
+      rtc.begin(cycle);
+      rtc.write(address, cycle);
+      rtc.write(value, cycle);
+    };
+    const seconds = (cycle: number) => {
+      rtc.begin(cycle);
+      rtc.write(0, cycle);
+      return rtc.read();
+    };
+    write(0, 0, 0);
+    for (let i = 1; i <= 4; i++) write(register, 1, i * 13_500_000);
+    assert.equal(seconds(54_000_000), 2, 'register ' + register);
+    write(0, 0, 67_500_000);
+    assert.equal(seconds(81_000_000), 0);
+    assert.equal(seconds(94_500_000), 1);
+  }
+});
+
 test('HD44780 drops writes during clear and exposes BF via the PCF8574', () => {
   const back = new LcdI2c(partById.get('lcd-i2c')!, {}, host);
   back.lcd.nibble(0, 2, 0);
@@ -194,6 +216,40 @@ test('HD44780 drops writes during clear and exposes BF via the PCF8574', () => {
   back.lcd.nibble(1, 4, 50001);
   back.lcd.nibble(1, 2, 50002);
   assert.equal(back.lcd.ddram[0], 0x42);
+});
+
+test('PCF8574 reads both LCD memory nibbles and advances once per byte', () => {
+  const back = new LcdI2c(partById.get('lcd-i2c')!, {}, host);
+  back.write(0, 0);
+  const lcd = back.lcd;
+  lcd.nibble(0, 2, 0);
+  lcd.byte(1, 0x41, 2000);
+  lcd.byte(1, 0x42, 4000);
+  lcd.byte(0, 0x80, 6000);
+  const read = (cycle: number, expectedAddress: number, mask = 0xf0) => {
+    const low = mask | 3;
+    back.write(low, cycle);
+    back.write(low | 4, cycle + 1);
+    const hi = back.read(cycle + 2) & 0xf0;
+    assert.equal(back.read(cycle + 2) & 0xf0, hi, 'reading the port is not an E pulse');
+    back.write(low, cycle + 3);
+    assert.equal(lcd.address, expectedAddress);
+    back.write(low | 4, cycle + 4);
+    const lo = back.read(cycle + 5) >> 4;
+    back.write(low, cycle + 6);
+    return hi | lo;
+  };
+  assert.equal(read(8000, 0), 0x41);
+  assert.equal(lcd.address, 1);
+  assert.equal(read(10000, 1, 0xb0), 0x02, 'a PCF8574 pin driven low stays low');
+  assert.equal(lcd.address, 2);
+  lcd.byte(0, 0x40, 12000);
+  lcd.byte(1, 0x1b, 14000);
+  lcd.byte(0, 0x05, 16000);
+  lcd.byte(0, 0x40, 18000);
+  assert.equal(read(20000, 0), 0x1b);
+  assert.equal(lcd.address, 0x3f);
+  assert.equal(lcd.shift, 0, 'data reads do not shift the display');
 });
 
 test('MAX7219 display test lights every LED at full brightness during shutdown', () => {

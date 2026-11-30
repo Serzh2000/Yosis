@@ -17,6 +17,7 @@ export const STORAGE_KEYS = {
   lastBuild: 'yosis.build.v1',
   saylinxBuild: (sourceHash: string) => `yosis.saylinx-build.v1.${sourceHash}`,
   bulkStudents: (payloadHash: string) => `yosis.bulk-students.v1.${payloadHash}`,
+  lastBulkStudents: (teacherId: string) => `yosis.bulk-students.last.v1.${teacherId}`,
   /** sessionStorage: последнее размещение на кристалле, `{id, project}`. */
   physicalJob: 'yosis.physical.v1',
   /** localStorage: пройденные уроки (`LessonsPanel`), массив идентификаторов. */
@@ -46,7 +47,7 @@ export const STORAGE_KEYS = {
 /** Базы IndexedDB (не `Storage`, но тоже часть реестра: имя и версия схемы). */
 export const DATABASES = {
   /** Проекты ученика: хранилища `projects`, `summaries`, `meta`. */
-  projects: { name: 'yosis.projects.v2', version: 1 },
+  projects: { name: 'yosis.projects.v2', version: 2 },
   /** Резервные копии прошивки отладчика. */
   debuggerBackups: { name: 'yosis.debugger-backups', version: 1 },
   learnProgress: { name: 'yosis.learn-progress', version: 1 },

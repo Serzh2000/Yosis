@@ -7,6 +7,8 @@ export const server: Record<string, string> = {
     'This request was already used for a different student list.',
   'Временный пароль уже изменён или ученик удалён.':
     'The temporary password has been changed or the student was removed.',
+  'Ученик удалён.': 'The student was deleted.',
+  'Выдача паролей не найдена.': 'Password issuance not found.',
   'Неверный идентификатор запроса.': 'Invalid request ID.',
   'Проект изменён в другой вкладке. Откройте свежую версию перед удалением.':
     'The project changed in another tab. Open the latest version before deleting it.',

@@ -241,7 +241,11 @@ export function partFootprint(part: Pick<CircuitPart, 'kind'> & { value?: number
       depth: Math.max(26, Math.min(size.height * 0.2, 42)),
     };
   return {
-    width: Math.max(pins * PITCH + 6, Math.min(size.width * 0.155, 70)),
+    width: Math.max(
+      pins * PITCH + 6,
+      Math.min(size.width * 0.155, 70),
+      (partCatalog[part.kind].segmentDigits ?? 0) * 7.5 + 5,
+    ),
     depth: Math.max(14, Math.min(size.height * 0.2, 42)),
   };
 }
@@ -343,7 +347,8 @@ export function partLayout(part: CircuitPart, center = partCenter(part), bare = 
       }),
     };
   }
-  const adapter = !bare && benchAdapterKinds.has(lookOf(part.kind));
+  const look = lookOf(part.kind);
+  const adapter = !bare && benchAdapterKinds.has(look) && !(look === 'dip' && part.kind !== look);
   const top = STANDOFF + PCB,
     y = top + MALE_BASE,
     ends = partCatalog[part.kind].layout === 'ends';
@@ -352,7 +357,7 @@ export function partLayout(part: CircuitPart, center = partCenter(part), bare = 
   );
   const meanX = physical.reduce((sum, p) => sum + p.x, 0) / physical.length,
     meanZ = physical.reduce((sum, p) => sum + p.z, 0) / physical.length;
-  const tactile = !adapter && ['button', 'tact12', 'latchbtn'].includes(lookOf(part.kind));
+  const tactile = !adapter && ['button', 'tact12', 'latchbtn'].includes(part.kind);
   const physicalPins = (
     hasLeadOffsets(part.kind) && physical.length === pins.length + 1 ? [...pins, 'COM'] : pins
   ).map((pin, i) => {

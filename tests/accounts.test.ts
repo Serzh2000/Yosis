@@ -359,6 +359,13 @@ test('service failures do not count as wrong answers or interrupt a failure stre
   );
   const fail = sanitizeAttempt({ ...base, total: 2, failed: 1 }, now - 1);
   assert.equal(findStuck([fail, service, fail, legacy, fail], () => false, now)?.fails, 3);
+  const compile = sanitizeAttempt(
+    { ...base, total: 0, outcome: 'compile-error', detail: 'syntax error' },
+    now - 1,
+  );
+  assert.equal(compile.solved, false);
+  assert.equal(compile.total, 0);
+  assert.equal(findStuck([compile, service, compile, legacy, compile], () => false, now)?.fails, 3);
 });
 
 test('bulk student receipts replay original credentials across concurrent requests and reloads', async (t) => {
@@ -385,6 +392,8 @@ test('bulk student receipts replay original credentials across concurrent reques
   assert.ok(!saved.includes(requestId));
   for (const { password } of first.created) assert.ok(!saved.includes(password));
   const reopened = new AccountStore(filename);
+  assert.deepEqual(await reopened.recoverStudents('teacher', requestId), first);
+  await assert.rejects(reopened.recoverStudents('other-teacher', requestId), { status: 404 });
   assert.deepEqual(await reopened.addStudents('teacher', requestId, lines, null), first);
   await assert.rejects(reopened.addStudents('teacher', requestId, ['Other Student'], null), {
     status: 409,
@@ -395,4 +404,34 @@ test('bulk student receipts replay original credentials across concurrent reques
   assert.deepEqual(replay.created, first.created.slice(1));
   assert.ok(await checkPassword(student, 'updated password'));
   assert.equal(reopened.list('student').length, 2);
+});
+
+test('deleting an issued student anonymizes legacy history on disk and on replay', async (t) => {
+  const folder = mkdtempSync(path.join(tmpdir(), 'logra-bulk-privacy-'));
+  const filename = path.join(folder, 'accounts.json');
+  t.after(() => {
+    unlinkSync(filename);
+    rmdirSync(folder);
+  });
+  const requestId = '2a'.repeat(16);
+  const lines = ['Private Issued Name', 'Another Student'];
+  const result = await new AccountStore(filename).addStudents('teacher', requestId, lines, null);
+  const [deleted, other] = result.created;
+  const stored = JSON.parse(readFileSync(filename, 'utf8'));
+  stored.bulk[0].issued[0].displayName = deleted.displayName;
+  writeFileSync(filename, JSON.stringify(stored));
+
+  const store = new AccountStore(filename);
+  await store.deleteUser(store.findById(deleted.id)!);
+  const disk = readFileSync(filename, 'utf8');
+  assert.ok(!disk.includes(deleted.displayName));
+  assert.ok(!disk.includes(deleted.login));
+  assert.ok(!disk.includes(deleted.id));
+  const reopened = new AccountStore(filename);
+  const replay = await reopened.addStudents('teacher', requestId, lines, null);
+  assert.deepEqual(replay, {
+    created: [other],
+    skipped: [{ line: '', reason: 'Ученик удалён.' }],
+  });
+  assert.deepEqual(await reopened.recoverStudents('teacher', requestId), replay);
 });

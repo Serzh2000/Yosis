@@ -207,6 +207,7 @@ process.on('message', (/** @type {YosysRequest} */ request) => {
 async function handle(/** @type {YosysRequest} */ request) {
   loggedBytes = 0;
   buffer = '';
+  let compiling = false;
   try {
     send({ type: 'stage', stage: 'Загрузка Yosys WebAssembly' });
     const runYosys = await loadYosys();
@@ -266,7 +267,9 @@ async function handle(/** @type {YosysRequest} */ request) {
       'write_json rtl.json',
     ].join('\n');
     send({ type: 'stage', stage: 'Синтез RTL' });
+    compiling = true;
     const rtlFiles = await runYosys(['-T', '-s', 'rtl.ys'], files, options);
+    compiling = false;
     const rtl = textFile(rtlFiles, 'rtl.json');
     // The schematic shows bitwise operators on a vector as one gate per bit, like a gate-level
     // schematic. Wide vectors stay word-level so the diagram does not become a forest. The
@@ -353,6 +356,7 @@ async function handle(/** @type {YosysRequest} */ request) {
     const crashed = /Maximum call stack size exceeded/.test(failure?.message ?? '');
     send({
       type: 'failure',
+      ...(compiling ? { phase: 'compile' } : {}),
       error: crashed
         ? 'Yosys аварийно остановился на этой схеме. Частая причина — вещественные числа в выражениях (например, 0.85): синтез их не поддерживает. Если нужен целый результат, укажите в исходном коде правило преобразования.'
         : failure?.message || String(error),

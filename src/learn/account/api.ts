@@ -67,7 +67,7 @@ async function requireOk(reply: Promise<{ ok: true }>) {
 }
 
 export interface Attempt {
-  outcome?: 'service-error';
+  outcome?: 'service-error' | 'compile-error';
   id?: string;
   at: number;
   receivedAt?: number;
@@ -176,6 +176,12 @@ export const api = {
       'POST',
       '/api/teacher/students/bulk',
       { names, classId, requestId },
+    ),
+  recoverBulk: (requestId: string) =>
+    request<{ created: CreatedStudent[]; skipped: { line: string; reason: string }[] }>(
+      'POST',
+      '/api/teacher/students/bulk',
+      { requestId },
     ),
   createClass: (name: string) =>
     request<{ classGroup: { id: string; name: string } }>('POST', '/api/teacher/classes', { name }),

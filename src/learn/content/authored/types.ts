@@ -113,7 +113,7 @@ export interface BenchStep {
   /** What the learner sees in the checklist. */
   text: string;
   /** `placed`: at least `count` parts of the kind stand on the table. `wired`: at least `count`
-   *  of them have a pin joined to the board. `pins`: at least `count` signal pins are joined. */
+   *  have a signal on a distinct GPIO. `pins`: at least `count` independent signal pins. */
   check: 'placed' | 'wired' | 'pins';
   /** Id of a part of the lab library (`led`, `button`, `sw-toggle`, …). */
   part: string;

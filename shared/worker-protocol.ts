@@ -49,7 +49,7 @@ export type CommonWorkerMessage =
   /** Успешное завершение; после него воркер закрывает канал. */
   | { type: 'success' }
   /** Неудача синтеза или проверки. */
-  | { type: 'failure'; error: string }
+  | { type: 'failure'; error: string; phase?: 'compile' }
   /** Задание закончено, воркер жив и готов к следующему (только при `reuse`). */
   | { type: 'idle' };
 

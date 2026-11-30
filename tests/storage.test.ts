@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DATABASES, localStore, sessionStore, STORAGE_KEYS } from '../src/lib/storage';
+import { uploadCourse } from '../src/lib/server-sync';
 
 class MemoryStorage {
   entries = new Map<string, string>();
@@ -46,7 +47,7 @@ test('the registry keeps the key names and versions of data already stored in br
   );
   assert.equal(STORAGE_KEYS.labLayout('abc'), 'yosis.lab.v1.abc');
   assert.deepEqual(DATABASES, {
-    projects: { name: 'yosis.projects.v2', version: 1 },
+    projects: { name: 'yosis.projects.v2', version: 2 },
     debuggerBackups: { name: 'yosis.debugger-backups', version: 1 },
     learnProgress: { name: 'yosis.learn-progress', version: 1 },
   });
@@ -68,6 +69,30 @@ test('values round-trip through the chosen storage area only', (context) => {
   assert.equal(sessionStore.getItem('s'), 'text');
   localStore.removeItem('k');
   assert.equal(local.getItem('k'), null);
+});
+
+test('a course backup sends no PUT if either localStorage read fails', async (context) => {
+  let blocked: string | undefined;
+  context.after(
+    install('localStorage', {
+      getItem(key: string) {
+        if (key === blocked) throw new DOMException('denied', 'SecurityError');
+        return null;
+      },
+    }),
+  );
+  const fetch = context.mock.method(
+    globalThis,
+    'fetch',
+    async () => new Response(null, { status: 204 }),
+  );
+  for (blocked of [STORAGE_KEYS.learningCourse, STORAGE_KEYS.learningDrafts]) {
+    await assert.rejects(uploadCourse(), { name: 'SecurityError' });
+    assert.equal(fetch.mock.callCount(), 0);
+  }
+  blocked = undefined;
+  await uploadCourse();
+  assert.equal(fetch.mock.callCount(), 1);
 });
 
 test('missing, damaged or rejected data yields the fallback instead of an exception', (context) => {

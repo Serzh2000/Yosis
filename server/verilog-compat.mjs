@@ -189,12 +189,10 @@ export function compatibleProject(
 ) {
   const systemVerilog = project.files.some((file) => file.name.endsWith('.sv'));
   const sources = new Map(
-    project.files
-      .filter((file) => !systemVerilog && /\.(v|vh)$/.test(file.name))
-      .map((file) => {
-        const raw = file.content.replace(/^\uFEFF/, '');
-        return [file.name, { raw, masked: mask(raw) }];
-      }),
+    (systemVerilog ? [] : project.files).map((file) => {
+      const raw = file.content.replace(/^\uFEFF/, '');
+      return [file.name, { raw, masked: mask(raw) }];
+    }),
   );
   const macros = new Map([
     ['YOSYS', false],
@@ -204,7 +202,8 @@ export function compatibleProject(
   for (const name of sources.keys())
     if (name.endsWith('.v')) scanMacros(name, sources, macros, scanned, new Set());
   for (const name of sources.keys())
-    if (!scanned.has(name)) scanMacros(name, sources, new Map(), scanned, new Set());
+    if (!scanned.has(name) && /\.s?vh$/.test(name))
+      scanMacros(name, sources, new Map(), scanned, new Set());
   const files = project.files.map((original) => {
     // A file saved by Notepad starts with a byte-order mark that Yosys reads as an invalid token.
     const file =

@@ -1891,12 +1891,13 @@ const kitDetail: Partial<Record<string, Detail>> = {
       b.group.add(cylinder(0.7, 0.1, mat('#3a2f12', 0.8), -10 + i * 4, b.top + 9, -3, 10));
   },
   tm1637: (b) => {
-    add(b, box(31, 6, 14, mat('#1b1d22', 0.5), 0, b.top, -3), 31, 14);
     const digits = partCatalog[b.part.kind].segmentDigits;
+    const width = Math.max(31, (digits ?? 4) * 7.5 + 1);
+    add(b, box(width, 6, 14, mat('#1b1d22', 0.5), 0, b.top, -3), width, 14);
     screenPlane(
       b,
       segmentScreen(b.part.color, digits ?? 4, digits === undefined),
-      30,
+      width - 1,
       12,
       0,
       b.top + 6.02,
@@ -2591,15 +2592,16 @@ function partBody(build: Build, value: number) {
           : partCatalog[part.kind].pins.filter((name) => name !== 'VCC' && name !== 'GND').length,
       );
       const length = bits * 2.54 + 2;
-      add(build, box(length, 4, 9, mat('#d64a3a', 0.5), 0, top, -4), length, 9);
+      const z = part.kind === 'dip' ? -4 : 0;
+      add(build, box(length, 4, 9, mat('#d64a3a', 0.5), 0, top, z), length, 9);
       // Every slider sits in its own recess and is a control of its own: a click flips it.
       const knobs: THREE.Mesh[] = [];
       for (let i = 0; i < bits; i++) {
         const x = (i - (bits - 1) / 2) * PITCH;
-        build.group.add(flat(box(1.7, 0.2, 5.2, mat('#7d2a21', 0.7), x, top + 4, -4)));
-        const knob = box(1.4, 1.2, 2.2, mat('#f6f2ea', 0.5), x, top + 4, -4);
+        build.group.add(flat(box(1.7, 0.2, 5.2, mat('#7d2a21', 0.7), x, top + 4, z)));
+        const knob = box(1.4, 1.2, 2.2, mat('#f6f2ea', 0.5), x, top + 4, z);
         // A wider invisible pad catches the click, as the board's own keys have.
-        const pad = box(2.2, 2, 5.6, mat('#ffffff'), x, top + 4, -4);
+        const pad = box(2.2, 2, 5.6, mat('#ffffff'), x, top + 4, z);
         pad.visible = false;
         build.group.add(knob, pad);
         for (const piece of [knob, pad]) setPick(piece, { type: 'control', id: part.id, bit: i });
@@ -2613,7 +2615,7 @@ function partBody(build: Build, value: number) {
           slide[i]! += (goal - slide[i]!) * 0.45;
           if (Math.abs(goal - slide[i]!) < 0.02) slide[i] = goal;
           else moving = true;
-          knob.position.z = -4 + (0.5 - slide[i]!) * 3.2;
+          knob.position.z = z + (0.5 - slide[i]!) * 3.2;
         });
         return moving;
       });

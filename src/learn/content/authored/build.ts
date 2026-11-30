@@ -9,7 +9,7 @@ import {
 import type { BenchState, Block, ChapterDef, Exercise, LessonDef, PageDef } from '../schema';
 import type { BenchLessonSpec, LessonBase, SchematicLessonSpec, VerilogLessonSpec } from './types';
 import { t } from '../../../lib/i18n';
-import { POWER_PINS } from '../../../lib/lab/catalog';
+import { partById, resolvePart } from '../../../lib/lab/catalog';
 
 const baseConfig: SimulationConfig = {
   clock: null,
@@ -191,41 +191,51 @@ export function schematicLesson(spec: SchematicLessonSpec): LessonDef {
 
 const ownersOf = (state: BenchState, part: string) =>
   new Set(state.layout.parts.filter((item) => item.def === part).map((item) => item.uid));
-const supplyPins = new Set(POWER_PINS.map(([id]) => id));
 
-/** Whether one step of a bench lesson holds on the bench. */
-export function benchStepHolds(step: BenchLessonSpec['steps'][number], state: BenchState): boolean {
+/** Whether the required signals reach independent GPIOs. */
+export function benchStepHolds(
+  step: BenchLessonSpec['steps'][number],
+  state: BenchState,
+  steps: BenchLessonSpec['steps'] = [step],
+): boolean {
   if (step.check === 'placed') return ownersOf(state, step.part).size >= step.count;
   const owners = ownersOf(state, step.part);
-  const wires = state.connections.wires.filter(
-    (wire) => owners.has(wire.part) && !supplyPins.has(wire.pin) && wire.fpga >= 0,
+  const requiredParts = new Set(
+    steps.filter((item) => item.check !== 'placed').map((item) => item.part),
   );
-  const required = step.pins;
-  if (required)
-    return [...owners].some((owner) => {
-      const pads = required.map(
-        (pin) => wires.find((wire) => wire.part === owner && wire.pin === pin)?.fpga,
-      );
-      return pads.every((pad) => pad !== undefined) && new Set(pads).size === required.length;
-    });
-  if (step.check === 'pins' && step.part === 'led')
-    return (
-      new Set(wires.map((wire) => wire.part)).size >= step.count &&
-      new Set(wires.map((wire) => wire.fpga)).size >= step.count
+  const requiredSignals = new Map(
+    state.layout.parts
+      .filter((item) => requiredParts.has(item.def))
+      .map((item) => [
+        item.uid,
+        new Set(resolvePart(partById.get(item.def)!, item.opts ?? {}).pins.map(([pin]) => pin)),
+      ]),
+  );
+  const signals = new Map<number, string>();
+  const shared = new Set<number>();
+  const wires = state.connections.wires.filter(
+    (wire) => wire.fpga >= 0 && requiredSignals.get(wire.part)?.has(wire.pin),
+  );
+  for (const wire of wires) {
+    const signal = wire.part + ':' + wire.pin;
+    if (signals.has(wire.fpga) && signals.get(wire.fpga) !== signal) shared.add(wire.fpga);
+    signals.set(wire.fpga, signal);
+  }
+  const independent = wires.filter((wire) => owners.has(wire.part) && !shared.has(wire.fpga));
+  if (step.check === 'wired' || step.part === 'led')
+    return new Set(independent.map((wire) => wire.part)).size >= step.count;
+  return [...owners].some((owner) => {
+    const connected = new Set(
+      independent.filter((wire) => wire.part === owner).map((wire) => wire.pin),
     );
-  if (step.check === 'pins')
-    return [...owners].some((owner) => {
-      const connected = wires.filter((wire) => wire.part === owner);
-      return (
-        new Set(connected.map((wire) => wire.pin)).size >= step.count &&
-        new Set(connected.map((wire) => wire.fpga)).size >= step.count
-      );
-    });
-  return new Set(wires.map((wire) => wire.part)).size >= step.count;
+    return step.pins ? step.pins.every((pin) => connected.has(pin)) : connected.size >= step.count;
+  });
 }
 
 export function benchLesson(spec: BenchLessonSpec): LessonDef {
-  const done = (state: BenchState) => spec.steps.every((step) => benchStepHolds(step, state));
+  const holds = (step: BenchLessonSpec['steps'][number], state: BenchState) =>
+    benchStepHolds(step, state, spec.steps);
+  const done = (state: BenchState) => spec.steps.every((step) => holds(step, state));
   const practice: PageDef = {
     id: `${spec.id}-practice`,
     title: t('Собери на столе'),
@@ -239,7 +249,7 @@ export function benchLesson(spec: BenchLessonSpec): LessonDef {
       until: done,
       checklist: spec.steps.map((step) => ({
         text: step.text,
-        until: (state: BenchState) => benchStepHolds(step, state),
+        until: (state: BenchState) => holds(step, state),
       })),
     },
   };

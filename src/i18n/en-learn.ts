@@ -229,6 +229,13 @@ export const learn: Record<string, string> = {
   'Логины и временные пароли придумает сервер. Настоящие фамилии вписывать не обязательно: подойдёт «Аня К.».':
     'The server will make up usernames and temporary passwords. Real surnames are optional: "Anna K." is fine.',
   'Создать учеников': 'Create students',
+  'Открыть выданные пароли': 'View issued passwords',
+  'Восстановить выдачу паролей': 'Recover issued passwords',
+  'Завершить выдачу паролей': 'Finish issuing passwords',
+  'Сохраните пароли перед завершением выдачи. Ученику предложат сменить пароль при входе.':
+    'Save the passwords before finishing. Students will be asked to change them when they sign in.',
+  'Чтобы повторить выдачу, введите тот же список и выберите тот же класс.':
+    'To retry, enter the same list and select the same class.',
   'Логины и временные пароли': 'Usernames and temporary passwords',
   'Пароли показаны один раз: потом их можно только сбросить. Ученику предложат сменить пароль при входе.':
     'Passwords are shown once; after that they can only be reset. The student will be asked to change the password on sign-in.',

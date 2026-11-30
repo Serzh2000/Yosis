@@ -63,14 +63,26 @@ export class BitstreamCache {
   }
 
   private async shipped(key: string): Promise<CachedBitstream | undefined> {
-    let manifest: Record<string, { file: string; sha256: string }>;
+    const manifest = await this.manifest();
+    return this.verifyShipped(Object.hasOwn(manifest, key) ? manifest[key] : undefined);
+  }
+
+  private async manifest(): Promise<Record<string, CachedBitstream>> {
     try {
-      manifest = JSON.parse(await readFile(path.join(this.prebuilt, 'saylinx.json'), 'utf8'));
+      const value: unknown = JSON.parse(
+        await readFile(path.join(this.prebuilt, 'saylinx.json'), 'utf8'),
+      );
+      return value && typeof value === 'object' && !Array.isArray(value)
+        ? (value as Record<string, CachedBitstream>)
+        : {};
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === 'ENOENT')
+        return {};
       throw error;
     }
-    const entry = Object.hasOwn(manifest, key) ? manifest[key] : undefined;
+  }
+
+  private async verifyShipped(entry: CachedBitstream | undefined) {
     if (!entry || !/^[\w.-]+\.rbf$/.test(entry.file)) return undefined;
     const file = path.join(this.prebuilt, entry.file);
     const bytes = await readFile(file).catch(() => undefined);
@@ -80,10 +92,10 @@ export class BitstreamCache {
   }
 
   async hasShipped(): Promise<boolean> {
-    return readFile(path.join(this.prebuilt, 'saylinx.json')).then(
-      () => true,
-      () => false,
-    );
+    const manifest = await this.manifest().catch(() => ({}));
+    for (const [key, entry] of Object.entries(manifest))
+      if (/^[0-9a-f]{64}$/.test(key) && (await this.verifyShipped(entry))) return true;
+    return false;
   }
 
   /** Publish the bitstream and its expected digest in one rename. */

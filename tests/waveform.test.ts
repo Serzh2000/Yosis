@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { VcdSignal, VcdTrace } from '../src/lib/vcd';
+import { loadEnglish } from '../src/lib/i18n';
+import { language, setLanguage } from '../shared/i18n';
 import {
   clampWindow,
   exceedsTransitionLimit,
@@ -26,6 +28,23 @@ const signal: VcdSignal = {
     { time: 20, value: '0111' },
   ],
 };
+
+test('fractional cursor and ruler labels use the active language', async (context) => {
+  await loadEnglish();
+  const previous = language();
+  context.after(() => setLanguage(previous));
+  const span = 5_000;
+  const ticks = timeTicks({ start: 0, end: span }, 1100);
+  assert.equal(ticks[3], 1500);
+  for (const [lang, value] of [
+    ['ru', '1,5 нс'],
+    ['en', '1.5 ns'],
+  ] as const) {
+    setLanguage(lang);
+    assert.equal(formatWaveTime(1500, 1000, span), value);
+    assert.equal(formatWaveTime(ticks[3], 1000, span, ticks[1] - ticks[0]), value);
+  }
+});
 
 test('cursor values use the last assignment at a timestamp and do not borrow a future value', () => {
   assert.equal(valueAt(signal, 0), 'xxxx');

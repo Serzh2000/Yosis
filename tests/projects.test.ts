@@ -16,6 +16,7 @@ import { examples } from '../src/lib/examples';
 import { createProject } from '../src/lib/project-templates';
 import { starterProject } from '../src/lib/starter-project';
 import { IDBFactory } from 'fake-indexeddb';
+import { DATABASES } from '../src/lib/storage';
 import { validateProject as validateServerProject } from '../server/validation';
 
 test('studio startup and IndexedDB revisions work over HTTP without randomUUID', async (t) => {
@@ -188,7 +189,7 @@ test('duplicating produces independent files and deleting removes only the selec
     copy.files[0].content = 'module top; endmodule';
     await saveProject(copy);
     assert.deepEqual((await loadProject(original.id)).files, original.files);
-    await deleteProject(copy.id!);
+    await deleteProject(copy.id!, getProjectRevision(copy)!);
     await assert.rejects(loadProject(copy.id), /не найден/);
     assert.deepEqual(
       (await listProjects()).map((item) => item.id),
@@ -286,8 +287,47 @@ test('competing tabs cannot overwrite a migrated project or recreate a deleted p
     assert.equal(saved.name, results[0].status === 'fulfilled' ? first.name : second.name);
     assert.deepEqual(saved.files, a.files);
 
-    await deleteProject(saved.id!);
+    await deleteProject(saved.id!, getProjectRevision(saved)!);
     await assert.rejects(saveProject(saved), /изменён или удалён/);
     assert.deepEqual(await listProjects(), []);
   });
 });
+
+test('a stale library confirmation cannot delete a newer revision after upgrading the index', () =>
+  withStorage(async () => {
+    const A = identifyProject(createProject('revision A', 'blank'));
+    await new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open(DATABASES.projects.name, 1);
+      open.onupgradeneeded = () => {
+        const db = open.result;
+        db.createObjectStore('projects', { keyPath: 'id' }).put({
+          project: A,
+          id: A.id,
+          updatedAt: 1,
+          revision: 'old-revision',
+        });
+        db.createObjectStore('summaries', { keyPath: 'id' }).put({
+          id: A.id,
+          name: A.name,
+          top: A.top,
+          fileCount: A.files.length,
+          updatedAt: 1,
+        });
+        db.createObjectStore('meta').put(A.id, 'current');
+      };
+      open.onsuccess = () => {
+        open.result.close();
+        resolve();
+      };
+      open.onerror = () => reject(open.error);
+    });
+    const [shown] = await listProjects();
+    assert.equal(shown.revision, 'old-revision');
+    const B = await saveProject({ ...A, name: 'revision B' }, true, shown.revision);
+    await assert.rejects(deleteProject(shown.id, shown.revision), /изменён или удалён/);
+    assert.deepEqual(await loadProject(), B);
+    const [fresh] = await listProjects();
+    assert.equal(fresh.revision, getProjectRevision(B));
+    await deleteProject(fresh.id, fresh.revision);
+    assert.deepEqual(await listProjects(), []);
+  }));

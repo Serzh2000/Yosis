@@ -25,7 +25,8 @@ function lcdView(lcd: Hd44780, extra: Record<string, unknown> = {}) {
 export class LcdI2c extends I2cDevice {
   readonly lcd = new Hd44780(this.params.columns as number, this.params.rows as number);
   private port = 0xff;
-  private statusLow = false;
+  private readLow?: number;
+  private readPulse = false;
   private address7 = option(this.opts, 'address', 0x27);
   address(address: number) {
     return address === this.address7;
@@ -33,22 +34,29 @@ export class LcdI2c extends I2cDevice {
   write(byte: number, cycle: number) {
     const previous = this.port;
     const fell = (previous & 0x04) !== 0 && (byte & 0x04) === 0;
+    const rose = (previous & 0x04) === 0 && (byte & 0x04) !== 0;
     this.port = byte;
-    // The controller latches on the falling edge of E, and only when writing (RW low).
+    if ((previous ^ byte) & 0x03) this.readLow = undefined;
+    if (rose) this.readPulse = (byte & 0x02) !== 0;
     if (fell) {
-      if (!(byte & 0x02)) {
-        this.statusLow = false;
+      if (this.readPulse) {
+        const rs = previous & 1;
+        if (this.lcd.eightBit || this.readLow === rs) {
+          if (rs) this.lcd.finishRead(cycle);
+          this.readLow = undefined;
+        } else if ((previous & 0x03) === (byte & 0x03)) this.readLow = rs;
+      } else if (!((previous | byte) & 0x02)) {
         this.lcd.nibble(byte & 1, byte >> 4, cycle);
-      } else if ((previous & 0x03) === 0x02 && !this.lcd.eightBit) {
-        this.statusLow = !this.statusLow;
       }
+      this.readPulse = false;
     }
     return true;
   }
   read(cycle: number) {
-    if ((this.port & 0x07) !== 0x06) return this.port;
-    const status = this.lcd.status(cycle);
-    const nibble = this.statusLow ? (status & 0x0f) << 4 : status & 0xf0;
+    if (!this.readPulse || (this.port & 0x06) !== 0x06) return this.port;
+    const rs = this.port & 1;
+    const data = rs ? this.lcd.readData() : this.lcd.status(cycle);
+    const nibble = this.readLow === rs ? (data & 0x0f) << 4 : data & 0xf0;
     return this.port & (0x0f | nibble);
   }
   protected update() {

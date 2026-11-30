@@ -12,6 +12,62 @@ async function accounts(page: Page, owner = () => null as string | null) {
   );
 }
 
+test('bulk credentials survive tab navigation and reload until confirmed', async ({ page }) => {
+  const teacher = { id: 'teacher', login: 'teacher', displayName: 'Teacher', role: 'teacher' };
+  const issued = {
+    id: 'pupil',
+    displayName: 'Ada Lovelace',
+    login: 'ada',
+    password: 'm1a2s3k4e5d6',
+  };
+  let originalId = '';
+  let complete = () => {};
+  const pending = new Promise<void>((resolve) => {
+    complete = resolve;
+  });
+  let submitted = 0;
+  let recovered = 0;
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: teacher } }));
+  await page.route('**/api/teacher/overview', (route) =>
+    route.fulfill({ json: { students: [], classes: [] } }),
+  );
+  await page.route('**/api/teacher/students/bulk', async (route) => {
+    const request = route.request().postDataJSON() as { requestId: string; names?: string };
+    if (request.names) {
+      expect(request.names).toBe(issued.displayName);
+      originalId = request.requestId;
+      submitted++;
+      await pending;
+    } else {
+      expect(request.requestId).toBe(originalId);
+      recovered++;
+    }
+    await route.fulfill({ json: { created: [issued], skipped: [] } });
+  });
+
+  await page.goto('/learn/teacher');
+  const people = page.getByRole('tab', { name: 'Ученики и классы' });
+  await people.click();
+  await page.getByLabel('Имена, по одному в строке').fill(issued.displayName);
+  await page.getByRole('button', { name: 'Создать учеников' }).click();
+  await expect.poll(() => submitted).toBe(1);
+  await page.getByRole('tab', { name: 'Класс', exact: true }).click();
+  complete();
+  await page.getByRole('button', { name: 'Открыть выданные пароли' }).click();
+  await expect(page.getByText(issued.password)).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Открыть выданные пароли' }).click();
+  await expect(page.getByText(issued.password)).toBeVisible();
+  expect(recovered).toBe(1);
+  await page.getByRole('button', { name: 'Завершить выдачу паролей' }).click();
+  await page.reload();
+  await people.click();
+  await expect(page.getByRole('button', { name: 'Создать учеников' })).toBeVisible();
+  await expect(page.getByText(issued.password)).toHaveCount(0);
+  expect(submitted).toBe(1);
+  expect(recovered).toBe(1);
+});
+
 test('inserting a sample edits its practice once and preserves a different page draft', async ({
   page,
 }) => {

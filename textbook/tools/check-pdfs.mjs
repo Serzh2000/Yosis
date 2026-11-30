@@ -18,6 +18,11 @@ for (const [edition, checks] of [
       /буквы от uart_demo.*?назначьте clk на генератор 27 МГц, а tx.*?для приёма данных от компьютера нужен верхний модуль с входом rx/iu,
       /линия остаётся в нуле, пока хотя бы один выход тянет её вниз.*?проверяют SDA на каждом бите при высоком SCL.*?прочитал ноль, проигрывает арбитраж и прекращает передачу/iu,
       /первый триггер захватил единицу на фронте k, второй захватит её на k\s*\+\s*1\.?\s+На k\s*\+\s*2 панель увидит активный rst и сбросит все регистры/iu,
+      /if \(rst\) en <= 0; else en <= ~en;/u,
+      /if \(tick\) led <= ~led;/u,
+      /монтажное И уровней \(ИЛИ[-‐]?\s*НЕ нажатий\)/u,
+      /частота дискретизации строго больше 2\s*fmax.*?все отсчёты синусоиды.*?попадут в её нули/u,
+      /Строго больше 6 кГц \(удвоенной наивысшей частоты\)/u,
     ],
   ],
   [
@@ -31,6 +36,11 @@ for (const [edition, checks] of [
       /letters from uart_demo.*?assign clk to the 27 MHz oscillator and tx.*?receiving data from the computer requires a top module with an rx input/iu,
       /the line stays low while any output pulls it down.*?sample SDA on every bit while SCL is high.*?reads a 0 loses arbitration and stops transmitting/iu,
       /the first flip.flop samples a 1 on edge k, the second samples it on k\s*\+\s*1\.?\s+On k\s*\+\s*2, the panel sees rst high and resets all registers/iu,
+      /if \(rst\) en <= 0; else en <= ~en;/u,
+      /if \(tick\) led <= ~led;/u,
+      /a wired AND of the levels \(a NOR of the presses\)/u,
+      /sampling rate is strictly greater than 2\s*fmax.*?every sample of a sine wave.*?lands on a zero crossing/u,
+      /Strictly greater than 6 kHz \(twice the highest frequency\)/u,
     ],
   ],
 ]) {
@@ -45,5 +55,5 @@ for (const [edition, checks] of [
   assert.ok(!/\b3125 (?:такт|clock cycle)/u.test(text), 'Old SDRAM refresh interval');
 }
 console.log(
-  'Textbook PDFs: SDRAM, clock-domain crossing, reset, UART, I²C and Russian copy verified.',
+  'Textbook PDFs: SDRAM, clock-domain crossing, reset, UART, I²C, clock enable, NOR, sampling and Russian copy verified.',
 );

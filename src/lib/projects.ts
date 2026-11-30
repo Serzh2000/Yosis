@@ -14,6 +14,7 @@ export interface ProjectSummary {
   top: string;
   fileCount: number;
   updatedAt: number;
+  revision: string;
 }
 interface ProjectRecord {
   id: string;
@@ -120,6 +121,7 @@ function summary(record: ProjectRecord): ProjectSummary {
     top: record.project.top,
     fileCount: record.project.files.length,
     updatedAt: record.updatedAt,
+    revision: record.revision ?? '',
   };
 }
 async function openDatabase(): Promise<IDBDatabase> {
@@ -128,10 +130,22 @@ async function openDatabase(): Promise<IDBDatabase> {
       'Браузер не предоставляет IndexedDB. Проект доступен в памяти; сохранение недоступно.',
     );
   const request = indexedDB.open(DATABASES.projects.name, DATABASES.projects.version);
-  request.onupgradeneeded = () => {
-    request.result.createObjectStore('projects', { keyPath: 'id' });
-    request.result.createObjectStore('summaries', { keyPath: 'id' });
-    request.result.createObjectStore('meta');
+  request.onupgradeneeded = (event) => {
+    if (event.oldVersion === 0) {
+      request.result.createObjectStore('projects', { keyPath: 'id' });
+      request.result.createObjectStore('summaries', { keyPath: 'id' });
+      request.result.createObjectStore('meta');
+      return;
+    }
+    const transaction = request.transaction!;
+    const summaries = transaction.objectStore('summaries');
+    const scan = transaction.objectStore('projects').openCursor();
+    scan.onsuccess = () => {
+      const cursor = scan.result;
+      if (!cursor) return;
+      summaries.put(summary(cursor.value as ProjectRecord));
+      cursor.continue();
+    };
   };
   return idbRequest(request);
 }
@@ -320,13 +334,19 @@ export async function listProjects(): Promise<ProjectSummary[]> {
     return values.sort((a, b) => b.updatedAt - a.updatedAt || a.name.localeCompare(b.name));
   });
 }
-export async function deleteProject(id: string): Promise<void> {
+export async function deleteProject(id: string, expectedRevision: string): Promise<void> {
   return withDatabase(async (database) => {
     const transaction = database.transaction(['projects', 'summaries', 'meta'], 'readwrite', {
       durability: 'strict',
     });
     const done = transactionDone(transaction);
-    transaction.objectStore('projects').delete(id);
+    const projects = transaction.objectStore('projects');
+    const current = await idbRequest<ProjectRecord | undefined>(projects.get(id));
+    if (!current || (current.revision ?? '') !== expectedRevision) {
+      await done;
+      throw new Error(t('Проект изменён или удалён в другой вкладке. Проверьте список проектов.'));
+    }
+    projects.delete(id);
     transaction.objectStore('summaries').delete(id);
     if ((await idbRequest(transaction.objectStore('meta').get('current'))) === id)
       transaction.objectStore('meta').delete('current');

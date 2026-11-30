@@ -8,7 +8,7 @@ import { circuitPart, resolveConnections } from '../../components/lab/reference/
 import { leadHoles, leadOffsets } from '../../components/lab/reference/shared/mount';
 import { freeSpot } from './layout-ops';
 
-export const LAB_LAYOUT_VERSION = 2;
+export const LAB_LAYOUT_VERSION = 3;
 
 const color = (name: string) => LED_COLORS.find((item) => item.label === t(name))!.value;
 const CAPS = { red: '#e5484d', green: '#30a46c', blue: '#3e63dd', yellow: '#f5c518' };
@@ -148,8 +148,8 @@ export function migrateLayout(raw: unknown): LabLayout | null {
     wires,
     ...(docked ? { dock: { on: dock.on as string, column: dock.column as number } } : {}),
   };
-  if (value.version === undefined || value.version === 1)
-    migrateMounts(layout, value.version === undefined);
+  if (value.version === undefined || value.version === 1 || value.version === 2)
+    migrateMounts(layout, value.version);
   // A flat bench is set out again; one in the current format stays as it is.
   return flat ? withSupply(addMissing(layout)) : layout;
 }
@@ -184,7 +184,8 @@ function fitsSr595Better(a: ReturnType<typeof sr595Evidence>, b: ReturnType<type
   return b.power === 0 && b.required === 0 && (a.power > 0 || a.required > 0);
 }
 
-function migrateMounts(layout: LabLayout, unversioned: boolean) {
+function migrateMounts(layout: LabLayout, version: unknown) {
+  const unversioned = version === undefined;
   const { parts, wires } = layout;
   const ids = new Set(wires.map((wire) => wire.id));
   const boards = new Map(
@@ -192,10 +193,12 @@ function migrateMounts(layout: LabLayout, unversioned: boolean) {
   );
   for (const part of parts) {
     const seg = unversioned && part.def === 'seg1';
-    const ring = part.def === 'ring';
+    const ring = version !== 2 && part.def === 'ring';
+    const dip = part.def === 'dip' && !!part.mount;
     if (
       !ring &&
       !seg &&
+      !dip &&
       !(unversioned && ['sr595', 'sr165', 'pcf8574', 'adc-mcp3008'].includes(part.def))
     )
       continue;

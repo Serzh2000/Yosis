@@ -88,7 +88,8 @@ interface Session {
 interface BulkReceipt {
   key: string;
   payload: string;
-  issued: { id: string; salt: string; displayName: string }[];
+  issued: { id: string; salt: string }[];
+  deleted?: number;
   skipped: { line: string; reason: string }[];
 }
 interface Data {
@@ -100,6 +101,39 @@ interface Data {
 }
 
 const sha256 = (value: string) => crypto.createHash('sha256').update(value).digest('hex');
+
+// The request ID can regenerate temporary passwords without storing them.
+const bulkPassword = (teacherId: string, requestId: string, id: string) =>
+  crypto
+    .createHmac('sha256', requestId)
+    .update(teacherId + ':' + id)
+    .digest('base64url')
+    .replace(/[-_]/g, '')
+    .slice(0, 12);
+
+function bulkResult(data: Data, receipt: BulkReceipt, teacherId: string, requestId: string) {
+  const skipped = [...receipt.skipped];
+  for (let i = 0; i < (receipt.deleted ?? 0); i++)
+    skipped.push({ line: '', reason: 'Ученик удалён.' });
+  const created = receipt.issued.flatMap(({ id, salt }) => {
+    const user = data.users.find((item) => item.id === id);
+    if (user?.salt === salt && user.mustChangePassword)
+      return [
+        {
+          id,
+          displayName: user.displayName,
+          login: user.login,
+          password: bulkPassword(teacherId, requestId, id),
+        },
+      ];
+    skipped.push({
+      line: user?.displayName ?? '',
+      reason: 'Временный пароль уже изменён или ученик удалён.',
+    });
+    return [];
+  });
+  return { created, skipped };
+}
 
 export async function hashPassword(
   password: string,
@@ -162,8 +196,9 @@ const count = (raw: unknown, max: number): number => {
 /** Builds a clean attempt from a request body; throws when the page is unknown. */
 export function sanitizeAttempt(raw: unknown, now = Date.now()): Attempt {
   const body = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
-  const serviceError = body.outcome === 'service-error';
-  const total = serviceError ? 0 : count(body.total, 1000);
+  const outcome =
+    body.outcome === 'service-error' || body.outcome === 'compile-error' ? body.outcome : undefined;
+  const total = outcome ? 0 : count(body.total, 1000);
   const failed = Math.min(count(body.failed, 1000), total);
   const at = body.at;
   const attempt: Attempt = {
@@ -174,7 +209,7 @@ export function sanitizeAttempt(raw: unknown, now = Date.now()): Attempt {
     total,
     failed,
     solved: false,
-    ...(serviceError ? { outcome: 'service-error' as const } : {}),
+    ...(outcome ? { outcome } : {}),
   };
   if (typeof body.id === 'string' && /^[a-f0-9]{32}$/.test(body.id)) attempt.id = body.id;
   const error = attemptText(body.error, ATTEMPT_DETAIL_MAX);
@@ -225,14 +260,26 @@ export function migrateData(raw: unknown): Data {
       typeof item.userId === 'string' &&
       Number.isFinite(item.expiresAt),
   );
-  const bulk = list<BulkReceipt>(source.bulk).filter(
-    (item) =>
-      item &&
-      typeof item.key === 'string' &&
-      typeof item.payload === 'string' &&
-      Array.isArray(item.issued) &&
-      Array.isArray(item.skipped),
-  );
+  const userIds = new Set(users.map((user) => user.id));
+  const bulk = list<BulkReceipt>(source.bulk)
+    .filter(
+      (item) =>
+        item &&
+        typeof item.key === 'string' &&
+        typeof item.payload === 'string' &&
+        Array.isArray(item.issued) &&
+        Array.isArray(item.skipped),
+    )
+    .map((receipt) => {
+      const issued = receipt.issued
+        .filter((entry) => entry && userIds.has(entry.id) && typeof entry.salt === 'string')
+        .map(({ id, salt }) => ({ id, salt }));
+      return {
+        ...receipt,
+        issued,
+        deleted: count(receipt.deleted, 100) + receipt.issued.length - issued.length,
+      };
+    });
   return { version: DATA_VERSION, users, sessions, classes, ...(bulk.length ? { bulk } : {}) };
 }
 
@@ -405,14 +452,6 @@ export class AccountStore {
   addStudents(teacherId: string, requestId: string, lines: string[], classId: string | null) {
     const key = sha256(teacherId + ':' + requestId);
     const payload = sha256(JSON.stringify([lines, classId]));
-    // Only the requester can regenerate these passwords. The receipt keeps no password or key.
-    const passwordFor = (id: string) =>
-      crypto
-        .createHmac('sha256', requestId)
-        .update(teacherId + ':' + id)
-        .digest('base64url')
-        .replace(/[-_]/g, '')
-        .slice(0, 12);
     return this.change(async (draft) => {
       const receipts = (draft.bulk ??= []);
       let receipt = receipts.find((item) => item.key === key);
@@ -434,7 +473,7 @@ export class AccountStore {
           }
           const id = crypto.randomUUID();
           const login = suggestLogin(displayName, (candidate) => taken.has(candidate));
-          const { salt, hash } = await hashPassword(passwordFor(id));
+          const { salt, hash } = await hashPassword(bulkPassword(teacherId, requestId, id));
           draft.users.push({
             id,
             displayName,
@@ -449,25 +488,20 @@ export class AccountStore {
             attempts: [],
           });
           taken.add(login);
-          receipt.issued.push({ id, salt, displayName });
+          receipt.issued.push({ id, salt });
         }
         receipts.push(receipt);
       }
-      const skipped = [...receipt.skipped];
-      const created = receipt.issued.flatMap(({ id, salt, displayName }) => {
-        const user = draft.users.find((item) => item.id === id);
-        if (user?.salt === salt && user.mustChangePassword)
-          return [
-            { id, displayName: user.displayName, login: user.login, password: passwordFor(id) },
-          ];
-        skipped.push({
-          line: displayName,
-          reason: 'Временный пароль уже изменён или ученик удалён.',
-        });
-        return [];
-      });
-      return { created, skipped };
+      return bulkResult(draft, receipt, teacherId, requestId);
     });
+  }
+
+  async recoverStudents(teacherId: string, requestId: string) {
+    await this.writing.catch(() => {});
+    const key = sha256(teacherId + ':' + requestId);
+    const receipt = this.data.bulk?.find((item) => item.key === key);
+    if (!receipt) throw new AccountError(404, 'Выдача паролей не найдена.');
+    return bulkResult(this.data, receipt, teacherId, requestId);
   }
 
   async setPassword(user: User, password: string, temporary: boolean): Promise<void> {
@@ -504,6 +538,12 @@ export class AccountStore {
     await this.change((draft) => {
       draft.users = draft.users.filter((item) => item.id !== user.id);
       draft.sessions = draft.sessions.filter((session) => session.userId !== user.id);
+      for (const receipt of draft.bulk ?? []) {
+        const issued = receipt.issued.filter((entry) => entry.id !== user.id);
+        if (issued.length === receipt.issued.length) continue;
+        receipt.deleted = (receipt.deleted ?? 0) + receipt.issued.length - issued.length;
+        receipt.issued = issued;
+      }
     });
   }
 
@@ -970,6 +1010,13 @@ export function createAccountsRouter(
     wrap(async (req, res) => {
       const teacher = requireTeacher(req);
       const input = body(req);
+      const requestId = input.requestId;
+      if (typeof requestId !== 'string' || !/^[0-9a-f]{32}$/.test(requestId))
+        throw new AccountError(400, 'Неверный идентификатор запроса.');
+      if (input.names === undefined) {
+        res.json(await store.recoverStudents(teacher.id, requestId));
+        return;
+      }
       const lines = (typeof input.names === 'string' ? input.names : '')
         .split(/\r?\n/)
         .map((line) => line.trim())
@@ -977,9 +1024,6 @@ export function createAccountsRouter(
       if (!lines.length) throw new AccountError(400, 'Впишите хотя бы одно имя.');
       if (lines.length > 100)
         throw new AccountError(400, 'За один раз можно добавить до 100 учеников.');
-      const requestId = input.requestId;
-      if (typeof requestId !== 'string' || !/^[0-9a-f]{32}$/.test(requestId))
-        throw new AccountError(400, 'Неверный идентификатор запроса.');
       if (input.classId != null && typeof input.classId !== 'string')
         throw new AccountError(400, 'Такого класса нет.');
       const classId = input.classId || null;

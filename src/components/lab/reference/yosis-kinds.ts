@@ -7,7 +7,13 @@ import {
 } from '../../../lib/lab/catalog';
 import { partCatalog, type PartKind } from './shared/catalog';
 import { cabledKinds, instrumentKinds, moduleProfiles } from './shared/physical';
-import { standaloneKinds, uprightKinds, setSegmentLeads } from './shared/mount';
+import {
+  standaloneKinds,
+  uprightKinds,
+  setSegmentLeads,
+  setSwitchLeads,
+  switchLooks,
+} from './shared/mount';
 
 /**
  * Which model of the reference draws each part of the laboratory. The laboratory's parts keep
@@ -123,9 +129,16 @@ export function kindFor(def: PartDef, opts: PartOptions): PartKind {
       : def.id === 'ring'
         ? resolved.pins.length
         : undefined;
-  const key = ['y', def.id, look, pins.join(','), ...(pixelCount ? [pixelCount] : [])].join(
-    ':',
-  ) as PartKind;
+  const segmentDigits =
+    def.id === 'segn' || def.id === 'counter' ? Number(propValue(def, opts, 'digits')) : undefined;
+  const key = [
+    'y',
+    def.id,
+    look,
+    pins.join(','),
+    ...(pixelCount ? [pixelCount] : []),
+    ...(segmentDigits ? [segmentDigits] : []),
+  ].join(':') as PartKind;
   if (partCatalog[key]) return key;
   const base = partCatalog[look];
   partCatalog[key] = {
@@ -133,7 +146,7 @@ export function kindFor(def: PartDef, opts: PartOptions): PartKind {
     name: def.title,
     pins,
     look,
-    segmentDigits: def.id === 'segn' ? Number(propValue(def, opts, 'digits')) : undefined,
+    segmentDigits,
     pixelCount: pixelCount ?? base.pixelCount,
     supply: { vcc: 'VCC', gnd: 'GND', min: 2.7 },
     // What the electrical solver of the reference would do with it is the laboratory's job.
@@ -156,6 +169,7 @@ export function kindFor(def: PartDef, opts: PartOptions): PartKind {
     moduleProfiles[key] = marking === profile.marking ? profile : { ...profile, marking };
   }
   if (def.id === 'seg1') setSegmentLeads(key, pins);
+  if (switchLooks.has(look)) setSwitchLeads(key, pins);
   if (cabledKinds.has(look)) cabledKinds.add(key);
   if (instrumentKinds.has(look)) instrumentKinds.add(key);
   if (standaloneKinds.has(look)) standaloneKinds.add(key);

@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compileCircuit, libraryEntry, type CircuitDocument } from '../shared/schematic';
 import { previewInit, previewSetInput, previewSettle } from '../shared/circuit-eval';
-import { partById } from '../src/lib/lab/catalog';
+import { partById, resolvePart } from '../src/lib/lab/catalog';
+import { HEADER } from '../src/lib/lab/pads';
 import {
+  benchLesson,
   benchStepHolds,
   schematicSolution,
   schematicStarter,
@@ -234,7 +236,6 @@ test('RGB credit requires all three signal pins on a single LED', () => {
 });
 
 test('the two-LED lesson accepts two anodes on independent FPGA pads', () => {
-  const step = schematicBenchSpecs.find((spec) => spec.id === 'two-leds-circuit')!;
   const layout: LabLayout = {
     parts: ['a', 'b'].map((uid) => ({ uid, def: 'led', x: 0, y: 0, turn: 0, opts: {} })),
     wires: [
@@ -242,13 +243,42 @@ test('the two-LED lesson accepts two anodes on independent FPGA pads', () => {
       { id: 'second', from: 'b:A', to: 'board:80' },
     ],
   };
-  const result = () =>
-    step.steps.map((item) =>
-      benchStepHolds(item, { layout, connections: resolveConnections(layout) }),
-    );
-  assert.deepEqual(result(), [true, true, true]);
+  const specs = [
+    verilogBenchSpecs.find((spec) => spec.id === 'two-leds')!,
+    schematicBenchSpecs.find((spec) => spec.id === 'two-leds-circuit')!,
+  ];
+  const results = () =>
+    specs.map((spec) => {
+      const task = benchLesson(spec).pages.at(-1)!.task!;
+      assert.equal(task.kind, 'build');
+      return task.until({ layout, connections: resolveConnections(layout) });
+    });
+  assert.deepEqual(results(), [true, true]);
   layout.wires[1].to = 'board:75';
-  assert.deepEqual(result(), [true, true, false]);
+  assert.deepEqual(results(), [false, false]);
+});
+
+test('bench tasks with a button and a light require separate GPIOs', () => {
+  for (const specs of [verilogBenchSpecs, schematicBenchSpecs]) {
+    const spec = specs.find(
+      (item) =>
+        item.parts.some(({ part }) => part === 'led') &&
+        item.parts.some(({ part }) => part === 'button'),
+    )!;
+    const task = benchLesson(spec).pages.at(-1)!.task!;
+    assert.equal(task.kind, 'build');
+    const layout: LabLayout = {
+      parts: ['button', 'led'].map((def) => ({ uid: def, def, x: 0, y: 0, turn: 0, opts: {} })),
+      wires: [
+        { id: 'button', from: 'button:OUT', to: 'board:75' },
+        { id: 'led', from: 'led:A', to: 'board:75' },
+      ],
+    };
+    const holds = () => task.until({ layout, connections: resolveConnections(layout) });
+    assert.equal(holds(), false);
+    layout.wires[1].to = 'board:80';
+    assert.equal(holds(), true);
+  }
 });
 
 test('DIP credit requires four distinct FPGA contacts on one switch', () => {
@@ -270,4 +300,31 @@ test('DIP credit requires four distinct FPGA contacts on one switch', () => {
   layout.parts.push({ ...layout.parts[0], uid: 'other' });
   layout.wires[3].from = 'other:4';
   assert.equal(holds(), false, 'the four contacts must belong to the same DIP');
+});
+
+test('all single-part multi-signal lessons reject a GPIO shared by two required pins', () => {
+  const pads = HEADER.filter(({ fpga }) => fpga >= 0).map(({ fpga }) => fpga);
+  for (const spec of [...verilogBenchSpecs, ...schematicBenchSpecs]) {
+    const step = spec.steps.find(
+      (item) => item.check === 'pins' && item.count > 1 && item.part !== 'led',
+    );
+    if (!step) continue;
+    const pins =
+      step.pins ??
+      resolvePart(partById.get(step.part)!, {})
+        .pins.slice(0, step.count)
+        .map(([pin]) => pin);
+    const layout: LabLayout = {
+      parts: [{ uid: 'part', def: step.part, x: 0, y: 0, turn: 0, opts: {} }],
+      wires: pins.map((pin, i) => ({
+        id: pin,
+        from: 'part:' + pin,
+        to: 'board:' + pads[i],
+      })),
+    };
+    const holds = () => benchStepHolds(step, { layout, connections: resolveConnections(layout) });
+    assert.equal(holds(), true, spec.id);
+    layout.wires[1].to = layout.wires[0].to;
+    assert.equal(holds(), false, spec.id);
+  }
 });

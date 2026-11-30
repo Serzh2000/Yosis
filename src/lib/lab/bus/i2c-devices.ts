@@ -253,8 +253,8 @@ export class Ds1307 extends I2cDevice {
     else if (register === 4) f.date = Math.max(1, Math.min(31, unbcd(byte)));
     else if (register === 5) f.month = Math.max(1, Math.min(12, unbcd(byte)));
     else f.year = unbcd(byte);
-    this.base = Date.UTC(2000 + f.year, f.month - 1, f.date, f.hour, f.minute, f.second);
-    // The clock starts counting from the moment CH is cleared or a field is set.
+    const phase = register === 0 ? 0 : this.clock(cycle) % 1000;
+    this.base = Date.UTC(2000 + f.year, f.month - 1, f.date, f.hour, f.minute, f.second) + phase;
     this.since = cycle;
   }
   read() {

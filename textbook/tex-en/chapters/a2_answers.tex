@@ -198,7 +198,7 @@ This appendix collects the answers and brief solutions to the chapter problems, 
   \item \stars{1} One buffer pulls the line to the supply, the other to ground: shoot-through current flows through them, and the line voltage is undefined (\code{X} in simulation); overheating is possible.
   \item \stars{2} Two push-pull outputs connected directly produce shoot-through current when they have different values (one pulls to the supply, the other to ground) and an undefined level. Fixes: (1) feed both signals to a logical OR gate; (2) use open-drain outputs with a common pull-up (the result is a wired AND of the inverted signals) or tri-state buffers of which only one is enabled.
   \item \stars{2} $R=(3.3-2.0)/0.008=162.5$~$\Omega$. The nearest lower standard value, 150~$\Omega$, would give a current of $1.3/150\approx 8.7$~mA, more than allowed, so we take 180~$\Omega$: $I=1.3/180\approx 7.2$~mA. To check in Logra: the lesson ``An LED and current limiting'' and the Lab tab.
-  \item \stars{3} The line is 1 if no button is pressed and 0 if at least one is pressed: the table (none pressed, A pressed, B pressed, both) gives $1,0,0,0$, that is, a wired AND of the levels (a NAND of the presses). The current through the pull-up with both buttons pressed is $3.3/10\,000=0.33$~mA, since there is one resistor and the current does not depend on the number of pressed buttons. To check: the Pins tab (pull-up ``to 1'') and the Waveforms tab.
+  \item \stars{3} The line is 1 if no button is pressed and 0 if at least one is pressed: the table (none pressed, A pressed, B pressed, both) gives $1,0,0,0$, that is, a wired AND of the levels (a NOR of the presses). The current through the pull-up with both buttons pressed is $3.3/10\,000=0.33$~mA, since there is one resistor and the current does not depend on the number of pressed buttons. To check: the Pins tab (pull-up ``to 1'') and the Waveforms tab.
   \item \stars{3} From the rise time $2.2\cdot R\cdot 100\cdot 10^{-12}\le 10^{-6}$ we get $R\le 4.55$~k$\Omega$. From the current $3.3/R\le 0.8\cdot 10^{-3}$ we get $R\ge 4.1$~k$\Omega$. The range 4.1--4.55~k$\Omega$ works, for example 4.3~k$\Omega$ from the E24 series: rise time $2.2\cdot4300\cdot10^{-10}\approx 0.95$~$\mu$s, current $\approx 0.77$~mA. Both conditions are met, but with a small margin.
 \end{enumerate}
 
@@ -206,7 +206,7 @@ This appendix collects the answers and brief solutions to the chapter problems, 
 \begin{enumerate}
   \item \stars{1} $3.3/1024\approx 3.2$~mV.
   \item \stars{1} $5/0.01 = 500$ levels, you need 9 bits ($2^9=512$).
-  \item \stars{1} No less than 6~kHz (twice the highest frequency).
+  \item \stars{1} Strictly greater than 6~kHz (twice the highest frequency).
   \item \stars{1} $192/256=75\,\%$; the average voltage is $0.75\cdot 3.3\approx 2.5$~V.
   \item \stars{2} 12 clock cycles; a parallel ADC needs $2^{12}-1 = 4095$ comparators.
   \item \stars{2} The DAC trial codes: \code{0x80}, \code{0x40}, \code{0x60}, \code{0x70}, \code{0x68}, \code{0x64}, \code{0x66}, \code{0x65}. The result is \code{0x64}, that is, 100.
@@ -224,9 +224,9 @@ This appendix collects the answers and brief solutions to the chapter problems, 
   \item \stars{2}~The bits can arrive with different delays, and the receiver will briefly see a value that never existed (on the transition \code{0111}$\to$\code{1000}, \code{1111} or \code{0000} are possible). You need Gray code, a handshake, or a FIFO.
   \item \stars{2}~$N = 0.005\cdot 27\cdot 10^6 = 135\,000$ clock cycles.
   \item \stars{2}~At 100~MHz the period is 10~ns and the path is 12~ns: the slack is $10-12=-2$~ns, so the circuit will not meet timing. The maximum frequency is about $1/12~\text{ns}\approx 83$~MHz. Fix: split the logic with a pipeline, or use a PLL at 80~MHz or less. To check: ``Chip'' with a 100~MHz frequency will show the failed requirement.
-  \item \stars{2}~A flip-flop output travels over ordinary wires, not over the clock network: for different flip-flops it arrives with different delays (skew), and this is not visible in a simulation without delays. Correct: \code{reg en; always @(posedge clk) en <= ~en; always @(posedge clk) if (en) ...;}---a single \code{clk}, and the slow block is enabled by a pulse.
+  \item \stars{2}~A flip-flop output travels over ordinary wires, not over the clock network: for different flip-flops it arrives with different delays (skew), and this is not visible in a simulation without delays. Use one \code{clk} and enable the slow block with \code{en}. A synchronous reset initializes \code{en}, which toggles on each rising edge after reset: \code{reg en; always @(posedge clk) if (rst) en <= 0; else en <= \textasciitilde{}en;} In the slow block, use \code{else if (en)} after the reset check.
   \item \stars{3}~Project. To check: on ``Chip'' $f_{max}\ge 54$~MHz; on the waveform the series \code{1-0-1-0-1} on the button after the synchronizer and filter gives one \code{code\_step} pulse; \code{rst} brings \code{state} to OFF on the nearest edge.
-  \item \stars{3}~Project. A divider counting to $13\,500\,000-1$ gives \code{tick} every 0.5~s; \code{if (tick) led <= ~led;}. To check: on the RTL a single \code{clk} on all flip-flops; on the waveform (with a reduced constant) \code{led} changes only when \code{tick = 1}; on ``Chip'' $f_{max}$ is no lower than 100~MHz.
+  \item \stars{3}~Project. A divider counting to $13\,500\,000-1$ gives \code{tick} every 0.5~s; \code{if (tick) led <= \textasciitilde{}led;}. To check: on the RTL a single \code{clk} on all flip-flops; on the waveform (with a reduced constant) \code{led} changes only when \code{tick = 1}; on ``Chip'' $f_{max}$ is no lower than 100~MHz.
 \end{enumerate}
 
 \section*{Serial Interfaces}

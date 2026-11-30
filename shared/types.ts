@@ -133,5 +133,6 @@ export interface SimulationResult {
   vcd?: string;
   checks?: SimulationCheck[];
   ports?: Record<string, YosysPort>;
+  failureKind?: 'compile';
   error?: string;
 }

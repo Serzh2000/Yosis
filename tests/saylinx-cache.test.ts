@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -85,4 +85,30 @@ test('the shipped demo needs no Quartus and matches the current demo sources', a
     );
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('shipped demo health requires an image with the expected length and digest', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'saylinx-demo-health-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const prebuilt = path.join(dir, 'prebuilt');
+  const cache = new BitstreamCache(path.join(dir, 'cache'), 2, prebuilt);
+  const key = 'a'.repeat(64);
+  const good = image(0);
+  const file = path.join(prebuilt, 'demo.rbf');
+  await mkdir(prebuilt);
+  await writeFile(
+    path.join(prebuilt, 'saylinx.json'),
+    JSON.stringify({
+      ['b'.repeat(64)]: { file: 'missing.rbf', sha256: sha(good) },
+      [key]: { file: 'demo.rbf', sha256: sha(good) },
+    }),
+  );
+  for (const bytes of [undefined, good.slice(0, -1), image(1)]) {
+    if (bytes) await writeFile(file, bytes);
+    assert.equal(await cache.hasShipped(), false);
+    assert.equal(await cache.find(key), undefined);
+  }
+  await writeFile(file, good);
+  assert.equal(await cache.hasShipped(), true);
+  assert.deepEqual(await cache.find(key), { file, sha256: sha(good) });
 });

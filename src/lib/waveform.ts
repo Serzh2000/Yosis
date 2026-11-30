@@ -1,5 +1,5 @@
 import type { VcdSignal, VcdTrace } from './vcd';
-import { t } from './i18n';
+import { language, t } from './i18n';
 
 export type WaveformRadix = 'hex' | 'bin' | 'dec';
 export interface TimeWindow {
@@ -195,5 +195,5 @@ export function formatWaveTime(
   const value = time * scale;
   const resolution = precision * scale;
   const digits = Math.max(0, Math.min(20, Math.ceil(-Math.log10(resolution))));
-  return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: digits, useGrouping: false }).format(value)} ${unit.label}`;
+  return `${new Intl.NumberFormat(language(), { maximumFractionDigits: digits, useGrouping: false }).format(value)} ${unit.label}`;
 }

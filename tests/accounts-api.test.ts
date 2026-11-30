@@ -505,6 +505,11 @@ test('the teacher manages classes and learners and issues temporary passwords', 
     });
     assert.equal(replay.status, 201);
     assert.deepEqual(replay.json, bulk.json);
+    const recovered = await teacher.call('POST', '/api/teacher/students/bulk', {
+      requestId: 'a'.repeat(32),
+    });
+    assert.equal(recovered.status, 200);
+    assert.deepEqual(recovered.json, bulk.json);
     assert.deepEqual(
       bulk.json.created.map((item: { login: string }) => item.login),
       ['ivanova.anna', 'ivanova.anna2', 'petrov.petr'],
@@ -579,6 +584,12 @@ test('the teacher manages classes and learners and issues temporary passwords', 
     );
     assert.equal((await teacher.call('DELETE', `/api/teacher/students/${first.id}`)).status, 200);
     assert.equal((await teacher.call('GET', '/api/teacher/overview')).json.students.length, 2);
+    const afterDeletion = await teacher.call('POST', '/api/teacher/students/bulk', {
+      requestId: 'a'.repeat(32),
+    });
+    assert.equal(afterDeletion.json.created.length, 2);
+    assert.deepEqual(afterDeletion.json.skipped[1], { line: '', reason: 'Ученик удалён.' });
+    assert.ok(!JSON.stringify(afterDeletion.json).includes(first.id));
   }));
 
 test('the first teacher gets a one-time password from the log when nothing is configured', async () => {

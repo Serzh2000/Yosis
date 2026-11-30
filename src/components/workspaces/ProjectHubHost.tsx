@@ -81,9 +81,9 @@ export function ProjectHubHost({
           await flushSave();
           await openProject(await duplicate(id, name), false);
         }}
-        onDelete={async (id) => {
-          await flushSave();
-          await remove(id);
+        onDelete={async (id, revision) => {
+          if (id === projectRef.current.id) await flushSave();
+          await remove(id, revision);
           if (projectRef.current.id === id)
             await openProject(identifyProject(starterProject(), true), false);
         }}

@@ -3,6 +3,8 @@
  * Чего здесь нет, показывается по-русски: перевод добавляется по частям.
  */
 export const shell: Record<string, string> = {
+  'Проект изменён или удалён в другой вкладке. Проверьте список проектов.':
+    'The project changed or was deleted in another tab. Check the project list.',
   'Проект изменён или удалён в другой вкладке. Скачайте текущую копию, чтобы сохранить свои правки.':
     'The project was changed or deleted in another tab. Download this copy to keep your edits.',
   // Шапка

@@ -111,7 +111,7 @@ export function generatePassword(length = 8): string {
 }
 
 export interface Attempt {
-  outcome?: 'service-error';
+  outcome?: 'service-error' | 'compile-error';
   id?: string;
   at: number;
   receivedAt?: number;
@@ -147,7 +147,11 @@ export function findStuck(
 ): Stuck | null {
   const byPage = new Map<string, Attempt[]>();
   for (const attempt of attempts) {
-    if (attempt.outcome === 'service-error' || attempt.total === 0) continue;
+    if (
+      attempt.outcome === 'service-error' ||
+      (attempt.total === 0 && attempt.outcome !== 'compile-error')
+    )
+      continue;
     const key = `${attempt.bookId}\n${attempt.pageId}`;
     const list = byPage.get(key);
     if (list) list.push(attempt);

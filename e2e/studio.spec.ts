@@ -2,6 +2,8 @@ import { test, expect, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { strFromU8, unzipSync } from 'fflate';
+import { SAYLINX_RBF_BYTES } from '../shared/saylinx-programming';
+import type { Project } from '../shared/types';
 
 /** A fresh launch shows the projects window; tests that work in the editor close it first. */
 async function dismissProjects(page: Page) {
@@ -107,6 +109,135 @@ test('Saylinx build availability recovers after a health error', async ({ page }
   await connection.click();
   await expect.poll(() => resumed).toBeGreaterThan(0);
   expect(submissions).toBe(1);
+});
+
+test('Saylinx hashes after a pause and resumes the restored source when a busy build ends', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const browser: Window = window;
+    const nativeTimeout = browser.setTimeout.bind(browser);
+    const nativeClear = browser.clearTimeout.bind(browser);
+    const delayed = new Map<number, () => void>();
+    browser.setTimeout = (handler, delay, ...args) => {
+      if (
+        document.documentElement?.dataset.holdHashes !== 'true' ||
+        delay !== 300 ||
+        typeof handler !== 'function'
+      )
+        return nativeTimeout(handler, delay, ...args);
+      const id = nativeTimeout(() => {}, 60_000);
+      delayed.set(id, () => handler(...args));
+      return id;
+    };
+    browser.clearTimeout = (id) => {
+      if (id !== undefined) delayed.delete(id);
+      nativeClear(id);
+    };
+    window.addEventListener('release-hashes', () => {
+      delete document.documentElement.dataset.holdHashes;
+      for (const [id, run] of delayed) {
+        nativeClear(id);
+        run();
+      }
+      delayed.clear();
+    });
+    const digest = SubtleCrypto.prototype.digest;
+    SubtleCrypto.prototype.digest = function (algorithm, data) {
+      const text = new TextDecoder().decode(data);
+      if (text.startsWith('["') && text.includes('","saylinx_demo",[')) {
+        const root = document.documentElement;
+        root.dataset.saylinxHashes = String(Number(root.dataset.saylinxHashes ?? 0) + 1);
+        root.dataset.saylinxSource = text;
+      }
+      return digest.call(this, algorithm, data);
+    };
+  });
+  const image = Buffer.alloc(SAYLINX_RBF_BYTES);
+  const sha256 = createHash('sha256').update(image).digest('hex');
+  const saved = { id: 'version-b', status: 'success', stage: 'Версия B', logs: '', sha256 };
+  const started = { id: 'version-a', status: 'queued', stage: 'Версия A', logs: '' };
+  const failed = { ...started, status: 'error', error: 'Сборка A завершена' };
+  let originalSource = '';
+  let submitted = 0;
+  let resumed = 0;
+  let downloaded = 0;
+  let finish = false;
+  await page.route('**/api/saylinx/health', (route) =>
+    route.fulfill({ json: { available: true } }),
+  );
+  await page.route('**/api/saylinx/builds', (route) => {
+    const { project } = route.request().postDataJSON() as { project: Project };
+    const top = project.files.find(({ name }) => name === 'top.v')!.content;
+    submitted++;
+    if (submitted === 1) {
+      originalSource = JSON.stringify([project.id, project.top, project.files]);
+      return route.fulfill({ json: saved });
+    }
+    expect(top).toContain('// temporary edit');
+    return route.fulfill({ json: started });
+  });
+  await page.route('**/api/saylinx/builds/version-a/status?*', (route) =>
+    route.fulfill({ json: { ...(finish ? failed : started), nextLogOffset: 0, logReset: false } }),
+  );
+  await page.route('**/api/saylinx/builds/version-a', (route) => route.fulfill({ json: failed }));
+  await page.route('**/api/saylinx/builds/version-b', (route) => {
+    resumed++;
+    return route.fulfill({ json: saved });
+  });
+  await page.route('**/api/saylinx/builds/version-b/artifacts/design.rbf', (route) => {
+    downloaded++;
+    return route.fulfill({ body: image });
+  });
+
+  await page.goto('/');
+  const hub = page.getByRole('dialog', { name: 'Проекты' });
+  await hub.getByRole('button', { name: /^Saylinx Cyclone IV/ }).click();
+  await hub.getByLabel('Верхний модуль Verilog').fill('saylinx_demo');
+  await hub.getByRole('button', { name: 'Далее' }).click();
+  await hub.getByRole('button', { name: 'Создать проект' }).click();
+  await expect(hub).not.toBeVisible();
+  const connect = page.getByRole('tab', { name: 'Подключение', exact: true });
+  const code = page.getByRole('tab', { name: /^Код/ });
+  const build = page.getByRole('button', { name: 'Собрать битстрим' });
+  await connect.click();
+  const html = page.locator('html');
+  await expect(html).toHaveAttribute('data-saylinx-hashes', '1');
+  await build.click();
+  await expect.poll(() => downloaded).toBe(1);
+  await expect(build).toBeEnabled();
+  await code.click();
+  const editor = page.locator('.monaco-editor .view-lines').first();
+  await editor.click();
+  await page.keyboard.press('Control+End');
+  await html.evaluate((root) => (root.dataset.holdHashes = 'true'));
+  await page.keyboard.insertText('\n// temporary edit');
+  await page.keyboard.insertText(' 1');
+  await page.keyboard.insertText(' 2');
+  expect(await html.getAttribute('data-saylinx-hashes')).toBe('1');
+  await page.evaluate(() => window.dispatchEvent(new Event('release-hashes')));
+  await expect(html).toHaveAttribute('data-saylinx-hashes', '2');
+  await connect.click();
+  await build.click();
+  await expect(page.getByText('Версия A', { exact: true })).toBeVisible();
+  await code.click();
+  await editor.click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('Shift+ArrowUp');
+  await page.keyboard.press('Backspace');
+  await expect(html).toHaveAttribute('data-saylinx-hashes', '3');
+  expect(await html.getAttribute('data-saylinx-source')).toBe(originalSource);
+  const storageKey =
+    'yosis.saylinx-build.v1.' + createHash('sha256').update(originalSource).digest('hex');
+  expect(await page.evaluate((key) => localStorage.getItem(key), storageKey)).toBe(saved.id);
+  expect(resumed).toBe(0);
+  await connect.click();
+  finish = true;
+  await expect.poll(() => resumed).toBe(1);
+  await expect.poll(() => downloaded).toBe(2);
+  await expect(page.getByText('Версия B', { exact: true })).toBeVisible();
+  await expect(page.getByText('Исходники изменились. Соберите битстрим заново.')).toHaveCount(0);
+  expect(submitted).toBe(2);
 });
 
 test('create project, inspect RTL, simulate, place and reload the same workspace', async ({

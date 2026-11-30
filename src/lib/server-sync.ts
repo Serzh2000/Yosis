@@ -51,8 +51,8 @@ export async function removeServerProject(id: string, revision: string): Promise
 export function currentCourseBackup(): CourseBackup {
   return {
     version: 1,
-    course: parseCourseProgress(localStore.getItem(STORAGE_KEYS.learningCourse)),
-    drafts: parseLearningDrafts(localStore.getItem(STORAGE_KEYS.learningDrafts)),
+    course: parseCourseProgress(localStore.getItemStrict(STORAGE_KEYS.learningCourse)),
+    drafts: parseLearningDrafts(localStore.getItemStrict(STORAGE_KEYS.learningDrafts)),
   };
 }
 export function parseCourseBackup(value: unknown): CourseBackup {

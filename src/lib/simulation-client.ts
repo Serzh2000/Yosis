@@ -3,6 +3,8 @@ import { request, requestVoid } from './api';
 import { pollJob } from './job-client';
 import { t } from './i18n';
 
+export class SimulationCompileError extends Error {}
+
 function pause(signal: AbortSignal): Promise<void> {
   if (signal.aborted) return Promise.reject(new DOMException(t('Операция отменена'), 'AbortError'));
   return new Promise<void>((resolve, reject) => {
@@ -50,13 +52,15 @@ export async function runSimulation(
       result = await pollJob(`/api/simulations/${id}`, result, signal);
       onProgress?.(result);
     }
-    if (result.status !== 'success' || !result.vcd)
-      throw new Error(
+    if (result.status !== 'success' || !result.vcd) {
+      const Failure = result.failureKind === 'compile' ? SimulationCompileError : Error;
+      throw new Failure(
         result.error ||
           (result.status === 'cancelled'
             ? t('Симуляция отменена.')
             : t('Симулятор не вернул VCD.')),
       );
+    }
     return result;
   } catch (failure) {
     if (!signal.aborted && (result.status === 'queued' || result.status === 'running')) cancel();

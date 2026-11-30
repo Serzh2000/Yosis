@@ -24,6 +24,7 @@ export class Hd44780 {
   eightBit = true;
   twoLine = false;
   private pending: number | null = null;
+  private dataRegister = 0;
   private busyUntil = 0;
   private checking = false;
 
@@ -51,6 +52,30 @@ export class Hd44780 {
     return (cycle < this.busyUntil ? 0x80 : 0) | this.address;
   }
 
+  readData(): number {
+    return this.dataRegister;
+  }
+
+  finishRead(cycle: number) {
+    if (cycle < this.busyUntil) return;
+    this.stepAddress();
+    this.prefetch();
+    this.rev++;
+    this.busyUntil = cycle + us(37);
+  }
+
+  private prefetch() {
+    this.dataRegister = this.inCgram
+      ? this.cgram[this.address & 0x3f]
+      : this.ddram[this.address & 0x7f];
+  }
+
+  private stepAddress() {
+    const step = this.increment ? 1 : -1;
+    if (this.inCgram) this.address = (this.address + step) & 0x3f;
+    else this.moveAddress(step);
+  }
+
   byte(rs: number, value: number, cycle: number) {
     const startupFunctionSet = !this.checking && !rs && (value & 0xe0) === 0x20;
     if (!startupFunctionSet && cycle < this.busyUntil) {
@@ -60,6 +85,7 @@ export class Hd44780 {
     if (!startupFunctionSet) this.checking = true;
     this.rev++;
     if (rs) {
+      this.dataRegister = value;
       this.write(value);
       this.busyUntil = cycle + us(37);
       return;
@@ -73,9 +99,11 @@ export class Hd44780 {
     if (value & 0x80) {
       this.address = value & 0x7f;
       this.inCgram = false;
+      this.prefetch();
     } else if (value & 0x40) {
       this.address = value & 0x3f;
       this.inCgram = true;
+      this.prefetch();
     } else if (value & 0x20) {
       const wasEight = this.eightBit;
       this.eightBit = (value & 0x10) !== 0;
@@ -86,7 +114,10 @@ export class Hd44780 {
       const right = (value & 0x04) !== 0;
       // Shifting the display left makes the window look further along the memory.
       if (value & 0x08) this.shift = (this.shift + (right ? -1 : 1) + this.span) % this.span;
-      else this.moveAddress(right ? 1 : -1);
+      else {
+        this.moveAddress(right ? 1 : -1);
+        this.prefetch();
+      }
     } else if (value & 0x08) {
       this.displayOn = (value & 0x04) !== 0;
       this.cursorOn = (value & 0x02) !== 0;
@@ -98,12 +129,14 @@ export class Hd44780 {
       this.address = 0;
       this.shift = 0;
       this.inCgram = false;
+      this.prefetch();
     } else if (value & 0x01) {
       this.ddram.fill(0x20);
       this.address = 0;
       this.shift = 0;
       this.increment = true;
       this.inCgram = false;
+      this.prefetch();
     }
   }
   /** Characters in one line of memory. */
@@ -113,13 +146,13 @@ export class Hd44780 {
   private write(value: number) {
     if (this.inCgram) {
       this.cgram[this.address & 0x3f] = value & 0x1f;
-      this.address = (this.address + (this.increment ? 1 : -1)) & 0x3f;
+      this.stepAddress();
       return;
     }
     this.ddram[this.address & 0x7f] = value;
     if (this.entryShift)
       this.shift = (this.shift + (this.increment ? 1 : -1) + this.span) % this.span;
-    this.moveAddress(this.increment ? 1 : -1);
+    this.stepAddress();
   }
   private moveAddress(step: number) {
     let next = this.address + step;

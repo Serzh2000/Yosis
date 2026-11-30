@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Project } from '../../shared/types';
 import type { LessonVerdict } from '../lib/lessons';
 import { checkExercise, failureDetail, type ExerciseChecks } from './check';
+import { SimulationCompileError } from '../lib/simulation-client';
 
 /** What one run of «Проверить» came to: for the progress of the page and the teacher's view. */
 export interface RunResult {
@@ -10,7 +11,7 @@ export interface RunResult {
   failed: number;
   detail: string;
   code: string;
-  outcome?: 'service-error';
+  outcome?: 'service-error' | 'compile-error';
 }
 
 /**
@@ -58,7 +59,13 @@ export function useExerciseRun(onResult: (result: RunResult) => void) {
         const message =
           failure instanceof Error ? failure.message : t('Не удалось запустить проверку.');
         setError(message);
-        report.current({ total: 0, failed: 0, detail: message, code, outcome: 'service-error' });
+        report.current({
+          total: 0,
+          failed: 0,
+          detail: message,
+          code,
+          outcome: failure instanceof SimulationCompileError ? 'compile-error' : 'service-error',
+        });
       }
     } finally {
       if (mine === run.current) setBusy(false);

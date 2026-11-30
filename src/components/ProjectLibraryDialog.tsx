@@ -25,7 +25,7 @@ export function ProjectLibraryDialog({
   onCreate: () => void;
   onRename: (id: string, name: string) => Promise<void>;
   onDuplicate: (id: string, name: string) => Promise<void>;
-  onDelete: (id: string) => Promise<void>;
+  onDelete: (id: string, revision: string) => Promise<void>;
   embedded?: boolean;
   onBusyChange?: (busy: boolean) => void;
 }) {
@@ -83,7 +83,7 @@ export function ProjectLibraryDialog({
             event.preventDefault();
             void run(() =>
               action.kind === 'delete'
-                ? onDelete(action.project.id)
+                ? onDelete(action.project.id, action.project.revision)
                 : action.kind === 'rename'
                   ? onRename(action.project.id, name)
                   : onDuplicate(action.project.id, name),

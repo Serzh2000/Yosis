@@ -12,10 +12,12 @@ import { captureTool, stopProcess } from './process-limits';
 import { workspace } from './paths';
 import { materializeCircuitProject } from '../shared/schematic';
 import { readSimulationChecks } from '../shared/simulation-scenario';
+import { RequestError } from '../shared/errors';
 
 const RUNNER = fileURLToPath(new URL('./yosys-runner.mjs', import.meta.url));
 const ARTIFACTS = new Set(['wave.vcd', 'logs.txt']);
 const MAX_VCD = 16 * 1024 * 1024;
+class CompileError extends Error {}
 
 interface Tools {
   compiler: string;
@@ -132,6 +134,7 @@ export class SimulationManager extends JobManager<SimulationResult, SimulationRe
     result.status = 'error';
     result.error = 'Симуляция прервана перезапуском сервиса.';
     result.stage = result.error;
+    delete result.failureKind;
   }
   protected async attachStored(result: SimulationResult, directory: string) {
     if (result.status === 'success')
@@ -171,13 +174,16 @@ export class SimulationManager extends JobManager<SimulationResult, SimulationRe
     record.result.status = 'running';
     record.result.startedAt = new Date().toISOString();
     void this.perform(record).catch((error) => {
-      if (!TERMINAL.has(record.result.status))
+      if (!TERMINAL.has(record.result.status)) {
+        if (error instanceof CompileError || error instanceof RequestError)
+          record.result.failureKind = 'compile';
         void this.finish(
           record,
           'error',
           'Ошибка симуляции',
           error instanceof Error ? error.message : String(error),
         );
+      }
     });
   }
 
@@ -193,7 +199,7 @@ export class SimulationManager extends JobManager<SimulationResult, SimulationRe
     const prepared = await this.prepare(record);
     if (record.aborted) return;
     if (prepared.modules.includes(TESTBENCH_TOP))
-      throw new Error(`Имя ${TESTBENCH_TOP} зарезервировано для тестового окружения.`);
+      throw new CompileError(`Имя ${TESTBENCH_TOP} зарезервировано для тестового окружения.`);
     const testbench = generateTestbench(record.project.top, prepared.ports, record.result.config);
     await writeFile(path.join(record.directory, 'design.v'), prepared.design, 'utf8');
     await writeFile(path.join(record.directory, 'testbench.v'), testbench, 'utf8');
@@ -204,6 +210,7 @@ export class SimulationManager extends JobManager<SimulationResult, SimulationRe
       record,
       '\nRTL: Yosys hierarchy/proc/opt → normalized Verilog. Icarus Verilog: 1ns/1ps, clock/reset, input timeline, settled port checks.\n',
     );
+    const compileLogStart = record.result.logs.length;
     await this.run(
       record,
       tool.compiler,
@@ -218,7 +225,15 @@ export class SimulationManager extends JobManager<SimulationResult, SimulationRe
         'testbench.v',
       ],
       tool.env,
-    );
+    ).catch((error: Error) => {
+      if (
+        /^design\.v:\d+:\s*(?:syntax error|error:|sorry:)/im.test(
+          record.result.logs.slice(compileLogStart),
+        )
+      )
+        throw new CompileError(error.message, { cause: error });
+      throw error;
+    });
     if (record.aborted) return;
     this.stage(record, 'Моделирование RTL');
     const vpi = tool.library ? ['-M', tool.library] : [];
@@ -266,8 +281,17 @@ export class SimulationManager extends JobManager<SimulationResult, SimulationRe
         else if (message.type === 'simulation-design')
           result = { ports: message.ports, modules: message.modules, design: message.design };
         else if (message.type === 'success') succeeded = true;
-        else if (message.type === 'failure')
-          reject(new Error(message.error ?? 'Ошибка подготовки RTL.'));
+        else if (message.type === 'failure') {
+          const diagnostic =
+            message.phase === 'compile'
+              ? parseDiagnostics(record.result.logs).find((item) => item.severity === 'error')
+              : undefined;
+          reject(
+            diagnostic
+              ? new CompileError(diagnostic.message)
+              : new Error(message.error ?? 'Ошибка подготовки RTL.'),
+          );
+        }
       });
       child.on('error', reject);
       child.on('close', (code) => {

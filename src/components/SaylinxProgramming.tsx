@@ -8,7 +8,7 @@ import type { WebUsbDevice } from '../lib/ftdi-webusb';
 import type { ProgrammingProgress } from '../lib/gowin-jtag';
 import { t } from '../lib/i18n';
 import { pollJob } from '../lib/job-client';
-import { sha256, sha256Bytes } from '../lib/programming-client';
+import { sha256, sha256Text } from '../lib/programming-client';
 import { downloadBlob } from '../lib/projects';
 import { SaylinxJtag } from '../lib/saylinx-jtag';
 import { quartusProjectFiles, saylinxSchematic } from '../lib/saylinx';
@@ -36,6 +36,18 @@ function submitBuild(key: string, project: Project) {
   return pending;
 }
 const active = (job: SaylinxBuildResult) => job.status === 'queued' || job.status === 'running';
+type Source = readonly [Project['id'], Project['top'], Project['files']];
+const sourceKeys = new WeakMap<Source, Promise<string>>();
+function keyFor(source: Source) {
+  const existing = sourceKeys.get(source);
+  if (existing) return existing;
+  const key = sha256Text(JSON.stringify(source)).then(STORAGE_KEYS.saylinxBuild, (cause) => {
+    sourceKeys.delete(source);
+    throw cause;
+  });
+  sourceKeys.set(source, key);
+  return key;
+}
 const webUsb = () =>
   (
     navigator as Navigator & {
@@ -52,15 +64,18 @@ export function SaylinxProgramming({ project }: { project: Project }) {
   const [demoOnly, setDemoOnly] = useState(false);
   const [healthRetry, setHealthRetry] = useState(0);
   const [job, setJob] = useState<SaylinxBuildResult>();
-  const [image, setImage] = useState<{ source: string; bytes: Uint8Array }>();
+  const [image, setImage] = useState<{ source: Source; bytes: Uint8Array }>();
+  const [resumeKey, setResumeKey] = useState<{ source: Source; key: string }>();
   const [device, setDevice] = useState<WebUsbDevice>();
   const [idCode, setIdCode] = useState<number>();
   const [progress, setProgress] = useState<ProgrammingProgress>();
   const [operation, setOperation] = useState<'build' | 'usb'>();
   const [error, setError] = useState('');
   const work = useRef<AbortController>(null);
-  const source = JSON.stringify([project.id, project.top, project.files]);
+  const { id, top, files } = project;
+  const source = useMemo((): Source => [id, top, files], [id, top, files]);
   const currentSource = useRef(source);
+  const attempted = useRef<Source>(null);
   const canLoad = image?.source === source;
   const usbAvailable = !!webUsb();
 
@@ -107,21 +122,40 @@ export function SaylinxProgramming({ project }: { project: Project }) {
     if (!controller.signal.aborted) setOperation(undefined);
   }, []);
 
-  const buildKey = useMemo(
-    () => STORAGE_KEYS.saylinxBuild(sha256Bytes(new TextEncoder().encode(source))),
-    [source],
-  );
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void keyFor(source).then(
+        (key) => {
+          if (!cancelled) setResumeKey({ source, key });
+        },
+        () => {},
+      );
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [source]);
+
   const build = useCallback(
-    async (project: Project, resume = false) => {
-      const saved = resume ? localStore.getItem(buildKey) : null;
-      const pending = resume ? submitting.get(buildKey) : undefined;
-      if (resume && !saved && !pending) return;
+    async (project: Project, snapshot: Source, key?: string) => {
+      const saved = key ? localStore.getItem(key) : null;
+      const pending = key ? submitting.get(key) : undefined;
+      if (key && !saved && !pending) {
+        attempted.current = snapshot;
+        return;
+      }
       const controller = begin('build');
       if (!controller) return;
+      attempted.current = snapshot;
       const { signal } = controller;
       setImage(undefined);
       setJob(undefined);
+      let buildKey = key;
       try {
+        buildKey ??= await keyFor(snapshot);
+        signal.throwIfAborted();
         let result = await (saved
           ? request<SaylinxBuildResult>(`${builds}/${encodeURIComponent(saved)}`, { signal })
           : (pending ?? submitBuild(buildKey, project)));
@@ -144,23 +178,24 @@ export function SaylinxProgramming({ project }: { project: Project }) {
         const hash = await sha256(bytes);
         if (hash !== result.sha256) throw new Error(t('Контрольная сумма битстрима не совпала.'));
         signal.throwIfAborted();
-        setImage({ source, bytes });
+        setImage({ source: snapshot, bytes });
       } catch (cause) {
         if (!signal.aborted) {
-          if (resume && cause instanceof ApiError && cause.status === 404)
-            localStore.removeItem(buildKey);
+          if (key && cause instanceof ApiError && cause.status === 404) localStore.removeItem(key);
           else setError(cause instanceof Error ? cause.message : String(cause));
         }
       } finally {
         end(controller);
       }
     },
-    [begin, end, buildKey, source],
+    [begin, end],
   );
 
   useEffect(() => {
-    void build(project, true);
-  }, [build, project]);
+    if (operation || work.current || resumeKey?.source !== source || attempted.current === source)
+      return;
+    void build(project, source, resumeKey.key);
+  }, [build, operation, project, resumeKey, source]);
 
   async function runJtag(action: 'select' | 'program') {
     const controller = begin('usb');
@@ -238,7 +273,7 @@ export function SaylinxProgramming({ project }: { project: Project }) {
             type="button"
             className="button"
             disabled={!!operation || (!available && !demoOnly)}
-            onClick={() => void build(project)}
+            onClick={() => void build(project, source)}
           >
             <Workflow size={16} aria-hidden="true" />
             {t('Собрать битстрим')}

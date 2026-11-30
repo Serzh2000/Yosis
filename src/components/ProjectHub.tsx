@@ -38,7 +38,7 @@ export interface ProjectHubProps {
   onOpen: (id: string) => Promise<void>;
   onRename: (id: string, name: string) => Promise<void>;
   onDuplicate: (id: string, name: string) => Promise<void>;
-  onDelete: (id: string) => Promise<void>;
+  onDelete: (id: string, revision: string) => Promise<void>;
   onImport: () => void;
   /** Open a folder with a Gowin EDA project or plain Verilog files. */
   onImportFolder?: () => void;
