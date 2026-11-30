@@ -16,6 +16,7 @@ import {
   classSummary,
   credentialsCsv,
   describePage,
+  describeStuck,
   filterStudents,
   lessonColumns,
   lessonStates,
@@ -279,9 +280,7 @@ function ClassTable({ overview, onOpen }: { overview: Overview; onOpen: (id: str
                       {share.done}/{share.total}
                     </td>
                     <td className={student.stuck ? 'stuck' : undefined}>
-                      {student.stuck
-                        ? describePage(bookById(student.stuck.bookId), student.stuck.pageId)
-                        : ''}
+                      {describeStuck(student.stuck)}
                     </td>
                     {states.map((state, at) => (
                       <td
@@ -717,7 +716,7 @@ function StudentPage({
         {summary.stuck ? (
           <p className="acct-msg bad" role="status">
             {t('Застрял: {page} — {n} неудачных проверок подряд.', {
-              page: describePage(bookById(summary.stuck.bookId), summary.stuck.pageId),
+              page: describeStuck(summary.stuck),
               n: summary.stuck.fails,
             })}
           </p>

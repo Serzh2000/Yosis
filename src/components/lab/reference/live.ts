@@ -72,7 +72,7 @@ function stateOf(device: Device, part: LabPart, powered: boolean): DeviceState |
         ...base,
         displayOn: true,
         intensity: 7,
-        matrix: [...text].map((ch) => (ch === ' ' ? 0 : SEGMENTS[Number(ch)])).reverse(),
+        matrix: [...text].map((ch) => (ch === ' ' ? 0 : SEGMENTS[Number(ch)])),
       };
     }
     case 'counter': {
@@ -127,6 +127,14 @@ function stateOf(device: Device, part: LabPart, powered: boolean): DeviceState |
         lights: Array.from({ length: 8 }, (_, i) => (latch >> i) & 1),
       };
     }
+    case 'uart':
+      return {
+        ...base,
+        text: String(view.text ?? '')
+          .split(/\r\n?|\n/)
+          .flatMap((line) => line.match(/.{1,18}/gu) ?? [''])
+          .slice(-6),
+      };
     case 'bus':
       return busState(device, view, base);
   }
@@ -156,7 +164,7 @@ function busState(device: Device, view: Record<string, unknown>, base: DeviceSta
       const text = Array.from({ length: rows }, (_, row) =>
         Array.from({ length: columns }, (_, column) => {
           const code = lcd.charAt(row, column);
-          return String.fromCharCode(code < 8 ? 0xe000 + code : code);
+          return String.fromCharCode(code < 0x10 ? 0xe000 + (code & 7) : code);
         }).join(''),
       );
       return {

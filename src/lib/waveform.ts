@@ -132,11 +132,16 @@ export function initialWindow(trace: VcdTrace): TimeWindow {
   const clock = trace.signals.find(
     (signal) => signal.width === 1 && /^(clk|clock)(?:\[0\])?$/i.test(signal.name),
   );
-  const rising = clock?.changes.filter((change) => change.value === '1');
-  if (rising && rising.length > 1) {
-    const period = rising[1].time - rising[0].time;
-    if (period > 0)
-      return clampWindow({ start: domain.start, end: domain.start + period * 32 }, domain);
+  let first: number | undefined;
+  for (const change of clock?.changes ?? []) {
+    if (change.value !== '1') continue;
+    if (first === undefined) first = change.time;
+    else {
+      const period = change.time - first;
+      if (period > 0)
+        return clampWindow({ start: domain.start, end: domain.start + period * 32 }, domain);
+      break;
+    }
   }
   return domain;
 }

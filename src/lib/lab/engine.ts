@@ -43,6 +43,8 @@ export class LabSim {
   private clockPrev: Uint8Array;
   private dPrev: Uint8Array;
   private next: Uint8Array;
+  private clearNets: Int32Array;
+  private setNets: Int32Array;
   private probes: LabProbe[] = [];
   private timed: TimedInput[] = [];
   private dirty = true;
@@ -71,6 +73,13 @@ export class LabSim {
     this.clockPrev = new Uint8Array(count);
     this.dPrev = new Uint8Array(count);
     this.next = new Uint8Array(count);
+    this.clearNets = new Int32Array(count);
+    this.setNets = new Int32Array(count);
+    const resets = design.resets ?? [];
+    for (let i = 0; i < resets.length; i += 3) {
+      const nets = resets[i + 2] ? this.setNets : this.clearNets;
+      nets[resets[i]] = resets[i + 1];
+    }
     for (let i = 0; i < count; i++) {
       this.dffC[i] = design.dffs[i * 4];
       this.dffD[i] = design.dffs[i * 4 + 1];
@@ -91,10 +100,12 @@ export class LabSim {
     this.simple =
       clockNet !== null &&
       !clockIsData &&
+      !resets.length &&
       this.dffC.every((net) => net === clockNet) &&
       !this.dffD.some((net) => net === clockNet);
     this.settle();
     this.remember();
+    if (resets.length) this.settleWithEdges();
   }
 
   get gateCount() {
@@ -244,22 +255,22 @@ export class LabSim {
     }
   }
 
-  /** Settle, then let every flip-flop whose clock rose take the D it saw before the change. */
+  /** Settle the async controls and sample the previous D on rising clock edges. */
   private settleWithEdges() {
-    const { values, dffC, dffQ, clockPrev, dPrev } = this;
+    const { values, dffC, dffQ, clockPrev, dPrev, clearNets, setNets } = this;
     for (let round = 0; round < 32; round++) {
       this.settle();
       const { next } = this;
-      let edges = 0;
-      // 2 marks "no edge"; the new outputs are applied only after the settled state is
+      let changed = 0;
+      // 2 keeps the previous output; the new outputs are applied only after the settled state is
       // remembered, so a register clocked by another register sees that one's change.
       for (let i = 0; i < dffC.length; i++) {
         const rose = !clockPrev[i] && values[dffC[i]];
-        next[i] = rose ? dPrev[i] : 2;
-        if (rose) edges++;
+        next[i] = values[clearNets[i]] ? 0 : values[setNets[i]] ? 1 : rose ? dPrev[i] : 2;
+        if (next[i] !== 2 && next[i] !== values[dffQ[i]]) changed++;
       }
       this.remember();
-      if (!edges) return;
+      if (!changed) return;
       for (let i = 0; i < dffC.length; i++) if (next[i] !== 2) values[dffQ[i]] = next[i];
     }
   }

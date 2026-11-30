@@ -19,8 +19,8 @@ export class SaylinxJtag {
   private busy = false;
   constructor(private transport: JtagTransport) {}
 
-  private async reset() {
-    await this.transport.write(tmsCommands([1, 1, 1, 1, 1, 1, 0]));
+  private async reset(hold = false) {
+    await this.transport.write(tmsCommands(hold ? [1, 1, 1, 1, 1, 1] : [1, 1, 1, 1, 1, 1, 0]));
   }
 
   private async shiftInstruction(opcode: 0x02 | 0x04 | 0x03 | 0x3ff) {
@@ -41,20 +41,23 @@ export class SaylinxJtag {
     );
   }
 
-  private async runIdle(cycles: number) {
+  private async runIdle(cycles: number, signal?: AbortSignal) {
     const bytes = cycles >>> 3;
     for (let remaining = bytes; remaining > 0;) {
+      signal?.throwIfAborted();
       const chunk = Math.min(509, remaining);
       const command = new Uint8Array(chunk + 3);
       command.set([0x19, (chunk - 1) & 255, (chunk - 1) >>> 8]);
       await this.transport.write(command);
       remaining -= chunk;
     }
+    signal?.throwIfAborted();
     if (cycles & 7) await this.transport.write(tmsCommands(new Array(cycles & 7).fill(0)));
   }
 
-  private async identify() {
+  private async identify(signal?: AbortSignal) {
     await this.reset();
+    signal?.throwIfAborted();
     // TAP reset selects IDCODE. Shift two words to reject additional devices.
     await this.transport.write(registerReadCommand(64));
     const raw = decodeRegister(await this.transport.readExact(9), 64);
@@ -89,13 +92,16 @@ export class SaylinxJtag {
       throw new Error(t('Quartus вернул битстрим неожиданного размера.'));
     this.busy = true;
     let touched = false;
+    let identified = false;
     try {
       progress({ stage: t('Проверка FPGA'), percent: 0 });
-      await this.identify();
       signal?.throwIfAborted();
       touched = true;
+      await this.identify(signal);
+      identified = true;
+      signal?.throwIfAborted();
       await this.shiftInstruction(0x02);
-      await this.runIdle(12_000);
+      await this.runIdle(12_000, signal);
       const deadline = Date.now() + 180_000;
       let sent = 0;
       let reported = -1;
@@ -113,23 +119,29 @@ export class SaylinxJtag {
       }
       signal?.throwIfAborted();
       progress({ stage: t('Проверка результата'), percent: 98 });
+      signal?.throwIfAborted();
       await this.shiftInstruction(0x04);
-      await this.runIdle(50);
+      await this.runIdle(50, signal);
+      signal?.throwIfAborted();
       await this.transport.write(registerReadCommand(STATUS_BITS, 0));
       const status = decodeRegister(
         await this.transport.readExact(registerReadLength(STATUS_BITS)),
         STATUS_BITS,
       );
+      signal?.throwIfAborted();
       if (!(status[CONF_DONE_BIT >>> 3] & (1 << (CONF_DONE_BIT & 7))))
         throw new Error(t('Cyclone IV не подтвердила загрузку (CONF_DONE).'));
       await this.shiftInstruction(0x03);
-      await this.runIdle(49_152 + 512);
+      await this.runIdle(49_152 + 512, signal);
+      signal?.throwIfAborted();
       await this.shiftInstruction(0x3ff);
-      await this.runIdle(12_000);
+      await this.runIdle(12_000, signal);
+      signal?.throwIfAborted();
       touched = false;
       progress({ stage: t('Загрузка завершена'), percent: 100 });
     } finally {
-      if (touched) await this.reset().catch(() => {});
+      if (touched && (identified || signal?.aborted))
+        await this.reset(signal?.aborted).catch(() => {});
       this.busy = false;
     }
   }

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { boardPackages, physicalPinLabel, radioPackage } from './board-packages';
 import type { ModuleVariant } from '../../../shared/pin-layout';
-import { cabledKinds, pcbColor, moduleProfiles } from '../../../shared/physical';
+import { cabledKinds, chipPackages, pcbColor, moduleProfiles } from '../../../shared/physical';
 import {
   pcbGeometry,
   slottedDiskGeometry,
@@ -34,6 +34,8 @@ import {
   MOUNT_LIFT,
   breadboardGeometry,
   breadboardOffset,
+  digitCase,
+  terminalPhone,
   partLayout,
   splitHeaders,
   turnOffset,
@@ -1022,7 +1024,11 @@ function chipBlock(build: Build, text: string, w: number, d: number, x = 0, z = 
   marking.position.set(x, build.top + h + 0.02, z);
   build.group.add(marking);
   if (!discreteKinds.has(lookOf(build.part.kind))) {
-    leadFrame(build.group, x, build.top, z, w, d, Math.min(8, Math.max(3, Math.round(w / 2))));
+    const profile = chipPackages[text];
+    const leads = profile
+      ? profile.pins / profile.sides
+      : Math.min(8, Math.max(3, Math.round(w / 2)));
+    leadFrame(build.group, x, build.top, z, w, d, leads, profile?.sides);
     for (const side of [-1, 1]) {
       const px = Math.max(
         -build.width / 2 + 2.5,
@@ -1368,18 +1374,20 @@ function relayBank(b: Build, count: number) {
 }
 const kitDetail: Partial<Record<string, Detail>> = {
   hc05: (b) => {
-    // Radio daughterboard with its PCB antenna; the LED blinks fast while waiting for a phone.
-    add(b, box(26, 2, 13, mat('#2f6fd6', 0.5), -2, b.top, -3), 26, 13);
-    chipBlock(b, 'BC417', 7, 7, -5, -3, 1.2);
-    b.group.add(box(6, 0.1, 10, mat('#d8c27a', 0.35, 0.6), 9, b.top + 2, -3));
+    const wired = b.part.kind.startsWith('y:uart:');
+    if (!wired) {
+      add(b, box(26, 2, 13, mat('#2f6fd6', 0.5), -2, b.top, -3), 26, 13);
+      chipBlock(b, 'BC417', 7, 7, -5, -3, 1.2);
+      b.group.add(box(6, 0.1, 10, mat('#d8c27a', 0.35, 0.6), 9, b.top + 2, -3));
+    }
     const led = smdLed('#e84a3a', -14, b.top, 6);
     b.group.add(led.mesh);
-    // The paired phone lies on the table beside the module.
+    const body = terminalPhone(b.width);
     const phone = new THREE.Group();
-    phone.position.set(b.width / 2 + 22, 0, -2);
-    phone.add(box(30, 4, 56, mat('#1b1d22', 0.35, 0.3), 0, 0, 0));
+    phone.position.set(body.x, 0, body.z);
+    phone.add(box(body.width, 4, body.depth, mat('#1b1d22', 0.35, 0.3), 0, 0, 0));
     b.group.add(phone);
-    const chat = chatScreen(),
+    const chat = chatScreen(wired),
       glass = new THREE.Mesh(
         new THREE.PlaneGeometry(27, 50),
         own(
@@ -1397,6 +1405,10 @@ const kitDetail: Partial<Record<string, Detail>> = {
     phone.add(glass);
     b.updates.push(({ state, time }) => {
       chat.paint(state, []);
+      if (wired) {
+        led.set(state?.powered ? 1 : 0);
+        return false;
+      }
       const connected = state?.powered && state.active;
       led.set(
         state?.powered ? (connected ? Math.floor(time / 1000) % 2 : Math.floor(time / 125) % 2) : 0,
@@ -1512,8 +1524,18 @@ const kitDetail: Partial<Record<string, Detail>> = {
   relay2: (b) => relayBank(b, 2),
   relay4: (b) => relayBank(b, 4),
   max7219seg: (b) => {
-    add(b, box(64, 7, 15, mat('#1b1d22', 0.5), 0, b.top, -4), 64, 15);
-    screenPlane(b, segmentScreen(b.part.color, 8, false, 15), 62, 12.5, 0, b.top + 7.02, -4);
+    const digits = partCatalog[b.part.kind].segmentDigits ?? 8;
+    const width = digits === 8 ? 64 : digits * 8 + 2;
+    add(b, box(width, 7, 15, mat('#1b1d22', 0.5), 0, b.top, -4), width, 15);
+    screenPlane(
+      b,
+      segmentScreen(b.part.color, digits, false, 15),
+      width - 2,
+      12.5,
+      0,
+      b.top + 7.02,
+      -4,
+    );
   },
   ds1302: (b) => {
     chipBlock(b, 'DS1302', 9.4, 6.4, -8, -2, 3.2);
@@ -1892,16 +1914,16 @@ const kitDetail: Partial<Record<string, Detail>> = {
   },
   tm1637: (b) => {
     const digits = partCatalog[b.part.kind].segmentDigits;
-    const width = Math.max(31, (digits ?? 4) * 7.5 + 1);
-    add(b, box(width, 6, 14, mat('#1b1d22', 0.5), 0, b.top, -3), width, 14);
+    const { width, depth, x, z } = digitCase(digits ?? 4);
+    add(b, box(width, 6, depth, mat('#1b1d22', 0.5), x, b.top, z), width, depth);
     screenPlane(
       b,
       segmentScreen(b.part.color, digits ?? 4, digits === undefined),
       width - 1,
-      12,
-      0,
+      depth - 2,
+      x,
       b.top + 6.02,
-      -3,
+      z,
     );
   },
   hx711: (b) => {

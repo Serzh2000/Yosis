@@ -74,6 +74,7 @@ export class Tm1637 extends BusDevice {
   private n = 0;
   private shift = 0;
   private acked = 0;
+  private active = false;
   private writing = false;
   private autoIncrement = true;
   private address = 0;
@@ -85,8 +86,9 @@ export class Tm1637 extends BusDevice {
     if (pin === 1) {
       if (!clk) return;
       if (level === 0) this.begin();
-      else this.finish();
-    } else if (level === 1) {
+      else if (this.active) this.finish();
+    } else if (!this.active) return;
+    else if (level === 1) {
       if (this.n < 8) {
         this.shift |= this.line(1) << this.n;
         if (++this.n === 8) this.byte(this.shift);
@@ -103,11 +105,13 @@ export class Tm1637 extends BusDevice {
     }
   }
   private begin() {
+    this.active = true;
     this.n = 0;
     this.shift = 0;
     this.writing = false;
   }
   private finish() {
+    this.active = false;
     this.pull(1, false);
     this.n = 0;
     this.writing = false;

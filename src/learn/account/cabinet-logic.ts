@@ -3,6 +3,7 @@
 import { language, t } from '../../lib/i18n';
 import type { BookDef, LessonDef } from '../content/schema';
 import { flattenBook } from '../content/schema';
+import { books } from '../content/books';
 import {
   bookProgress,
   learnerStorage,
@@ -59,6 +60,15 @@ export function describePage(book: BookDef | undefined, pageId: string): string 
   if (!found.lesson) return t('Справочник');
   const no = lessonColumns(book).find((column) => column.lesson === found.lesson)?.no;
   return t('Урок {no}: {title}', { no: String(no), title: found.lesson.title });
+}
+
+export function describeStuck(stuck: StudentSummary['stuck']): string {
+  return stuck
+    ? describePage(
+        books.find((book) => book.id === stuck.bookId),
+        stuck.pageId,
+      )
+    : '';
 }
 
 export type SortKey = 'name' | 'activity' | 'progress';
@@ -159,7 +169,7 @@ export function classCsv(
         : new Date(student.lastActiveAt).toISOString().slice(0, 16).replace('T', ' '),
       share.done,
       share.total,
-      student.stuck ? describePage(book, student.stuck.pageId) : '',
+      describeStuck(student.stuck),
       ...lessonStates(student, book).map((state) => STATE_LABEL[state]),
     ];
   });

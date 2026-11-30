@@ -2,8 +2,8 @@ import type { LabDesign } from '../../../shared/lab';
 import type { Project } from '../../../shared/types';
 import { BUTTON_PINS, CLOCK_PIN, LED_PINS, UART_RX_PIN, UART_TX_PIN } from '../board-parts';
 import { readCst } from '../pin-planner';
-import { partSupplyPins, partById, preferredSupply, type PartDef } from './catalog';
-import { headerByFpga } from './pads';
+import { partById, type PartDef } from './catalog';
+import { partPower } from './supply';
 import { defaultBench } from './bench';
 import { LAB_LAYOUT_VERSION, migrateLayout } from './migrate';
 import { resolveConnections, type Connections } from '../../components/lab/reference/bridge';
@@ -156,7 +156,7 @@ export class LabRuntime implements DeviceHost {
   private pads: PadWiring;
   private states = new Map<string, WireState>();
   /** Parts whose supply pins are not both wired; they do nothing. */
-  readonly unpowered = new Set<string>();
+  readonly unpowered: Set<string>;
 
   /** Which pins are joined to what, from the wires and the breadboards of the bench. */
   readonly connections: Connections;
@@ -182,28 +182,9 @@ export class LabRuntime implements DeviceHost {
       this.devices.set(part.uid, device);
       this.uids.set(device, part.uid);
     }
-    // Supply wires first, including the single common terminal of a bare digit.
-    const fed = new Map<string, Set<string>>();
-    const supplies = new Map(
-      layout.parts.map((part) => [part.uid, partSupplyPins(partById.get(part.def)!, part.opts)]),
-    );
-    const fiveVoltParts = new Set(
-      layout.parts.filter((part) => preferredSupply(part.def) === '5V').map((part) => part.uid),
-    );
-    for (const wire of layout.wires) {
-      const supply = supplies.get(wire.part)?.find((pin) => pin[0] === wire.pin);
-      if (!supply || !this.devices.has(wire.part)) continue;
-      const rail = headerByFpga.get(wire.fpga)?.rail;
-      const right =
-        supply[2] === 'gnd'
-          ? rail === 'GND'
-          : rail === '5V' || (rail === '3V3' && !fiveVoltParts.has(wire.part));
-      this.states.set(wire.id, right ? 'ok' : 'direction');
-      if (right) fed.set(wire.part, (fed.get(wire.part) ?? new Set()).add(wire.pin));
-    }
-    for (const part of layout.parts)
-      if ((fed.get(part.uid)?.size ?? 0) < supplies.get(part.uid)!.length)
-        this.unpowered.add(part.uid);
+    const { unpowered, supplies, states } = partPower(layout.parts, layout.wires);
+    this.unpowered = unpowered;
+    for (const [id, state] of states) this.states.set(id, state);
     for (const wire of [...builtinWires, ...layout.wires]) {
       const device = this.devices.get(wire.part);
       if (!device) continue;

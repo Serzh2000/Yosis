@@ -1,7 +1,36 @@
 import { partById, partSupplyPins, preferredSupply } from './catalog';
-import { padTerminal, HEADER } from './pads';
-import type { LabLayout, LabWire } from './runtime';
+import { padTerminal, HEADER, headerByFpga } from './pads';
+import type { LabLayout, LabWire, ResolvedWire } from './runtime';
 import { freeSpot } from './layout-ops';
+
+export function partPower(parts: LabLayout['parts'], wires: ResolvedWire[]) {
+  const fed = new Map<string, Set<string>>();
+  const supplies = new Map(
+    parts.flatMap((part) => {
+      const def = partById.get(part.def);
+      return def ? ([[part.uid, partSupplyPins(def, part.opts)]] as const) : [];
+    }),
+  );
+  const fiveVoltParts = new Set(
+    parts.filter((part) => preferredSupply(part.def) === '5V').map((part) => part.uid),
+  );
+  const states = new Map<string, 'ok' | 'direction'>();
+  for (const wire of wires) {
+    const supply = supplies.get(wire.part)?.find((pin) => pin[0] === wire.pin);
+    if (!supply) continue;
+    const rail = headerByFpga.get(wire.fpga)?.rail;
+    const right =
+      supply[2] === 'gnd'
+        ? rail === 'GND'
+        : rail === '5V' || (rail === '3V3' && !fiveVoltParts.has(wire.part));
+    states.set(wire.id, right ? 'ok' : 'direction');
+    if (right) fed.set(wire.part, (fed.get(wire.part) ?? new Set()).add(wire.pin));
+  }
+  const unpowered = new Set<string>();
+  for (const [uid, pins] of supplies)
+    if ((fed.get(uid)?.size ?? 0) < pins.length) unpowered.add(uid);
+  return { supplies, states, unpowered };
+}
 
 /**
  * Every part has a plus and a minus, and works only when both are wired: there is no power

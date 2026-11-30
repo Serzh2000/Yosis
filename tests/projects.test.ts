@@ -223,7 +223,7 @@ test('legacy current and library migrate atomically, once, keeping the latest un
   }));
 
 test('migration keeps corrupted legacy content available while recovering valid records', async () =>
-  withStorage(async (entries) => {
+  withStorage(async (entries, storage) => {
     const first = createProject('valid', 'blank');
     const raw = JSON.stringify({ first, broken: { name: 'broken' } });
     entries.set('yosis.projects.v1', raw);
@@ -233,6 +233,17 @@ test('migration keeps corrupted legacy content available while recovering valid 
     assert.equal(library[0].name, 'valid');
     assert.equal(entries.get('yosis.projects.v1'), raw);
     assert.equal(entries.get('yosis.current.v1'), 'broken-json');
+    let reads = 0;
+    const read = storage.getItem;
+    storage.getItem = (key) => {
+      reads++;
+      return read(key);
+    };
+    assert.deepEqual(await listProjects(), library);
+    await saveProject(createProject('new', 'logic'));
+    assert.equal((await listProjects()).length, 2);
+    assert.equal(reads, 0);
+    assert.equal(entries.get('yosis.projects.v1'), raw);
   }));
 
 test('unavailable IndexedDB leaves the legacy project untouched', async () =>

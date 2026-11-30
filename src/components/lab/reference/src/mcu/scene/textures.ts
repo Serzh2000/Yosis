@@ -322,15 +322,27 @@ export function oledScreen(rows = 64) {
   });
 }
 /** Phone chat for the Bluetooth module: lines sent by the phone on the right, received on the left. */
-export function chatScreen() {
+export function chatScreen(wired = false) {
   return screen(240, 400, (g, c, state) => {
     g.fillStyle = '#10141c';
     g.fillRect(0, 0, c.width, c.height);
     g.fillStyle = '#1f2633';
     g.fillRect(0, 0, c.width, 46);
-    g.fillStyle = state?.active ? '#4cc38a' : '#8a93a6';
+    g.fillStyle = (wired ? state?.powered : state?.active) ? '#4cc38a' : '#8a93a6';
     g.font = '600 20px system-ui, sans-serif';
-    g.fillText(state?.active ? t('HC-05 · подключено') : t('HC-05 · нет связи'), 14, 30);
+    g.fillText(
+      wired ? 'UART' : state?.active ? t('HC-05 · подключено') : t('HC-05 · нет связи'),
+      14,
+      30,
+    );
+    if (wired) {
+      if (state?.powered) {
+        g.fillStyle = '#f2f4f8';
+        g.font = '19px monospace';
+        state.text?.forEach((line, i) => g.fillText(line, 14, 76 + i * 28));
+      }
+      return;
+    }
     g.font = '20px system-ui, sans-serif';
     (state?.text ?? []).forEach((line, i) => {
       const mine = line.startsWith('→'),

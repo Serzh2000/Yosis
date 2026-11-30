@@ -16,6 +16,8 @@ export interface LabDesign {
   gates: number[];
   /** Four numbers per flip-flop: clock, D, Q, initial value. */
   dffs: number[];
+  /** Three numbers per async control: flip-flop index, active-high net, forced value. */
+  resets?: number[];
 }
 export const LAB_OP = {
   NOT: 0,

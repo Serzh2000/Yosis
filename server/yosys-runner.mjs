@@ -150,10 +150,16 @@ function labDesign(/** @type {YosysNetlist} */ netlist, /** @type {string} */ to
   );
   const gates = [];
   const dffs = [];
+  const resets = [];
   for (const cell of Object.values(module.cells ?? {})) {
     const pin = (/** @type {string} */ name) => net(cell.connections[name]?.[0]);
-    if (cell.type === '$_DFF_P_') dffs.push(pin('C'), pin('D'), pin('Q'), init.get(pin('Q')) ?? 0);
-    else if (cell.type in LAB_OPS)
+    const reset = /^\$_DFF_PP([01])_$/.exec(cell.type);
+    if (cell.type === '$_DFF_P_' || reset || cell.type === '$_DFFSR_PPP_') {
+      const index = dffs.length / 4;
+      if (reset) resets.push(index, pin('R'), Number(reset[1]));
+      if (cell.type === '$_DFFSR_PPP_') resets.push(index, pin('R'), 0, index, pin('S'), 1);
+      dffs.push(pin('C'), pin('D'), pin('Q'), init.get(pin('Q')) ?? 0);
+    } else if (cell.type in LAB_OPS)
       gates.push(LAB_OPS[cell.type], pin('A'), pin('B'), pin('S'), pin('Y'));
     else if (/DLATCH|\$_SR_|\$dlatch/.test(cell.type))
       throw new Error(
@@ -183,7 +189,7 @@ function labDesign(/** @type {YosysNetlist} */ netlist, /** @type {string} */ to
     offset: port.offset ?? 0,
     upto: !!port.upto,
   }));
-  return { top, nets, ports, gates, dffs };
+  return { top, nets, ports, gates, dffs, ...(resets.length ? { resets } : {}) };
 }
 
 // Projects made for the vendor's tools instantiate Gowin primitives (rPLL, CLKDIV, OSER10…)
@@ -242,8 +248,7 @@ async function handle(/** @type {YosysRequest} */ request) {
         // Keep tri-state drivers of top-level pads; everything inside becomes plain logic.
         'tribuf -logic',
         `synth -flatten -noabc -top ${project.top}`,
-        'async2sync',
-        'dfflegalize -cell $_DFF_P_ 01',
+        'dfflegalize -cell $_DFF_P_ 01 -cell $_DFF_PP0_ 01 -cell $_DFF_PP1_ 01 -cell $_DFFSR_PPP_ 01',
         'abc -g AND,NAND,OR,NOR,XOR,XNOR,ANDNOT,ORNOT,MUX',
         'opt_clean -purge',
         'write_json lab.json',

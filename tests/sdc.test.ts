@@ -31,6 +31,17 @@ test('SDC from Gowin EDA is reduced to what nextpnr understands', () => {
   assert.match(skipped.join('|'), /set_false_path/);
 });
 
+test('SDC keeps grouped clock names whole and reports unrepresentable names', () => {
+  const braced = 'create_clock -name {board clock} -period 20 [get_ports {clk}]';
+  const quoted = 'create_clock -name "board -period 99" -period 20 [get_ports {clk}]';
+  const unsupported = 'create_clock -name [format %s clk] -period 20 [get_ports {clk}]';
+  const missing = 'create_clock -name -period 20 [get_ports {clk}]';
+  assert.deepEqual(sanitizeSdc([braced, quoted, unsupported, missing].join('\n')), {
+    text: braced + '\n' + quoted + '\n',
+    skipped: [unsupported, missing],
+  });
+});
+
 test('an SDC with no create_clock becomes empty, so --sdc is not passed', () => {
   assert.equal(sanitizeSdc('set_false_path -to [get_ports {a}]').text, '');
 });

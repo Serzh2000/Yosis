@@ -171,6 +171,7 @@ export class Ds1307 extends I2cDevice {
   private halted = true;
   private twelveHour = false;
   private weekday = 1;
+  private warp = this.speed();
   private address7 = option(this.opts, 'address', 0x68);
   constructor(...args: ConstructorParameters<typeof I2cDevice>) {
     super(...args);
@@ -180,8 +181,21 @@ export class Ds1307 extends I2cDevice {
       this.halted = false;
     }
   }
-  private get warp() {
-    return Math.max(1, option(this.opts, 'warp', 1));
+  private speed() {
+    const warp = Number(option(this.opts, 'warp', 1));
+    return Number.isFinite(warp) ? Math.max(1, warp) : 1;
+  }
+  protected optionsChanged() {
+    this.updateWarp(Math.max(this.now, this.host.cycle()));
+  }
+  private updateWarp(cycle: number) {
+    const warp = this.speed();
+    if (warp === this.warp) return;
+    const time = this.clock(cycle);
+    this.weekday = this.weekdayAt(cycle);
+    this.base = time;
+    this.since = cycle;
+    this.warp = warp;
   }
   /** Simulated time at a board cycle, in milliseconds. */
   private clock(cycle: number): number {
@@ -189,6 +203,7 @@ export class Ds1307 extends I2cDevice {
     return this.base + ((cycle - this.since) / BOARD_CLOCK_HZ) * 1000 * this.warp;
   }
   private fields(cycle: number) {
+    this.updateWarp(cycle);
     const date = new Date(this.clock(cycle));
     return {
       second: date.getUTCSeconds(),
@@ -263,7 +278,10 @@ export class Ds1307 extends I2cDevice {
     return register <= 6 ? (this.snapshot[register] ?? 0) : this.ram[register];
   }
   act(name: string, value?: unknown) {
-    if (name === 'warp') this.opts.warp = Number(value);
+    if (name === 'warp') {
+      this.opts.warp = Number(value);
+      this.optionsChanged();
+    }
   }
   protected update(cycle: number) {
     const f = this.fields(cycle);

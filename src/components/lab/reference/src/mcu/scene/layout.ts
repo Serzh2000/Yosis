@@ -249,6 +249,27 @@ export function partFootprint(part: Pick<CircuitPart, 'kind'> & { value?: number
     depth: Math.max(14, Math.min(size.height * 0.2, 42)),
   };
 }
+export const digitCase = (digits: number) => ({
+  x: 0,
+  z: -3,
+  width: Math.max(31, digits * 7.5 + 1),
+  depth: 14,
+});
+export const terminalPhone = (width: number) => ({
+  x: width / 2 + 22,
+  z: -2,
+  width: 30,
+  depth: 56,
+});
+
+/** Local rectangles of bodies that can extend past the PCB. */
+export function extraBodies(layout: Pick<PartLayout, 'part' | 'width'>) {
+  const look = lookOf(layout.part.kind);
+  if (look === 'tm1637') return [digitCase(partCatalog[layout.part.kind].segmentDigits ?? 4)];
+  if (look === 'hc05') return [terminalPhone(layout.width)];
+  return [];
+}
+
 /**
  * Modules with many contacts carry a header on each long edge, the way real breakouts do: half of
  * the pins in the front row and the other half in the back row.

@@ -1,9 +1,7 @@
 import type { Project } from './types';
 
 export function syntaxSourceKey(project: Project): string {
-  const files = project.files
-    .filter((file) => !/\.(cst|qsf|sdc)$/i.test(file.name))
-    .map((file) => [file.name, file.content])
-    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  // Yosys can include any project file and searches folders in project order.
+  const files = project.files.map((file) => [file.name, file.content]);
   return JSON.stringify([project.board, project.top, files]);
 }

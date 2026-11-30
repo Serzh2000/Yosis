@@ -38,6 +38,8 @@ export class Ssd1306 extends I2cDevice {
   private allOn = false;
   private flipX = false;
   private flipY = false;
+  private startLine = 0;
+  private offset = 0;
   private mode = 2;
   private column = 0;
   private page = 0;
@@ -95,6 +97,7 @@ export class Ssd1306 extends I2cDevice {
     this.rev++;
     if (code <= 0x0f) this.column = (this.column & 0xf0) | code;
     else if (code <= 0x1f) this.column = (this.column & 0x0f) | ((code & 0x0f) << 4);
+    else if (code >= 0x40 && code <= 0x7f) this.startLine = code & 63;
     else if (code >= 0xb0 && code <= 0xb7) this.page = code & 7;
     else
       switch (code) {
@@ -135,8 +138,9 @@ export class Ssd1306 extends I2cDevice {
         case 0xc8:
           this.flipY = code === 0xc8;
           break;
-        default:
-        // Clock, multiplex, offset, pre-charge and similar settings change nothing visible here.
+        case 0xd3:
+          this.offset = args[0] & 63;
+          break;
       }
   }
   private data(byte: number) {
@@ -166,7 +170,7 @@ export class Ssd1306 extends I2cDevice {
     // The panel is mounted so that its default scan (A0, C0) shows the picture turned by 180
     // degrees; the usual start-up sequence sends A1 and C8 to set it upright again.
     const column = this.flipX ? x : OLED_WIDTH - 1 - x;
-    const row = this.flipY ? y : 63 - y;
+    const row = ((this.flipY ? y : 63 - y) + this.startLine + this.offset) & 63;
     const bit = (this.ram[(row >> 3) * OLED_WIDTH + column] >> (row & 7)) & 1;
     return (bit === 1) !== this.invert;
   }

@@ -130,7 +130,11 @@ export function kindFor(def: PartDef, opts: PartOptions): PartKind {
         ? resolved.pins.length
         : undefined;
   const segmentDigits =
-    def.id === 'segn' || def.id === 'counter' ? Number(propValue(def, opts, 'digits')) : undefined;
+    def.id === 'segn' || def.id === 'counter'
+      ? Number(propValue(def, opts, 'digits'))
+      : def.id === 'byte-display'
+        ? 3
+        : undefined;
   const key = [
     'y',
     def.id,
@@ -161,11 +165,13 @@ export function kindFor(def: PartDef, opts: PartOptions): PartKind {
   const profile = moduleProfiles[look];
   if (profile) {
     const marking =
-      def.id === 'adc-mcp3008'
-        ? 'MCP3008'
-        : def.id === 'eeprom-24c02'
-          ? 'AT24C02'
-          : profile.marking;
+      def.id === 'uart'
+        ? 'UART'
+        : def.id === 'adc-mcp3008'
+          ? 'MCP3008'
+          : def.id === 'eeprom-24c02'
+            ? 'AT24C02'
+            : profile.marking;
     moduleProfiles[key] = marking === profile.marking ? profile : { ...profile, marking };
   }
   if (def.id === 'seg1') setSegmentLeads(key, pins);

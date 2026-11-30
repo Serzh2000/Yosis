@@ -247,7 +247,7 @@ This appendix collects the answers and brief solutions to the chapter problems, 
   \item \stars{1}~$4\cdot 2048\cdot 256 = 2\,097\,152=2^{21}$ words, a 21-bit address (2 bank bits, 11 row bits, 8 column bits).
   \item \stars{1}~$133\cdot 10^6\cdot 4~\text{bytes}\approx 532$~MB/s.
   \item \stars{2}~$64~\text{ms}/4096=15.625$~$\mu$s. At 100~MHz round 1562.5 cycles down to 1562.
-  \item \stars{2}~The row is not yet open until $t_\text{RCD}$ clock cycles have passed: the data will be wrong or undefined. After ACTIVE the FSM must wait two clock cycles (NOP) and only then issue READ.
+  \item \stars{2}~At least $t_\text{RCD}$ clock cycles must elapse between ACTIVE and READ. For $t_\text{RCD}=2$, issue ACTIVE on edge~0, NOP on edge~1, READ on edge~2.
   \item \stars{3}~Project. \code{assign \{ba, row, col\} = addr;} and \code{case (cmd)} according to the command table; to check: for \code{0x1FFFFF} $ba=3$, $row=0x7FF$, $col=0xFF$; on the waveform all seven commands give the combinations from the table, and the \code{default} branch outputs NOP.
   \item \stars{3}~Project. A 21-bit address counter, refresh every 15.62~$\mu$s (1562 clock cycles at 100~MHz), a write on an event. Fill time: $2^{21}$ words; at one event per second about 24 days. To check: on a model with small constants the counter returns to 0 after the maximum address.
 \end{enumerate}

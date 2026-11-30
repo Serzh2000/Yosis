@@ -56,12 +56,13 @@ export abstract class Device {
   readonly params: Readonly<Record<string, unknown>>;
   readonly shape: string;
   private lastHigh: number[];
+  private options: Options;
   constructor(
     readonly def: PartDef,
-    /** Saved properties and state; the laboratory re-points it when the layout is edited. */
-    public opts: Options,
+    opts: Options,
     protected host: DeviceHost,
   ) {
+    this.options = opts;
     const resolved = resolvePart(def, opts);
     this.pins = resolved.pins;
     this.params = resolved.params;
@@ -70,6 +71,16 @@ export abstract class Device {
     this.duty = this.pins.map(() => 0);
     this.lastHigh = this.pins.map(() => 0);
   }
+  /** Saved properties and state; the laboratory re-points it when the layout is edited. */
+  get opts(): Options {
+    return this.options;
+  }
+  set opts(opts: Options) {
+    this.options = opts;
+    this.optionsChanged();
+  }
+  protected optionsChanged() {}
+
   get activeLow(): boolean {
     return (
       (this.opts.activeLow as boolean | undefined) ??

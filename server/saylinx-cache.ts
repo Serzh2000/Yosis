@@ -36,6 +36,14 @@ export class BitstreamCache {
 
   /** A verified bitstream for these sources, from the cache or the shipped set. */
   async find(key: string): Promise<CachedBitstream | undefined> {
+    const cached = await this.findLocal(key).catch((error: unknown) => {
+      console.warn('Saylinx bitstream cache:', error);
+      return undefined;
+    });
+    return cached ?? this.shipped(key);
+  }
+
+  private async findLocal(key: string): Promise<CachedBitstream | undefined> {
     const prefix = `${key}.`;
     const names = await this.entries();
     for (const name of names) {
@@ -59,7 +67,7 @@ export class BitstreamCache {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
     }
-    return this.shipped(key);
+    return undefined;
   }
 
   private async shipped(key: string): Promise<CachedBitstream | undefined> {

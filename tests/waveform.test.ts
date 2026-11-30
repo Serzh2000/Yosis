@@ -29,6 +29,35 @@ const signal: VcdSignal = {
   ],
 };
 
+test('the initial clock window stops reading after the second rising edge', () => {
+  const trace: VcdTrace = {
+    timescaleFs: 1_000_000,
+    startTime: 0,
+    endTime: 1000,
+    warnings: [],
+    signals: [
+      {
+        ...signal,
+        name: 'clk',
+        width: 1,
+        changes: [
+          { time: 0, value: '0' },
+          { time: 2, value: '1' },
+          { time: 7, value: '0' },
+          { time: 12, value: '1' },
+          {
+            time: 17,
+            get value(): string {
+              return assert.fail('unused tail of the clock was read');
+            },
+          },
+        ],
+      },
+    ],
+  };
+  assert.deepEqual(initialWindow(trace), { start: 0, end: 320 });
+});
+
 test('fractional cursor and ruler labels use the active language', async (context) => {
   await loadEnglish();
   const previous = language();

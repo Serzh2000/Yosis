@@ -345,7 +345,9 @@ by the time of the second line \code{a} already equals \code{b}}
 
 \begin{diybox}[A counter and a register swap]
 \textbf{Task.} Describe a 4-bit counter and examine the blocking-assignment trap.\\
-\textbf{In Logra.} ``Code'': \code{reg [3:0] cnt = 0; always @(posedge clk) cnt <= cnt + 1'b1;} with ports \code{clk}, \code{reset}; ``Synthesize''; RTL and ``Waveforms''. Exercises: ``The first memory cell'', ``Two cells in a row''.\\
+\textbf{In Logra.} Paste the listing below into ``Code'' and set ``Top module'' to
+\code{cnt4}. Click ``Synthesize'' and open RTL. In ``Waveforms'', set \code{clk} as the
+clock, \code{reset} as the reset, and hold \code{enable} high.\\
 \textbf{Expected result.} RTL shows a register, an adder, and feedback (Fig.~\ref{fig:counter}); on the waveform the value grows by one on every edge and returns to 0 after 15.\\
 \textbf{How to check.} \stars{2} Make two registers \code{a} and \code{b} with the swap \code{a <= b; b <= a;}, then replace \code{<=} with \code{=} and compare the waveforms: in the second case both registers become equal.
 \end{diybox}

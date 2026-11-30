@@ -4,6 +4,7 @@ import { compileCircuit, libraryEntry, type CircuitDocument } from '../shared/sc
 import { previewInit, previewSetInput, previewSettle } from '../shared/circuit-eval';
 import { partById, resolvePart } from '../src/lib/lab/catalog';
 import { HEADER } from '../src/lib/lab/pads';
+import { withSupply } from '../src/lib/lab/supply';
 import {
   benchLesson,
   benchStepHolds,
@@ -167,32 +168,28 @@ test('bench lesson descriptions use real parts and checks', () => {
 });
 
 test('a bench check counts parts and joined pins as it says', () => {
-  const state = {
-    layout: {
-      parts: [
-        { uid: 'a', def: 'led' },
-        { uid: 'b', def: 'led' },
-      ],
-      wires: [],
-    },
-    connections: {
-      wires: [
-        { id: 'a:A', part: 'a', pin: 'A', fpga: 1 },
-        { id: 'a:K', part: 'a', pin: 'K', fpga: 2 },
-      ],
-      shorts: [],
-      netWires: new Map(),
-    },
-  } as unknown as Parameters<typeof benchStepHolds>[1];
+  const layout = withSupply({
+    parts: ['a', 'b'].map((uid) => ({ uid, def: 'led', x: 0, y: 0, turn: 0, opts: {} })),
+    wires: [{ id: 'signal', from: 'a:A', to: 'board:75' }],
+  });
+  const state = { layout, connections: resolveConnections(layout) };
   assert.equal(benchStepHolds({ text: '', check: 'placed', part: 'led', count: 2 }, state), true);
   assert.equal(benchStepHolds({ text: '', check: 'placed', part: 'led', count: 3 }, state), false);
   assert.equal(benchStepHolds({ text: '', check: 'wired', part: 'led', count: 1 }, state), true);
   assert.equal(benchStepHolds({ text: '', check: 'wired', part: 'led', count: 2 }, state), false);
   assert.equal(benchStepHolds({ text: '', check: 'pins', part: 'led', count: 2 }, state), false);
-  const check = () => benchStepHolds({ text: '', check: 'pins', part: 'led', count: 2 }, state);
-  state.connections.wires[1] = { ...state.connections.wires[1], part: 'b', pin: 'A' };
+  const check = () =>
+    benchStepHolds(
+      { text: '', check: 'pins', part: 'led', count: 2 },
+      {
+        layout,
+        connections: resolveConnections(layout),
+      },
+    );
+  const second = { id: 'second', from: 'b:A', to: 'board:80' };
+  layout.wires.push(second);
   assert.equal(check(), true, 'the same pin on two LED copies qualifies');
-  state.connections.wires[1].part = 'a';
+  second.from = 'a:A';
   assert.equal(check(), false, 'two wires on the same pin do not qualify');
 });
 
@@ -236,13 +233,13 @@ test('RGB credit requires all three signal pins on a single LED', () => {
 });
 
 test('the two-LED lesson accepts two anodes on independent FPGA pads', () => {
-  const layout: LabLayout = {
+  const layout = withSupply({
     parts: ['a', 'b'].map((uid) => ({ uid, def: 'led', x: 0, y: 0, turn: 0, opts: {} })),
     wires: [
       { id: 'first', from: 'a:A', to: 'board:75' },
       { id: 'second', from: 'b:A', to: 'board:80' },
     ],
-  };
+  });
   const specs = [
     verilogBenchSpecs.find((spec) => spec.id === 'two-leds')!,
     schematicBenchSpecs.find((spec) => spec.id === 'two-leds-circuit')!,
@@ -258,7 +255,7 @@ test('the two-LED lesson accepts two anodes on independent FPGA pads', () => {
   assert.deepEqual(results(), [false, false]);
 });
 
-test('bench tasks with a button and a light require separate GPIOs', () => {
+test('bench tasks with a button and a light need separate GPIOs and power on both parts', () => {
   for (const specs of [verilogBenchSpecs, schematicBenchSpecs]) {
     const spec = specs.find(
       (item) =>
@@ -268,7 +265,14 @@ test('bench tasks with a button and a light require separate GPIOs', () => {
     const task = benchLesson(spec).pages.at(-1)!.task!;
     assert.equal(task.kind, 'build');
     const layout: LabLayout = {
-      parts: ['button', 'led'].map((def) => ({ uid: def, def, x: 0, y: 0, turn: 0, opts: {} })),
+      parts: ['button', 'led', 'breadboard'].map((def) => ({
+        uid: def,
+        def,
+        x: 0,
+        y: 0,
+        turn: 0,
+        opts: {},
+      })),
       wires: [
         { id: 'button', from: 'button:OUT', to: 'board:75' },
         { id: 'led', from: 'led:A', to: 'board:75' },
@@ -277,19 +281,29 @@ test('bench tasks with a button and a light require separate GPIOs', () => {
     const holds = () => task.until({ layout, connections: resolveConnections(layout) });
     assert.equal(holds(), false);
     layout.wires[1].to = 'board:80';
-    assert.equal(holds(), true);
+    assert.equal(holds(), false, 'separate GPIOs alone do not power the parts');
+    layout.wires.push(
+      { id: 'plus', from: 'breadboard:P1', to: 'board:3V3' },
+      { id: 'minus', from: 'breadboard:N1', to: 'board:GND' },
+      { id: 'led-plus', from: 'led:VCC', to: 'breadboard:P2' },
+      { id: 'led-minus', from: 'led:GND', to: 'breadboard:N2' },
+      { id: 'button-plus', from: 'button:VCC', to: 'breadboard:P3' },
+    );
+    assert.equal(holds(), false, 'the button still lacks ground');
+    layout.wires.push({ id: 'button-minus', from: 'button:GND', to: 'breadboard:N3' });
+    assert.equal(holds(), true, 'both parts take their supply from the breadboard rails');
   }
 });
 
 test('DIP credit requires four distinct FPGA contacts on one switch', () => {
-  const layout: LabLayout = {
+  const layout = withSupply({
     parts: [{ uid: 'dip', def: 'dip', x: 0, y: 0, turn: 0, opts: {} }],
     wires: Array.from({ length: 4 }, (_, i) => ({
       id: 'wire-' + i,
       from: 'dip:' + (i + 1),
       to: 'board:75',
     })),
-  };
+  });
   const step = schematicBenchSpecs
     .flatMap((spec) => spec.steps)
     .find((item) => item.part === 'dip' && item.check === 'pins')!;
@@ -314,14 +328,14 @@ test('all single-part multi-signal lessons reject a GPIO shared by two required 
       resolvePart(partById.get(step.part)!, {})
         .pins.slice(0, step.count)
         .map(([pin]) => pin);
-    const layout: LabLayout = {
+    const layout = withSupply({
       parts: [{ uid: 'part', def: step.part, x: 0, y: 0, turn: 0, opts: {} }],
       wires: pins.map((pin, i) => ({
         id: pin,
         from: 'part:' + pin,
         to: 'board:' + pads[i],
       })),
-    };
+    });
     const holds = () => benchStepHolds(step, { layout, connections: resolveConnections(layout) });
     assert.equal(holds(), true, spec.id);
     layout.wires[1].to = layout.wires[0].to;

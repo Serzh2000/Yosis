@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SAYLINX_JTAG_ID, SAYLINX_RBF_BYTES } from '../shared/saylinx-programming';
 import { saylinxClockConstraints } from '../server/saylinx-builds';
-import type { JtagTransport } from '../src/lib/gowin-jtag';
+import { tmsCommands, type JtagTransport } from '../src/lib/gowin-jtag';
 import { SaylinxJtag } from '../src/lib/saylinx-jtag';
 import { newFileContent } from '../src/lib/file-templates';
 
@@ -60,6 +60,33 @@ test('Saylinx sends the RBF bytes unchanged and requires CONF_DONE before startu
   failed.configured = false;
   await assert.rejects(() => new SaylinxJtag(failed).program(image), /CONF_DONE/);
   assert.ok(!failed.writes.some((write) => write[6] === 0x03 && write[7] === 0x1b));
+});
+
+test('Saylinx abort during CONF_DONE read leaves TAP in reset without starting FPGA', async () => {
+  const controller = new AbortController();
+  const transport = new CycloneTransport();
+  const read = transport.readExact.bind(transport);
+  let afterAbort = 0;
+  transport.readExact = async (length) => {
+    const response = await read(length);
+    if (length === 77) {
+      afterAbort = transport.writes.length;
+      controller.abort();
+    }
+    return response;
+  };
+  const progress: number[] = [];
+  await assert.rejects(
+    new SaylinxJtag(transport).program(
+      new Uint8Array(SAYLINX_RBF_BYTES),
+      (value) => progress.push(value.percent),
+      controller.signal,
+    ),
+    { name: 'AbortError' },
+  );
+  assert.ok(afterAbort > 0);
+  assert.deepEqual(transport.writes.slice(afterAbort), [tmsCommands([1, 1, 1, 1, 1, 1])]);
+  assert.equal(progress.at(-1), 98);
 });
 
 test('Saylinx refuses wrong, multi-chip and truncated data before configuration', async () => {

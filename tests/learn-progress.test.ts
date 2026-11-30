@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { BookDef, PageDef } from '../src/learn/content/schema';
+import type { StudentSummary } from '../src/learn/account/api';
+import { classCsv, describeStuck } from '../src/learn/account/cabinet-logic';
+import { books } from '../src/learn/content/books';
 import {
   achievementsKey,
   bookProgress,
@@ -80,6 +83,33 @@ const book: BookDef = {
 };
 const [l1, l2, l3, l4] = book.chapters.flatMap((chapter) => chapter.lessons);
 const withDone = (...ids: string[]) => ids.reduce(markDone, emptyProgress());
+
+test('roster CSV and the cabinet name the stuck page in its own book', () => {
+  const student: StudentSummary = {
+    id: 's',
+    role: 'student',
+    login: 'student',
+    displayName: 'Student',
+    mustChangePassword: false,
+    createdAt: 0,
+    lastActiveAt: null,
+    classId: null,
+    note: '',
+    done: {},
+    skipped: {},
+    attempts: { total: 3, last7d: 3, lastAt: 42 },
+    stuck: { bookId: 'schematic', pageId: 'circuit-wire', fails: 3, lastAt: 42 },
+  };
+  const selected = books.find((book) => book.mode === 'verilog')!;
+  const label = describeStuck(student.stuck);
+  assert.match(label, /Урок 1: Провод|Lesson 1: Wire/);
+  assert.equal(
+    classCsv([student], selected, () => '')
+      .split('\r\n')[1]
+      .split(';')[6],
+    label,
+  );
+});
 
 test('empty storage gives defaults', () => {
   const { get } = memory();

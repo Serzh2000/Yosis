@@ -3,6 +3,8 @@ import {
   benchLayout,
   boardLayout,
   dockShift,
+  extraBodies,
+  turnOffset,
   type PartLayout,
 } from '../../components/lab/reference/src/mcu/scene/layout';
 import type { LabLayout } from './runtime';
@@ -29,6 +31,24 @@ export function rectOf(layout: Pick<PartLayout, 'center' | 'width' | 'depth' | '
     z0: layout.center.z - halfZ,
     z1: layout.center.z + halfZ,
   };
+}
+
+export function partRects(layout: PartLayout): Rect[] {
+  return [
+    rectOf(layout),
+    ...extraBodies(layout).map((body) => {
+      const offset = turnOffset(body.x, body.z, layout.turn);
+      return rectOf({
+        ...body,
+        turn: layout.turn,
+        center: {
+          ...layout.center,
+          x: layout.center.x + offset.x,
+          z: layout.center.z + offset.z,
+        },
+      });
+    }),
+  ];
 }
 
 /**
@@ -59,15 +79,14 @@ export function overlaps(
   dockOn?: string,
 ): { ids: string[]; text: string }[] {
   const found: { ids: string[]; text: string }[] = [];
-  const items = [...layouts.values()];
+  const items = [...layouts.values()].map((layout) => ({ ...layout, rects: partRects(layout) }));
   for (const item of items) {
-    const rect = rectOf(item);
-    if (item.part.id !== dockOn && meets(rect, board, 0))
+    if (item.part.id !== dockOn && item.rects.some((rect) => meets(rect, board, 0)))
       found.push({ ids: [item.part.id], text: t('«{id}» стоит на плате', { id: item.part.id }) });
     for (const other of items) {
       if (other.part.id <= item.part.id) continue;
       if (item.part.mount?.on === other.part.id || other.part.mount?.on === item.part.id) continue;
-      if (meets(rect, rectOf(other)))
+      if (item.rects.some((rect) => other.rects.some((body) => meets(rect, body))))
         found.push({
           ids: [item.part.id, other.part.id],
           text: t('«{a}» и «{b}» стоят друг на друге', { a: item.part.id, b: other.part.id }),

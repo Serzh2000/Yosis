@@ -22,12 +22,16 @@ receiver.
 \midrule
 Wires & 2 (TX, RX) + ground & 4 (SCK, MOSI, MISO, CS) & 2 (SDA, SCL) \\
 Clock & none, the speed is agreed in advance & yes, the master generates SCK & yes, the master generates SCL \\
-Devices & 2 (point-to-point) & 1 master and several slaves (selected by CS lines) & up to 127 addresses on 2 wires \\
+Devices & 2 (point-to-point) & 1 master and several slaves (selected by CS lines) & 112 addresses, \mbox{\code{0x08}--\code{0x77}} \\
 Speed & up to a few Mbit/s & tens of Mbit/s & 0.1--3.4 Mbit/s \\
 Typical uses & console, GPS, Bluetooth modules & Flash, displays, ADCs & sensors, clocks, EEPROM \\
 \bottomrule
 \end{tabularx}
 \end{table}
+
+Of the 128 possible 7-bit I$^2$C addresses, 112 are available for ordinary
+devices. Two groups of eight (\code{0x00}--\code{0x07} and \code{0x78}--\code{0x7F})
+are reserved for purposes such as general call and 10-bit addressing.
 
 \begin{diybox}[How many wires per interface]
 \textbf{Task.} Compare the three interfaces using ready-made examples and make sure the number of signals matches the table above.

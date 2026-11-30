@@ -76,6 +76,20 @@ test('a new password ends every session of the account', async () => {
   assert.equal(await checkPassword(user, 'another2'), true);
 });
 
+test('a teacher reset takes precedence over a password change using stale credentials', async () => {
+  const store = new AccountStore(null);
+  const user = await store.createUser('student', 'Аня', 'anya', 'secret1');
+  const { salt, hash } = user;
+  const token = await store.startSession(user);
+  assert.equal(await checkPassword({ salt, hash }, 'secret1'), true);
+  await store.setPassword(user, 'temporary2', true);
+  await assert.rejects(store.setPassword(user, 'another3', false, hash), { status: 403 });
+  assert.equal(store.userForToken(token), undefined);
+  assert.equal(user.mustChangePassword, true);
+  assert.equal(await checkPassword(user, 'temporary2'), true);
+  assert.equal(await checkPassword(user, 'another3'), false);
+});
+
 test('logins are unique without regard to case', async () => {
   const store = new AccountStore(null);
   await store.createUser('student', 'Аня', 'Anya', 'secret1');

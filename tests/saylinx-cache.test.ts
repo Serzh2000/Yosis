@@ -91,7 +91,8 @@ test('shipped demo health requires an image with the expected length and digest'
   const dir = await mkdtemp(path.join(tmpdir(), 'saylinx-demo-health-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const prebuilt = path.join(dir, 'prebuilt');
-  const cache = new BitstreamCache(path.join(dir, 'cache'), 2, prebuilt);
+  const cachePath = path.join(dir, 'cache');
+  const cache = new BitstreamCache(cachePath, 2, prebuilt);
   const key = 'a'.repeat(64);
   const good = image(0);
   const file = path.join(prebuilt, 'demo.rbf');
@@ -111,4 +112,10 @@ test('shipped demo health requires an image with the expected length and digest'
   await writeFile(file, good);
   assert.equal(await cache.hasShipped(), true);
   assert.deepEqual(await cache.find(key), { file, sha256: sha(good) });
+  await writeFile(cachePath, 'blocks the optional cache directory');
+  const warn = t.mock.method(console, 'warn', () => {});
+  assert.deepEqual(await cache.find(key), { file, sha256: sha(good) });
+  assert.equal(warn.mock.callCount(), 1);
+  await writeFile(file, image(1));
+  assert.equal(await cache.find(key), undefined, 'the shipped digest is still checked');
 });

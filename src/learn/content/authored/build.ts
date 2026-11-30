@@ -10,6 +10,7 @@ import type { BenchState, Block, ChapterDef, Exercise, LessonDef, PageDef } from
 import type { BenchLessonSpec, LessonBase, SchematicLessonSpec, VerilogLessonSpec } from './types';
 import { t } from '../../../lib/i18n';
 import { partById, resolvePart } from '../../../lib/lab/catalog';
+import { partPower } from '../../../lib/lab/supply';
 
 const baseConfig: SimulationConfig = {
   clock: null,
@@ -221,7 +222,10 @@ export function benchStepHolds(
     if (signals.has(wire.fpga) && signals.get(wire.fpga) !== signal) shared.add(wire.fpga);
     signals.set(wire.fpga, signal);
   }
-  const independent = wires.filter((wire) => owners.has(wire.part) && !shared.has(wire.fpga));
+  const { unpowered } = partPower(state.layout.parts, state.connections.wires);
+  const independent = wires.filter(
+    (wire) => owners.has(wire.part) && !unpowered.has(wire.part) && !shared.has(wire.fpga),
+  );
   if (step.check === 'wired' || step.part === 'led')
     return new Set(independent.map((wire) => wire.part)).size >= step.count;
   return [...owners].some((owner) => {

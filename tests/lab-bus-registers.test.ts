@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { BusDevice } from '../src/lib/lab/bus/base';
+import type { BusDevice, BusHost } from '../src/lib/lab/bus/base';
 import { Ds1307 } from '../src/lib/lab/bus/i2c-devices';
 import { LcdI2c } from '../src/lib/lab/bus/lcd';
-import { Max7219, Mcp3008 } from '../src/lib/lab/bus/serial-devices';
+import { Max7219, Mcp3008, Tm1637 } from '../src/lib/lab/bus/serial-devices';
 import { Ssd1306 } from '../src/lib/lab/bus/ssd1306';
 import { HcSr04 } from '../src/lib/lab/bus/sensors';
 import { partById } from '../src/lib/lab/catalog';
@@ -60,7 +60,14 @@ test('SSD1306 accepts a command split across I²C transactions and renders contr
   assert.equal(pixels().at(-1), 0x80, 'the default scan flips both axes');
   write(0x00, 0xa1, 0xc8);
   assert.equal(pixels()[0], 0x01);
-  write(0x00, 0xa7);
+  write(0x00, 0x41);
+  assert.equal(pixels()[0], 0);
+  assert.equal(pixels()[7 * 128], 0x80, 'start line wraps row zero to the bottom');
+  write(0x00, 0xd3, 2);
+  assert.equal(pixels()[7 * 128], 0x20, 'offset and start line combine');
+  write(0x00, 0xc0);
+  assert.equal(pixels()[0], 0x04, 'COM remap mirrors the shifted row');
+  write(0x00, 0x40, 0xd3, 0, 0xc8, 0xa7);
   assert.equal(pixels()[0], 0xfe);
   write(0x00, 0xae);
   assert.ok(pixels().every((byte) => byte === 0));
@@ -84,6 +91,48 @@ function inputPins(device: BusDevice) {
     device.pinChanged(pin, level, ++cycle);
   };
 }
+
+test('TM1637 takes data and acknowledges only between START and STOP', () => {
+  let pulls = 0;
+  const pads: BusHost = {
+    ...host,
+    pad: (_device, _pin, level) => {
+      if (level === 0) pulls++;
+    },
+  };
+  const chip = new Tm1637(partById.get('tm1637')!, {}, pads);
+  const set = inputPins(chip);
+  const writeByte = (byte: number) => {
+    for (let bit = 0; bit < 8; bit++) {
+      set(0, 0);
+      set(1, ((byte >> bit) & 1) as 0 | 1);
+      set(0, 1);
+    }
+    set(0, 0);
+    set(1, 1);
+    set(0, 1);
+    set(0, 0);
+  };
+  const state = () => {
+    chip.frame(0, 0);
+    return chip.view;
+  };
+  writeByte(0x8f);
+  assert.equal(state().on, false);
+  assert.equal(pulls, 0);
+  set(0, 1);
+  set(1, 0); // START
+  writeByte(0x8f);
+  assert.equal(state().on, true);
+  assert.equal(state().brightness, 7);
+  assert.equal(pulls, 1);
+  set(1, 0);
+  set(0, 1);
+  set(1, 1); // STOP
+  writeByte(0x80);
+  assert.equal(state().on, true);
+  assert.equal(pulls, 1);
+});
 
 test('MAX7219 shifts on rising CLK even while LOAD is high', () => {
   const chip = new Max7219(partById.get('max7219')!, {}, host);
@@ -154,6 +203,31 @@ test('SSD1306 starts in page mode and wraps its column and page in all three mod
   assert.deepEqual(readWindow(), [10, 8, 7, 9]);
 });
 
+test('DS1307 speed changes preserve elapsed time for both option replacement and actions', () => {
+  let cycle = 0;
+  const rtc = new Ds1307(
+    partById.get('rtc-ds1307')!,
+    {
+      start: Date.UTC(2026, 0, 1, 23, 59, 59),
+    },
+    { ...host, cycle: () => cycle },
+  );
+  const at = (next: number) => {
+    cycle = next;
+    rtc.frame(cycle, 0);
+    return rtc.view.time;
+  };
+  assert.equal(at(40_500_000), '00:00:00');
+  rtc.opts = { ...rtc.opts, warp: 60 };
+  // No frame when the panel replaces opts. A quarter of a simulated board second adds 15 s.
+  assert.equal(at(47_250_000), '00:00:15');
+  rtc.begin(cycle);
+  rtc.write(3, cycle);
+  assert.equal(rtc.read(), 2, 'rebasing at midnight preserves the weekday');
+  rtc.act('warp', 1);
+  assert.equal(at(60_750_000), '00:00:16', 'the fractional second is preserved as well');
+});
+
 test('DS1307 preserves 12-hour mode through noon and midnight', () => {
   for (const [hour, readback] of [
     [0x51, 0x72],
@@ -216,6 +290,32 @@ test('HD44780 drops writes during clear and exposes BF via the PCF8574', () => {
   back.lcd.nibble(1, 4, 50001);
   back.lcd.nibble(1, 2, 50002);
   assert.equal(back.lcd.ddram[0], 0x42);
+});
+
+test('HD44780 sends identical 3D glyphs for both CGRAM code ranges', () => {
+  const layout: LabLayout = {
+    parts: [{ uid: 'lcd', def: 'lcd-i2c', x: 0, y: 0, turn: 0, opts: {} }],
+    wires: [
+      { id: 'power', from: 'lcd:VCC', to: 'board:5V' },
+      { id: 'ground', from: 'lcd:GND', to: 'board:GND' },
+    ],
+  };
+  const runtime = new LabRuntime(
+    { top: 'top', nets: 2, ports: [], gates: [], dffs: [] },
+    { name: 'LCD', top: 'top', board: 'tangnano20k', files: [] },
+    layout,
+  );
+  const chip = runtime.devices.get('lcd') as LcdI2c;
+  chip.lcd.byte(0, 0x40, 2000);
+  chip.lcd.byte(1, 0x1f, 4000);
+  chip.lcd.byte(0, 0x80, 6000);
+  chip.lcd.byte(1, 0x00, 8000);
+  chip.lcd.byte(1, 0x08, 10000);
+  chip.lcd.byte(0, 0x0c, 12000);
+  chip.frame(14000, 0);
+  const state = liveOf(runtime, layout).frame.devices!.lcd;
+  assert.equal(state.glyphs?.[0], 0x1f);
+  assert.equal(state.text?.[0].slice(0, 2), '\ue000\ue000');
 });
 
 test('PCF8574 reads both LCD memory nibbles and advances once per byte', () => {

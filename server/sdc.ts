@@ -7,26 +7,35 @@
 export function sanitizeSdc(source: string): { text: string; skipped: string[] } {
   const kept: string[] = [];
   const skipped: string[] = [];
-  for (const line of sdcCommands(source.replace(/\\\r?\n/g, ' '))) {
+  for (const line of sdcWords(source.replace(/\\\r?\n/g, ' '))) {
     if (!line) continue;
     if (!/^create_clock\b/.test(line)) {
       skipped.push(line);
       continue;
     }
-    const period = /(?:^|\s)-period\s+(\S+)/.exec(line)?.[1];
-    const target = /\[\s*get_(ports|nets)\s+(?:\{([^}]+)\}|([^\s\]]+))\s*\]/.exec(line);
+    const words = [...sdcWords(line, true)].filter(Boolean);
+    const periodAt = words.indexOf('-period');
+    const period = periodAt < 0 ? undefined : words[periodAt + 1];
+    const target = words
+      .map((word) => /^\[\s*get_(ports|nets)\s+(?:\{([^}]+)\}|([^\s\]]+))\s*\]$/.exec(word))
+      .find(Boolean);
+    const nameAt = words.indexOf('-name');
+    const name = nameAt < 0 ? undefined : words[nameAt + 1];
+    const validName =
+      !name?.startsWith('-') &&
+      /^(?:(?:[^\s{}[\]"$\\]|\\.)+|\{[^{}\\\r\n]*\}|"(?:[^"\\[\]$\r\n]|\\.)*")$/.test(name ?? '');
     // «1.2.3», «.» or a zero period would make nextpnr stop with an error of its own.
     if (
       !period ||
       !/^\+?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(period) ||
       !Number.isFinite(Number(period)) ||
       Number(period) <= 0 ||
-      !target
+      !target ||
+      (nameAt >= 0 && !validName)
     ) {
       skipped.push(line);
       continue;
     }
-    const name = /-name\s+(\S+)/.exec(line)?.[1];
     kept.push(
       `create_clock ${name ? `-name ${name} ` : ''}-period ${period} [get_${target[1]} {${(target[2] ?? target[3]).trim()}}]`,
     );
@@ -34,7 +43,7 @@ export function sanitizeSdc(source: string): { text: string; skipped: string[] }
   return { text: kept.join('\n') + (kept.length ? '\n' : ''), skipped };
 }
 
-function* sdcCommands(source: string) {
+function* sdcWords(source: string, words = false) {
   const stack: string[] = [];
   let start = 0;
   for (let i = 0; i < source.length; i++) {
@@ -51,10 +60,12 @@ function* sdcCommands(source: string) {
     else if (char === ']' && open === '[') stack.pop();
     else if (
       !open &&
-      (char === ';' || char === '\n' || char === '#' || (char === '/' && source[i + 1] === '/'))
+      (words
+        ? /\s/.test(char)
+        : char === ';' || char === '\n' || char === '#' || (char === '/' && source[i + 1] === '/'))
     ) {
       yield source.slice(start, i).trim();
-      if (char === '#' || char === '/') {
+      if (!words && (char === '#' || char === '/')) {
         const next = source.indexOf('\n', i);
         i = next < 0 ? source.length : next;
       }

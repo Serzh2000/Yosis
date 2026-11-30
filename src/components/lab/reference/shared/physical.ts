@@ -11,6 +11,13 @@ export function splitPin(i: number, count: number, depth: number, kind: PartKind
   return { x: (k - (n - 1) / 2) * HOLE_PITCH, z: ((back ? -1 : 1) * span) / 2 };
 }
 
+export const chipPackages: Partial<
+  Record<string, { type: 'SO' | 'SOIC'; sides: 2 | 4; pins: number }>
+> = {
+  DS1307: { type: 'SO', sides: 2, pins: 8 },
+  LM75: { type: 'SOIC', sides: 2, pins: 8 },
+};
+
 export interface ModuleProfile {
   size: [number, number];
   marking: string;

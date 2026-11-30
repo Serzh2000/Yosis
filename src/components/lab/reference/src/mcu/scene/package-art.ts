@@ -131,6 +131,7 @@ export function leadFrame(
   w: number,
   d: number,
   count = 8,
+  sides = w / d < 1.7 ? 4 : 2,
 ) {
   const geometries: THREE.BufferGeometry[] = [];
   for (let i = 0; i < count; i++)
@@ -138,10 +139,11 @@ export function leadFrame(
       const a = new THREE.BoxGeometry(0.32, 0.3, 1.2);
       a.translate(x + ((i - (count - 1) / 2) * w) / count, y + 0.3, z + side * (d / 2 + 0.4));
       geometries.push(a);
-      const b = new THREE.BoxGeometry(1.2, 0.3, 0.32);
-      b.translate(x + side * (w / 2 + 0.4), y + 0.3, z + ((i - (count - 1) / 2) * d) / count);
-      if (w / d < 1.7) geometries.push(b);
-      else b.dispose();
+      if (sides === 4) {
+        const b = new THREE.BoxGeometry(1.2, 0.3, 0.32);
+        b.translate(x + side * (w / 2 + 0.4), y + 0.3, z + ((i - (count - 1) / 2) * d) / count);
+        geometries.push(b);
+      }
     }
   // All package leads share a material and a draw call.
   if (geometries.length) group.add(flat(new THREE.Mesh(mergeGeometries(geometries), metal())));

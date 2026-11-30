@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
+import { runVerilog } from './circuit-harness';
 import { LabManager } from '../server/lab';
 import { LabSim } from '../src/lib/lab/engine';
 import { LAB_OP, type LabDesign } from '../shared/lab';
@@ -83,6 +84,102 @@ endmodule`);
   assert.equal((read(sim, value, 'slow') - before + 4) % 4, 0, 'four rising edges of clk/2');
   sim.run(2);
   assert.equal((read(sim, value, 'slow') - before + 4) % 4, 1);
+});
+
+test('a reset pulse between clock edges keeps the reset value, as in Icarus', async () => {
+  const source = `module top(input clk, rst, d, output reg q = 0);
+    always @(posedge clk or posedge rst) if (rst) q <= 0; else q <= d;
+  endmodule`;
+  const events = [
+    ['clk', 1],
+    ['clk', 0],
+    ['rst', 1],
+    ['rst', 0],
+    ['clk', 1],
+  ] as const;
+  const stimulus = events
+    .map(([pin, level]) => `#5 ${pin} = ${level}; #1 $display("%b", q);`)
+    .join('\n');
+  const stdout = await runVerilog(`${source}
+    module tb;
+      reg clk = 0, rst = 0, d = 1;
+      wire q;
+      top dut(clk, rst, d, q);
+      initial begin
+        ${stimulus}
+        $finish;
+      end
+    endmodule
+  `);
+  const expected = stdout
+    .split(/\r?\n/)
+    .filter((line) => /^[01]$/.test(line))
+    .map(Number);
+  assert.deepEqual(expected, [1, 1, 0, 0, 1]);
+
+  const value = await design(source);
+  const sim = new LabSim(value, null);
+  sim.setInput(port(value, 'd').bits[0], 1);
+  sim.refresh();
+  assert.deepEqual(
+    events.map(([pin, level]) => {
+      sim.setInput(port(value, pin).bits[0], level);
+      sim.refresh();
+      return read(sim, value, 'q');
+    }),
+    expected,
+  );
+});
+
+test('flip-flops with both async controls or a non-constant async load still compile', async () => {
+  const value = await design(`module top(input clk, rst, preset, load, data, output reg q, loaded);
+    always @(posedge clk or posedge rst or posedge preset)
+      if (rst) q <= 0; else if (preset) q <= 1; else q <= data;
+    always @(posedge clk or posedge load)
+      if (load) loaded <= data; else loaded <= 0;
+  endmodule`);
+  const sim = new LabSim(value, port(value, 'clk').bits[0]);
+  const drive = (pin: string, level: 0 | 1) => {
+    sim.setInput(port(value, pin).bits[0], level);
+    sim.refresh();
+  };
+  drive('data', 1);
+  drive('preset', 1);
+  assert.equal(read(sim, value, 'q'), 1);
+  drive('preset', 0);
+  drive('rst', 1);
+  drive('rst', 0);
+  assert.equal(read(sim, value, 'q'), 0);
+  drive('load', 1);
+  drive('load', 0);
+  assert.equal(read(sim, value, 'loaded'), 1);
+  sim.run(1);
+  assert.equal(read(sim, value, 'loaded'), 0);
+});
+
+test('the laboratory cache separates projects with different header search orders', async () => {
+  const src = {
+    name: 'top.v',
+    content: '`include "config.vh"\nmodule top(output q); assign q = `VALUE; endmodule',
+  };
+  const a = { name: 'a/config.vh', content: "`define VALUE 1'b0" };
+  const b = { name: 'b/config.vh', content: "`define VALUE 1'b1" };
+  const project: Project = { name: 'headers', top: 'top', board: 'tangnano20k', files: [] };
+  const constraints = { name: 'b/board.cst', content: '' };
+  for (const [files, output] of [
+    [[src, a, b, constraints], 0],
+    [[src, b, a, constraints], 1],
+    [[src, constraints, a, b], 1],
+  ] as const) {
+    const result = await manager.compile(
+      'tester',
+      { ...project, files: [...files] },
+      new AbortController().signal,
+    );
+    assert.equal(result.error, undefined, JSON.stringify(result.diagnostics));
+    assert.ok(result.design);
+    assert.equal(read(new LabSim(result.design, null), result.design, 'q'), output);
+  }
 });
 
 test('probes measure duty, period and edges; timed inputs arrive on their cycle', async () => {

@@ -14,13 +14,15 @@ const project = (content: string, cst = ''): Project => ({
   ],
 });
 
-test('sources decide the key; the name and the pin file do not', () => {
-  assert.equal(sourceKey(project('a', '1')), sourceKey({ ...project('a', '2'), name: 'y' }));
+test('project files decide the key independently of the project name', () => {
+  const original = project('a', '1');
+  assert.equal(sourceKey(original), sourceKey({ ...original, name: 'y' }));
+  assert.notEqual(sourceKey(original), sourceKey(project('a', '2')));
   assert.notEqual(sourceKey(project('a')), sourceKey(project('b')));
   assert.notEqual(sourceKey(project('a')), sourceKey({ ...project('a'), top: 'other' }));
 });
 
-test('client and server syntax keys distinguish boards and ignore all constraints', () => {
+test('client and server syntax keys distinguish boards and ordered virtual files', () => {
   const original = project('a');
   const changed = {
     ...project('a', 'changed'),
@@ -32,7 +34,8 @@ test('client and server syntax keys distinguish boards and ignore all constraint
   };
   const otherBoard = { ...original, board: 'saylinx' } as const;
   for (const key of [syntaxSourceKey, sourceKey]) {
-    assert.equal(key(original), key(changed));
+    assert.notEqual(key(original), key(changed));
+    assert.notEqual(key(changed), key({ ...changed, files: [...changed.files].reverse() }));
     assert.notEqual(key(original), key(otherBoard));
   }
 });

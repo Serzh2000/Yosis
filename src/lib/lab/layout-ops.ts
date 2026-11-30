@@ -2,11 +2,15 @@ import { partById, partPins, type PartOptions } from './catalog';
 import { padTerminal } from './pads';
 import type { LabLayout, LabPart, LabWire, Turn } from './runtime';
 import { circuitPart, toProject } from '../../components/lab/reference/bridge';
-import { boardRect, collides, meets, rectOf } from './footprints';
-import { partFootprint } from '../../components/lab/reference/src/mcu/scene/layout';
+import { boardRect, collides, meets, partRects } from './footprints';
 import { partSize } from '../../components/lab/reference/shared/catalog';
 import { freeMount, type Mount } from '../../components/lab/reference/shared/mount';
-import { PX, benchLayout, dockedHoles } from '../../components/lab/reference/src/mcu/scene/layout';
+import {
+  PX,
+  benchLayout,
+  dockedHoles,
+  partLayout,
+} from '../../components/lab/reference/src/mcu/scene/layout';
 
 /** Pure edits of a bench. Each returns a new layout and leaves its argument alone. */
 export const newUid = () => Math.random().toString(36).slice(2, 10);
@@ -40,14 +44,6 @@ function placeCentred(def: string, centre: { x: number; z: number }) {
   };
 }
 
-/** Where the body of a part of `def` would stand if its middle were at (x, z): its rectangle. */
-function bodyAt(def: string, x: number, z: number) {
-  const { width, depth } = partFootprint(
-    circuitPart({ uid: '', def, x: 0, y: 0, turn: 0, opts: {} }),
-  );
-  return { x0: x - width / 2, x1: x + width / 2, z0: z - depth / 2, z1: z + depth / 2 };
-}
-
 /** A little more air than the check asks for: a place is rounded to the grid of the bench. */
 const SEARCH_GAP = 2.5;
 
@@ -56,18 +52,21 @@ const SEARCH_GAP = 2.5;
  * breadboard, not on another part. The table is searched in rows, from its far corner.
  */
 export function freeSpot(layout: LabLayout, def: string) {
-  const bodies = [...benchLayout(toProject(layout)).values()].map(rectOf);
+  const bodies = [...benchLayout(toProject(layout)).values()].flatMap(partRects);
+  const shape = partLayout(circuitPart({ uid: '', def, x: 0, y: 0, turn: 0, opts: {} }));
   const board = boardRect(layout);
   const left = Math.min(board.x0, ...bodies.map((body) => body.x0)) - 20,
     top = Math.min(board.z0, ...bodies.map((body) => body.z0)) - 60;
   for (let z = top; z < top + 800; z += 8)
     for (let x = left; x < left + 1000; x += 8) {
-      const body = bodyAt(def, x, z);
-      if (!meets(body, board, 0) && !bodies.some((other) => meets(body, other, SEARCH_GAP)))
-        return placeCentred(def, {
-          x: (body.x0 + body.x1) / 2,
-          z: (body.z0 + body.z1) / 2,
-        });
+      const rects = partRects({ ...shape, center: { x, y: 0, z } });
+      if (
+        rects.every(
+          (rect) =>
+            !meets(rect, board, 0) && !bodies.some((other) => meets(rect, other, SEARCH_GAP)),
+        )
+      )
+        return placeCentred(def, { x, z });
     }
   return placeCentred(def, { x: left, z: top });
 }

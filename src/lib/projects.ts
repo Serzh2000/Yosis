@@ -208,6 +208,12 @@ function readLegacy(): {
   return { library, current, projects, selected, libraryValid };
 }
 async function migrateLegacy(database: IDBDatabase): Promise<void> {
+  const check = database.transaction('meta', 'readonly');
+  const [alreadyMigrated] = await Promise.all([
+    idbRequest(check.objectStore('meta').get('migrated')),
+    transactionDone(check),
+  ]);
+  if (alreadyMigrated) return;
   const legacy = readLegacy();
   if (!legacy) return;
   const transaction = database.transaction(['projects', 'summaries', 'meta'], 'readwrite');

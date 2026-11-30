@@ -504,14 +504,17 @@ export class AccountStore {
     return bulkResult(this.data, receipt, teacherId, requestId);
   }
 
-  async setPassword(user: User, password: string, temporary: boolean): Promise<void> {
+  async setPassword(user: User, password: string, temporary: boolean, expectedHash?: string) {
     const credentials = await hashPassword(password);
-    await this.change((draft) => {
+    return this.change((draft) => {
       const next = this.draftUser(draft, user.id);
+      if (expectedHash !== undefined && next.hash !== expectedHash)
+        throw new AccountError(403, 'Текущий пароль неверный.');
       Object.assign(next, credentials);
       if (temporary) next.mustChangePassword = true;
       else delete next.mustChangePassword;
       draft.sessions = draft.sessions.filter((session) => session.userId !== user.id);
+      return credentials.hash;
     });
   }
 
@@ -903,12 +906,18 @@ export function createAccountsRouter(
       const keys = [`pw:${user.id}`];
       guard(keys);
       const current = typeof input.current === 'string' ? input.current.slice(0, 128) : '';
-      if (!(await checkPassword(user, current))) {
+      const credentials = { salt: user.salt, hash: user.hash };
+      if (!(await checkPassword(credentials, current))) {
         keys.forEach((key) => limiter.hit(key));
         throw new AccountError(403, 'Текущий пароль неверный.');
       }
-      await store.setPassword(user, validatePassword(input.password), false);
-      setSessionCookie(req, res, await store.startSession(user));
+      const hash = await store.setPassword(
+        user,
+        validatePassword(input.password),
+        false,
+        credentials.hash,
+      );
+      setSessionCookie(req, res, await store.startSession(user, hash));
       res.json({ user: publicUser(user) });
     }),
   );

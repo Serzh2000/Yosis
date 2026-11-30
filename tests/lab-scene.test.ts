@@ -19,7 +19,9 @@ import { buildPart } from '../src/components/lab/reference/src/mcu/scene/models'
 import { segmentScreen } from '../src/components/lab/reference/src/mcu/scene/textures';
 import { addPart } from '../src/lib/lab/layout-ops';
 import { migrateLayout } from '../src/lib/lab/migrate';
-import { boardRect, meets } from '../src/lib/lab/footprints';
+import { boardRect, meets, overlaps, rectOf } from '../src/lib/lab/footprints';
+import { BOARD_CLOCK_HZ } from '../src/lib/lab/devices';
+import { withSupply } from '../src/lib/lab/supply';
 import { HEADER, padTerminal } from '../src/lib/lab/pads';
 import { LabRuntime, type LabLayout, type LabPart } from '../src/lib/lab/runtime';
 
@@ -186,6 +188,144 @@ test('a six-digit counter paints 000001 after the first rising clock edge', (con
   } finally {
     visual.dispose();
   }
+});
+
+test('the byte display orders three decimal digits from left to right', () => {
+  const item = part('byte-display');
+  const layout = withSupply({ parts: [item], wires: [] });
+  const runtime = new LabRuntime(
+    { top: 'top', nets: 2, ports: [], gates: [], dffs: [] },
+    { name: 'Byte display', top: 'top', board: 'tangnano20k', files: [] },
+    layout,
+  );
+  const device = runtime.devices.get(item.uid)!;
+  assert.equal(partCatalog[circuitPart(item).kind].segmentDigits, 3);
+  for (const [value, masks] of [
+    [123, [0x06, 0x5b, 0x4f]],
+    [7, [0, 0, 0x07]],
+  ] as const) {
+    device.view = { value };
+    assert.deepEqual(liveOf(runtime, layout).frame.devices?.[item.uid].matrix, masks);
+  }
+});
+
+test('placement checks the protruding counter case and the rotated UART phone', () => {
+  const remoteBoard = { x0: 500, x1: 520, z0: 500, z1: 520 };
+  const first = partLayout(circuitPart(part('counter', { digits: 6 }, 'a')), { x: 0, y: 0, z: 0 });
+  const second = partLayout(circuitPart(part('counter', { digits: 6 }, 'b')), {
+    x: 44,
+    y: 0,
+    z: 0,
+  });
+  assert.equal(meets(rectOf(first), rectOf(second)), false, 'both PCBs clear');
+  assert.deepEqual(
+    overlaps(
+      new Map([
+        ['a', first],
+        ['b', second],
+      ]),
+      remoteBoard,
+    ).map(({ ids }) => ids),
+    [['a', 'b']],
+  );
+
+  const uart = partLayout({ ...circuitPart(part('uart')), turn: 1 }, { x: 0, y: 0, z: 0 });
+  const led = partLayout(circuitPart(part('led')), { x: 2, y: 0, z: uart.width / 2 + 22 });
+  const parts = new Map([
+    ['uart', uart],
+    ['led', led],
+  ]);
+  assert.equal(meets(rectOf(uart), rectOf(led)), false, 'the terminal PCB clears');
+  assert.deepEqual(
+    overlaps(parts, remoteBoard).map(({ ids }) => ids),
+    [['led', 'uart']],
+  );
+  const straight = partLayout({ ...uart.part, turn: 0 }, uart.center);
+  parts.set('uart', straight);
+  assert.deepEqual(overlaps(parts, remoteBoard), []);
+});
+
+test('the DS1307 and LM75 packages have four leads along each long edge', (t) => {
+  const g = new Proxy(
+    {
+      measureText: () => ({ width: 1 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+    },
+    { get: (target, key) => Reflect.get(target, key) ?? (() => {}) },
+  );
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ getContext: () => g }) },
+  });
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'));
+
+  for (const [def, center] of [
+    ['rtc-ds1307', -6],
+    ['lm75', 0],
+  ] as const) {
+    const model = buildPart(partLayout(circuitPart(part(def))));
+    t.after(() => model.dispose());
+    const leadCounts: number[] = [];
+    model.group.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return;
+      object.geometry.computeBoundingBox();
+      const bounds = object.geometry.boundingBox!;
+      const size = bounds.getSize(new THREE.Vector3());
+      if (
+        Math.abs(bounds.getCenter(new THREE.Vector3()).x - center) < 0.01 &&
+        Math.abs(size.y - 0.3) < 0.01 &&
+        Math.abs(size.z - 7) < 0.01
+      )
+        leadCounts.push(object.geometry.getAttribute('position').count / 24);
+    });
+    assert.deepEqual(leadCounts, [8], def);
+  }
+});
+
+test('the wired UART phone displays bytes received by the simulated terminal', (t) => {
+  const item = part('uart');
+  const layout = withSupply({ parts: [item], wires: [] });
+  const runtime = new LabRuntime(
+    { top: 'top', nets: 2, ports: [], gates: [], dffs: [] },
+    { name: 'UART', top: 'top', board: 'tangnano20k', files: [] },
+    layout,
+  );
+  const device = runtime.devices.get(item.uid)!;
+  const period = BOARD_CLOCK_HZ / 115_200;
+  let cycle = 100;
+  let previous = 1;
+  for (const byte of [79, 75]) {
+    for (const level of [0, ...Array.from({ length: 8 }, (_, bit) => (byte >> bit) & 1), 1]) {
+      if (level !== previous) device.pinChanged(0, level as 0 | 1, Math.round(cycle));
+      cycle += period;
+      previous = level;
+    }
+  }
+  device.frame(Math.ceil(cycle), 0);
+  assert.equal(device.view.text, 'OK');
+  const state = liveOf(runtime, layout).frame.devices![item.uid];
+
+  const text: string[] = [];
+  const g = new Proxy(
+    {
+      fillText: (value: string) => text.push(value),
+      measureText: () => ({ width: 1 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+    },
+    { get: (target, key) => Reflect.get(target, key) ?? (() => {}) },
+  );
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ getContext: () => g }) },
+  });
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'));
+  const model = buildPart(partLayout(circuitPart(item)));
+  t.after(() => model.dispose());
+  text.length = 0;
+  model.update({ state, powered: true, leds: [], time: 0 });
+  assert.deepEqual(text, ['UART', 'OK']);
 });
 
 test('MAX7219 and LCD model keys follow the display mode and dimensions', () => {
