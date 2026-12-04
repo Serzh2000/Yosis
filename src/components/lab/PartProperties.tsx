@@ -180,7 +180,17 @@ export const PartProperties = memo(function PartProperties({
               <tr key={pin[0]}>
                 <th scope="row">{pin[1]}</th>
                 <td>
-                  {pin[2] === 'in' ? t('вход') : pin[2] === 'io' ? t('двунаправл.') : t('выход')}
+                  {pin[2] === 'analog-in'
+                    ? t('аналоговый вход')
+                    : pin[2] === 'analog-out'
+                      ? t('аналоговый выход')
+                      : pin[2] === 'vcc' || pin[2] === 'gnd'
+                        ? t('питание')
+                        : pin[2] === 'in'
+                          ? t('вход')
+                          : pin[2] === 'io'
+                            ? t('двунаправл.')
+                            : t('выход')}
                 </td>
                 <td>{wire ? (rail ?? wire.fpga) : t('не подключён')}</td>
                 <td>{wire && !rail ? (target?.signal ?? t('не назначен')) : '—'}</td>

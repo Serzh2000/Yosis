@@ -1185,6 +1185,51 @@
   font-family: var(--font-mono);
   color: var(--accent-strong);
 }
+.lab-sensor-controls {
+  display: grid;
+  gap: 8px;
+  padding-block: 10px;
+  margin-bottom: 10px;
+  border-block: 1px solid var(--border);
+}
+.lab-sensor-controls h4 {
+  margin: 0;
+  font-size: inherit;
+}
+.lab-sensor-controls small {
+  color: var(--text-soft);
+}
+.lab-sensor-range,
+.lab-sensor-toggle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+}
+.lab-sensor-toggle {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.lab-sensor-controls input {
+  accent-color: var(--accent-strong);
+}
+.lab-sensor-range input,
+.lab-sensor-range small {
+  grid-column: 1 / -1;
+}
+.lab-sensor-range input {
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  height: 24px;
+}
+.lab-sensor-controls output {
+  font-variant-numeric: tabular-nums;
+}
+.lab-sensor-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .lab-ok {
   color: var(--success) !important;
 }
@@ -1223,10 +1268,13 @@
 }
 .lab-pinlist li {
   display: grid;
-  grid-template-columns: 44px 52px 1fr;
+  grid-template-columns: 44px 52px minmax(0, 1fr);
   gap: 6px;
   padding: 4px 0;
   border-top: 1px solid var(--border);
+}
+.lab-pinlist .lab-analog-pin {
+  grid-template-columns: 44px 84px minmax(0, 1fr);
 }
 .lab-pinlist b {
   font-family: var(--font-mono);

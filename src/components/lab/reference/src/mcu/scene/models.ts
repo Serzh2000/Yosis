@@ -3,7 +3,13 @@
 import * as THREE from 'three';
 import { boardPackages, physicalPinLabel, radioPackage } from './board-packages';
 import type { ModuleVariant } from '../../../shared/pin-layout';
-import { cabledKinds, chipPackages, pcbColor, moduleProfiles } from '../../../shared/physical';
+import {
+  cabledKinds,
+  chipPackages,
+  hasAuxiliaryAnalogPin,
+  pcbColor,
+  moduleProfiles,
+} from '../../../shared/physical';
 import {
   pcbGeometry,
   slottedDiskGeometry,
@@ -3568,7 +3574,11 @@ export function buildPart(layout: PartLayout, carry = false): Model {
   if (layout.mounted || carry) {
     // Floats over the breadboard on its own header pins, which hang long while it is carried.
     group.position.y = MOUNT_LIFT;
-    group.add(headers(localPins, STANDOFF, 'down', carry ? 12 : 6));
+    const auxiliary = hasAuxiliaryAnalogPin(part.kind) ? localPins.at(-1) : undefined;
+    group.add(
+      headers(auxiliary ? localPins.slice(0, -1) : localPins, STANDOFF, 'down', carry ? 12 : 6),
+    );
+    if (auxiliary) group.add(headers([auxiliary], layout.top, 'male'));
   } else {
     if (lookOf(part.kind) !== 'ws2812ring') group.add(headers(localPins, layout.top, 'male'));
   }

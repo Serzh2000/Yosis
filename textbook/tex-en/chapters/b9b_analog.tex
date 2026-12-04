@@ -261,10 +261,12 @@ one.\\
 \code{LEVEL\_TICKS} and find the turning points of the level at the bounds 0 and 255.\\
 \stars{3} \emph{Project.} \textbf{A stage of the ``Security Panel'' project:} the PWM
 buzzer. The ALARM state (stage~9) switches on a 2~kHz tone with a duty cycle of 25\,\%;
-outside of the alarm the buzzer output is zero. Acceptance criterion: in the waveform the
-tone period is 13\,500 clock cycles at a 27~MHz clock frequency, the fraction of one
-in the period is 25\,\%, and when the alarm ends the sound stops on the
-next clock cycle. Then connect the buzzer in the \emph{Connect} tab
+outside of the alarm the buzzer output is zero. Acceptance criterion in Logra: temporarily
+set \code{PERIOD = 20} and \code{HIGH = 5}. On the waveform, successive rising edges are
+20 clock cycles apart, the output stays high for 5 cycles, and it goes low when the alarm
+ends. The external \code{tb\_buzzer.v} testbench checks the board settings
+(\code{PERIOD = 13500}, \code{HIGH = 3375}). Restore these settings before programming
+the board. Then connect the buzzer in the \emph{Connect} tab
 (assign a port in the \emph{Pins} tab), program the board, and check that the tone
 is audible.\\
 \textbf{Expected result.} The buzzer sounds exactly in the ALARM state and
@@ -469,9 +471,10 @@ The answers are collected in Appendix~\ref{app:answers}.
         and at \code{level}=255 it is one for 255 clock cycles out of 256.
   \item \stars{3}~\emph{Mini-project (stage~10).} The panel buzzer output: in the ALARM state
         it produces a 2~kHz tone with a duty cycle of 25\,\% (clock frequency
-        27~MHz), otherwise it is zero. Acceptance criterion: in the waveform the period is
-        13\,500 clock cycles, the one is held for 3375 clock cycles, and when the alarm ends
-        the sound stops.
+        27~MHz), otherwise it is zero. In Logra, temporarily set \code{PERIOD = 20}
+        and \code{HIGH = 5}. Acceptance criterion: in the waveform the period is 20 clock
+        cycles, the output stays high for 5 cycles, and it goes low when the alarm ends.
+        Restore \code{PERIOD = 13500} and \code{HIGH = 3375} before programming the board.
 \end{enumerate}
 \end{taskbox}
 

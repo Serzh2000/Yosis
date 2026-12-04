@@ -158,3 +158,44 @@ test('the LED lesson requires signal, power and ground on the same module', () =
   assert.equal(done([vcc, gnd, { ...signal, from: 'b:A' }]), false);
   assert.equal(done([vcc, gnd, signal]), true);
 });
+
+test('the first button lesson requires OUT on a powered copy of the button', () => {
+  const page = books.flatMap(flattenBook).find(({ page }) => page.id === 'button-first')?.page;
+  if (page?.task?.kind !== 'build') throw new Error('Missing button exercise');
+  const task = page.task;
+  const parts: LabLayout['parts'] = ['a', 'b'].map((uid) => ({
+    uid,
+    def: 'button',
+    opts: {},
+    turn: 0,
+    x: 600,
+    y: 400,
+  }));
+  const vcc = { id: 'v', from: 'a:VCC', to: 'board:3V3' };
+  const gnd = { id: 'g', from: 'a:GND', to: 'board:GND' };
+  const signal = { id: 's', from: 'a:OUT', to: 'board:75' };
+  const judge = (wires: LabLayout['wires']) => {
+    const layout = { parts, wires };
+    return judgeBench(task, { layout, connections: resolveConnections(layout) });
+  };
+  for (const wires of [
+    [gnd],
+    [vcc, gnd],
+    [gnd, signal],
+    [vcc, gnd, { ...signal, to: 'board:GND' }],
+    [vcc, gnd, { ...signal, from: 'b:OUT' }],
+  ]) {
+    const result = judge(wires);
+    assert.equal(result.done, false);
+    assert.deepEqual(
+      result.items.map((item) => item.ok),
+      [true, false],
+    );
+  }
+  const result = judge([vcc, gnd, signal]);
+  assert.equal(result.done, true);
+  assert.deepEqual(
+    result.items.map((item) => item.ok),
+    [true, true],
+  );
+});

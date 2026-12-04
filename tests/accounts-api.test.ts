@@ -6,7 +6,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server/index';
 import { BuildManager } from '../server/builds';
-import { AccountStore, SESSION_COOKIE, checkPassword, ensureTeacher } from '../server/accounts';
+import {
+  AccountStore,
+  SESSION_COOKIE,
+  SESSION_TTL_MS,
+  checkPassword,
+  ensureTeacher,
+} from '../server/accounts';
 import { lessonStates } from '../src/learn/account/cabinet-logic';
 import { books } from '../src/learn/content/books';
 import { ApiError as LearnApiError, api as learnApi } from '../src/learn/account/api';
@@ -412,6 +418,57 @@ test('a page of another login in the same browser cannot write into the new acco
     tab.userId = other;
     assert.deepEqual((await tab.call('GET', '/api/learn-progress')).json.books, {});
   }));
+
+test('a stale tab cannot extend the current account session or mark it active', async (t) => {
+  await withServer(async (base, store) => {
+    const now = Date.now();
+    const clock = t.mock.method(Date, 'now', () => now);
+    const browser = new Client(base);
+    const student = await register(browser, 'boris');
+    const user = store.findById(student.json.user.id)!;
+    browser.userId = 'previous-student';
+
+    clock.mock.mockImplementation(() => now + (SESSION_TTL_MS * 5) / 6);
+    assert.equal(
+      (await browser.call('POST', '/api/learn-progress/sync', { books: {} })).status,
+      401,
+    );
+    assert.equal((await browser.call('POST', '/api/auth/logout')).status, 401);
+    assert.equal(user.lastActiveAt, now);
+
+    clock.mock.mockImplementation(() => now + SESSION_TTL_MS + 1);
+    browser.userId = '';
+    assert.deepEqual((await browser.call('GET', '/api/auth/me')).json, { user: null });
+  });
+});
+
+test('password change replaces every old session without a separate session write', async (t) => {
+  await withServer(async (base, store) => {
+    const browser = new Client(base);
+    const original = await register(browser, 'anya');
+    browser.userId = original.json.user.id;
+    const second = new Client(base);
+    assert.equal(
+      (await second.call('POST', '/api/auth/login', { login: 'anya', password: 'secret12' }))
+        .status,
+      200,
+    );
+    const startSession = t.mock.method(store, 'startSession', async () => {
+      throw new Error('an extra session operation failed');
+    });
+    const changed = await browser.call('POST', '/api/auth/password', {
+      current: 'secret12',
+      password: 'changed12',
+    });
+    assert.equal(changed.status, 200);
+    assert.ok(changed.cookie && changed.cookie !== original.cookie);
+    assert.equal(startSession.mock.callCount(), 0);
+    assert.equal(store.userForToken(original.cookie!), undefined);
+    assert.deepEqual((await second.call('GET', '/api/auth/me')).json, { user: null });
+    assert.equal((await browser.call('GET', '/api/auth/me')).json.user.id, browser.userId);
+    assert.equal(await checkPassword(store.findById(browser.userId)!, 'changed12'), true);
+  });
+});
 
 test('firmware checks become attempts the teacher can see, with a stuck mark', () =>
   withServer(async (base, store) => {

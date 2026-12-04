@@ -1,5 +1,35 @@
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Cable, Maximize2, Minus, Plus, RotateCcw, RotateCw, Tag } from 'lucide-react';
+import {
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react';
+import {
+  Cable,
+  Disc3,
+  Droplets,
+  Flame,
+  Flashlight,
+  Gauge,
+  Hand,
+  Magnet,
+  Maximize2,
+  Minus,
+  Plus,
+  RotateCcw,
+  RotateCw,
+  Sun,
+  Tag,
+  Vibrate,
+  Volume2,
+  Weight,
+  Wind,
+  Wrench,
+  Zap,
+} from 'lucide-react';
 import type { McuProject, SimulationFrame } from './reference/shared/mcu';
 import type { CircuitSolution } from './reference/shared/sim/circuit';
 import {
@@ -14,6 +44,27 @@ import { circuitPart } from './reference/bridge';
 import { PART_DRAG_TYPE } from './Library';
 import './lab-scene.css';
 import { t } from '../../lib/i18n';
+import { placeSensorTool, sensorToolKinds } from '../../lib/lab/sensor-stimuli';
+import { toolInfo, type BenchTool, type ToolKind } from './reference/src/mcu/environment';
+import { benchLayout } from './reference/src/mcu/scene/layout';
+
+const TOOL_ICONS: Record<ToolKind, typeof Wrench> = {
+  flashlight: Flashlight,
+  burner: Flame,
+  magnet: Magnet,
+  hand: Hand,
+  water: Droplets,
+  shaker: Vibrate,
+  sound: Volume2,
+  gas: Wind,
+  load: Weight,
+  uv: Sun,
+  source: Zap,
+  pressure: Gauge,
+  wheel: Disc3,
+};
+
+const NO_TOOLS: BenchTool[] = [];
 
 export interface SceneEvents {
   select: (id: string) => void;
@@ -33,6 +84,7 @@ export interface SceneEvents {
 export interface SceneHandle {
   fit: () => void;
   focus: () => void;
+  toolForSensor: (kind: ToolKind, id: string) => BenchTool | null;
 }
 interface Props extends SceneEvents {
   project: McuProject;
@@ -42,6 +94,10 @@ interface Props extends SceneEvents {
   pending: string;
   boardLeds: readonly number[];
   boardKeys: readonly boolean[];
+  tools?: BenchTool[];
+  onTools?: (tools: BenchTool[]) => void;
+  onToolMove?: StageEvents['tool'];
+  onToolPose?: StageEvents['toolPose'];
   handle?: Ref<SceneHandle>;
   children?: ReactNode;
 }
@@ -55,6 +111,10 @@ export function LabScene({
   pending,
   boardLeds,
   boardKeys,
+  tools = NO_TOOLS,
+  onTools,
+  onToolMove,
+  onToolPose,
   handle,
   children,
   ...events
@@ -65,8 +125,11 @@ export function LabScene({
   const [labels, setLabels] = useState(true);
   const [hover, setHover] = useState<HoverInfo | null>(null);
   const [placement, setPlacement] = useState<PlacementInfo | null>(null);
-  const handlers = useRef(events);
-  handlers.current = events;
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const toolsId = useId();
+  const toolsButton = useRef<HTMLButtonElement>(null);
+  const handlers = useRef({ ...events, onToolMove, onToolPose });
+  handlers.current = { ...events, onToolMove, onToolPose };
 
   useEffect(() => {
     const element = host.current;
@@ -84,6 +147,8 @@ export function LabScene({
           handlers.current.context({ ...info, x: info.x + box.left, y: info.y + box.top });
         },
         value: (id, value, index) => handlers.current.value(id, value, index),
+        tool: (id, x, z) => handlers.current.onToolMove?.(id, x, z),
+        toolPose: (id, pose) => handlers.current.onToolPose?.(id, pose),
         cancel: () => handlers.current.cancel(),
         hover: setHover,
         placement: (info) =>
@@ -113,11 +178,25 @@ export function LabScene({
   }, []);
 
   useEffect(() => {
-    stage.current?.sync({ project, frame, solution, selected, pending, boardLeds, boardKeys });
-  }, [project, frame, solution, selected, pending, boardLeds, boardKeys]);
+    stage.current?.sync({
+      project,
+      frame,
+      solution,
+      selected,
+      pending,
+      boardLeds,
+      boardKeys,
+      tools,
+    });
+  }, [project, frame, solution, selected, pending, boardLeds, boardKeys, tools]);
   useImperativeHandle(handle, () => ({
     fit: () => stage.current?.fit(),
     focus: () => host.current?.focus({ preventScroll: true }),
+    toolForSensor: (kind, id) => {
+      const placement = benchLayout(project).get(id);
+      const def = placement?.part.kind.split(':')[1];
+      return placement && def ? placeSensorTool(kind, def, placement) : null;
+    },
   }));
 
   const keyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -186,6 +265,64 @@ export function LabScene({
         </div>
       )}
       {children}
+      {onTools && (
+        <div
+          className="bench-tools"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setToolsOpen(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || !toolsOpen) return;
+            event.stopPropagation();
+            setToolsOpen(false);
+            toolsButton.current?.focus();
+          }}
+        >
+          <button
+            ref={toolsButton}
+            type="button"
+            className="bench-tools-button"
+            aria-label={t('Воздействия на датчики')}
+            aria-expanded={toolsOpen}
+            aria-controls={toolsOpen ? toolsId : undefined}
+            title={t('Воздействия на датчики')}
+            onClick={() => setToolsOpen(!toolsOpen)}
+          >
+            <Wrench size={15} aria-hidden="true" />
+            <span>{t('Воздействия')}</span>
+          </button>
+          {toolsOpen && (
+            <div
+              id={toolsId}
+              className="bench-tools-list"
+              role="group"
+              aria-label={t('Воздействия на датчики')}
+            >
+              {sensorToolKinds.map((kind) => {
+                const Icon = TOOL_ICONS[kind];
+                const active = tools.some((tool) => tool.kind === kind);
+                return (
+                  <button
+                    key={kind}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      if (active) onTools(tools.filter((tool) => tool.kind !== kind));
+                      else {
+                        const point = stage.current?.viewCenter();
+                        if (point) onTools([...tools, { ...point, id: kind, kind }]);
+                      }
+                    }}
+                  >
+                    <Icon size={16} aria-hidden="true" />
+                    {t(toolInfo[kind].name)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
       <div className="bench-viewbar" role="toolbar" aria-label={t('Вид')}>
         <button
           type="button"

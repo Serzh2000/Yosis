@@ -30,7 +30,7 @@ export function SchematicTask({
   owner: string | null;
   exercise: CircuitExercise;
   solved: boolean;
-  onResult: (result: RunResult) => void;
+  onResult: (result: RunResult | null) => void;
 }) {
   const starter = useMemo<Project>(
     () => ({ ...exercise.project, id: '00000000-0000-4000-8000-00000000c001' }),

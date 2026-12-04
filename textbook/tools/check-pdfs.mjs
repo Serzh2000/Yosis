@@ -27,6 +27,10 @@ for (const [edition, checks] of [
       /монтажное И уровней \(ИЛИ[-‐]?\s*НЕ нажатий\)/u,
       /частота дискретизации строго больше 2\s*fmax.*?все отсчёты синусоиды.*?попадут в её нули/u,
       /Строго больше 6 кГц \(удвоенной наивысшей частоты\)/u,
+      /замените JNZ 4 на JNZ 0 \(байт A0\)/u,
+      /При выборке HLT с адреса 9 pc увеличивается до 10/u,
+      /первому разрешение E\s*[·⋅]\s*a\s*2, второму E\s*[·⋅]\s*a\s*2/u,
+      /PERIOD = 20 и HIGH = 5.*?на 20 тактов, высокий уровень длится 5 тактов/u,
     ],
   ],
   [
@@ -49,6 +53,10 @@ for (const [edition, checks] of [
       /a wired AND of the levels \(a NOR of the presses\)/u,
       /sampling rate is strictly greater than 2\s*fmax.*?every sample of a sine wave.*?lands on a zero crossing/u,
       /Strictly greater than 6 kHz \(twice the highest frequency\)/u,
+      /replace JNZ 4 with JNZ 0 \(byte A0\)/u,
+      /Fetching HLT from address 9 advances pc to 10/u,
+      /first gets the enable E\s*[·⋅]\s*a\s*2, the second E\s*[·⋅]\s*a\s*2/u,
+      /set PERIOD = 20 and HIGH = 5.*?20 clock cycles apart, the output stays high for 5 cycles/u,
     ],
   ],
 ]) {
@@ -63,5 +71,5 @@ for (const [edition, checks] of [
   assert.ok(!/\b3125 (?:такт|clock cycle)/u.test(text), 'Old SDRAM refresh interval');
 }
 console.log(
-  'Textbook PDFs: SDRAM, clock-domain crossing, reset, UART, I²C, clock enable, NOR, sampling and Russian copy verified.',
+  'Textbook PDFs: SDRAM, clock-domain crossing, reset, UART, I²C, clock enable, NOR, sampling, CPU, decoder, buzzer and Russian copy verified.',
 );

@@ -226,23 +226,24 @@ export class Ps2Keyboard extends BusDevice {
   private pump(cycle: number) {
     // Send only on an idle bus: both lines released and the host not inhibiting.
     if (!this.queue.length || cycle < this.busyUntil || !this.line(0) || !this.line(1)) return;
+    const byte = this.queue[0];
     let at = cycle + us(50);
-    for (const byte of this.queue) {
-      const parity = (countBits(byte) & 1) === 0 ? 1 : 0;
-      const bits = [0, ...Array.from({ length: 8 }, (_, i) => (byte >> i) & 1), parity, 1];
-      for (const bit of bits) {
-        this.pad(1, bit ? null : 0, at);
-        this.pad(0, 0, at + us(20));
-        this.pad(0, null, at + us(60));
-        at += us(80);
-      }
-      this.pad(1, null, at);
-      at += us(400);
-      this.sent.push(byte);
+    const parity = (countBits(byte) & 1) === 0 ? 1 : 0;
+    const bits = [0, ...Array.from({ length: 8 }, (_, i) => (byte >> i) & 1), parity, 1];
+    for (const bit of bits) {
+      this.pad(1, bit ? null : 0, at);
+      this.pad(0, 0, at + us(20));
+      this.pad(0, null, at + us(60));
+      at += us(80);
     }
-    if (this.sent.length > 64) this.sent.splice(0, this.sent.length - 32);
-    this.queue = [];
-    this.busyUntil = at;
+    this.pad(1, null, at);
+    this.busyUntil = at + us(400);
+    this.host.after(at, () => {
+      this.queue.shift();
+      this.sent.push(byte);
+      if (this.sent.length > 64) this.sent.splice(0, this.sent.length - 32);
+    });
+    this.host.after(this.busyUntil, () => this.pump(this.host.cycle()));
   }
 }
 function countBits(value: number): number {

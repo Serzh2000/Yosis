@@ -153,11 +153,22 @@ endmodule`),
   );
 });
 
-test('the source reader gives up instead of guessing', () => {
-  assert.equal(
-    parsePortsFromSource(withSource('module top(a, b); input a; output b; endmodule')),
-    null,
+test('non-ANSI headers use the directions and ranges declared in the module body', () => {
+  assert.deepEqual(
+    parsePortsFromSource(
+      withSource('module automatic top(a, b, y); input a, b; output [4:3] y; endmodule'),
+    ),
+    [
+      { name: 'a', direction: 'input' },
+      { name: 'b', direction: 'input' },
+      { name: 'y[3]', direction: 'output' },
+      { name: 'y[4]', direction: 'output' },
+    ],
   );
+});
+
+test('the source reader gives up instead of guessing', () => {
+  assert.equal(parsePortsFromSource(withSource('module top(a, b); input a; endmodule')), null);
   assert.equal(parsePortsFromSource(withSource('module top(input [W-1:0] a); endmodule')), null);
   assert.equal(parsePortsFromSource(withSource('module other(input a); endmodule')), null);
   assert.deepEqual(parsePortsFromSource(withSource('module top(); endmodule')), []);

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
+import { runYosys } from '@yowasp/yosys';
 import { runVerilog } from './circuit-harness';
 import { LabManager } from '../server/lab';
 import { LabSim } from '../src/lib/lab/engine';
@@ -23,6 +24,52 @@ async function design(source: string): Promise<LabDesign> {
 const port = (value: LabDesign, name: string) => value.ports.find((item) => item.name === name)!;
 const read = (sim: LabSim, value: LabDesign, name: string) =>
   port(value, name).bits.reduce((sum, net, bit) => sum + sim.values[net] * 2 ** bit, 0);
+
+test('the lab resolves same-named ROM images beside each source as bundled Yosys does', async () => {
+  const top = 'module top(output a, b); rom_a u(a); rom_b v(b); endmodule';
+  const rom = (name: string) => `module ${name}(output q);
+    reg [0:0] mem [0:0];
+    initial $readmemh("init.hex", mem);
+    assign q = mem[0];
+  endmodule`;
+  const a = { 'rom.v': rom('rom_a'), 'init.hex': '0\n' };
+  const b = { 'rom.v': rom('rom_b'), 'init.hex': '1\n' };
+  const direct = await runYosys(
+    [
+      '-T',
+      '-p',
+      'read_verilog top.v a/rom.v b/rom.v; synth -flatten -top top; write_json rtl.json',
+    ],
+    { 'top.v': top, a, b },
+    { stdout: () => {}, stderr: () => {}, fetchProgress: () => {} },
+  );
+  const json = direct?.['rtl.json'];
+  assert.ok(json instanceof Uint8Array || typeof json === 'string');
+  const ports = JSON.parse(typeof json === 'string' ? json : new TextDecoder().decode(json)).modules
+    .top.ports;
+  const expected = [Number(ports.a.bits[0]), Number(ports.b.bits[0])];
+  assert.deepEqual(expected, [0, 1]);
+
+  const folders = (dir: string, files: Record<string, string>) =>
+    Object.entries(files).map(([name, content]) => ({ name: `${dir}/${name}`, content }));
+  const result = await manager.compile(
+    'tester',
+    {
+      name: 'local ROM images',
+      top: 'top',
+      board: 'tangnano20k',
+      files: [{ name: 'top.v', content: top }, ...folders('a', a), ...folders('b', b)],
+    },
+    new AbortController().signal,
+  );
+  assert.equal(result.error, undefined, JSON.stringify(result.diagnostics));
+  assert.ok(result.design);
+  const sim = new LabSim(result.design, 2);
+  assert.deepEqual(
+    ['a', 'b'].map((name) => read(sim, result.design!, name)),
+    expected,
+  );
+});
 
 test('optimized flip-flop probes change at the rising edge even without a clock probe', () => {
   const design: LabDesign = { top: 'top', nets: 4, ports: [], gates: [], dffs: [2, 1, 3, 0] };

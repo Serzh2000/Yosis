@@ -51,6 +51,31 @@ test('nested instance follows its parameterized module type', () => {
   );
 });
 
+test('generate scopes form compound cell names within each module instance', () => {
+  const top = module();
+  const wrapper = module();
+  const core = module();
+  const cell = (type: string) => ({
+    type,
+    attributes: {},
+    parameters: {},
+    connections: {},
+    port_directions: {},
+  });
+  top.cells['lane[0].u'] = cell('wrapper');
+  wrapper.cells['block.stage[1].v'] = cell('core');
+  core.netnames.result = { bits: [9] };
+  const netlist = { creator: 'test', modules: { top, wrapper, core } };
+  const scope = [TESTBENCH_TOP, 'dut', 'lane[0]', 'u', 'block', 'stage[1]', 'v'];
+  assert.deepEqual(linkVcdSignal(netlist, 'top', signal('result', 1, scope)), {
+    module: 'core',
+    name: 'result',
+    bits: [9],
+  });
+  scope[2] = 'lane[1]';
+  assert.equal(linkVcdSignal(netlist, 'top', signal('result', 1, scope)), null);
+});
+
 test('testbench-only, missing, unrelated and width-mismatched signals never produce false highlights', () => {
   for (const item of [
     signal('bus', 3, [TESTBENCH_TOP]),

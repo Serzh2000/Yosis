@@ -12,7 +12,7 @@ import type { LabProbe } from '../src/lib/lab/engine';
 import { LabRuntime, type LabLayout } from '../src/lib/lab/runtime';
 import { liveOf } from '../src/components/lab/reference/live';
 
-const host: DeviceHost = { out() {}, cycle: () => 0, high: () => 0 };
+const host: DeviceHost = { out() {}, after: () => () => {}, cycle: () => 0, high: () => 0 };
 
 test('HC-SR04 accepts exactly 10 us at 27 MHz and rejects shorter triggers', () => {
   for (const width of [216, 269, 270]) {

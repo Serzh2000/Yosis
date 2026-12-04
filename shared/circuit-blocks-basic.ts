@@ -144,24 +144,23 @@ const gate: BlockDef = {
     return [`assign ${c.out('Y')} = ${flag(c.p, 'invert') ? `~(${terms})` : terms};`];
   },
   outputs: (c) => {
-    const count = num(c.p, 'inputs'),
-      m = mask(num(c.p, 'width'));
-    return combine(
-      c,
-      Array.from({ length: count }, (_, i) => nameOf(i)),
-      ['Y'],
-      (v) => {
-        const terms = Array.from(
-          { length: count },
-          (_, i) => v[nameOf(i)] ^ (((num(c.p, 'inverted') >> i) & 1) === 1 ? m : 0n),
-        );
-        let result = terms.reduce((a, b) =>
-          c.p.op === 'and' ? a & b : c.p.op === 'or' ? a | b : a ^ b,
-        );
-        if (flag(c.p, 'invert')) result ^= m;
-        return { Y: result };
-      },
-    );
+    const count = num(c.p, 'inputs');
+    const m = mask(num(c.p, 'width'));
+    const op = c.p.op;
+    let result = op === 'and' ? m : 0n;
+    let unknown = false;
+    for (let i = 0; i < count; i++) {
+      const value = c.in(nameOf(i));
+      if (value === null) {
+        unknown = true;
+        continue;
+      }
+      const term = value ^ (((num(c.p, 'inverted') >> i) & 1) === 1 ? m : 0n);
+      result = op === 'and' ? result & term : op === 'or' ? result | term : result ^ term;
+    }
+    const controlled = (op === 'and' && result === 0n) || (op === 'or' && result === m);
+    if (unknown && !controlled) return { Y: null };
+    return { Y: flag(c.p, 'invert') ? result ^ m : result };
   },
 };
 const reduce: BlockDef = {

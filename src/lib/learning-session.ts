@@ -1,4 +1,5 @@
 import type { Project } from '../../shared/types';
+import { MAX_LEARNING_DRAFT_CHARS } from '../../shared/learning-backup-limits';
 import { guidedLessons } from './learning-course';
 import type { LessonVerdict } from './lessons';
 
@@ -19,7 +20,9 @@ export function parseLearningDrafts(input: unknown): LearningDrafts {
       .filter((lesson) => lesson.exercise)
       .flatMap((lesson) => {
         const code = saved[lesson.id];
-        return typeof code === 'string' && code.length <= 100_000 && !code.includes('\0')
+        return typeof code === 'string' &&
+          code.length <= MAX_LEARNING_DRAFT_CHARS &&
+          !code.includes('\0')
           ? [[lesson.id, code]]
           : [];
       }),

@@ -56,6 +56,22 @@ export function combine(
   }
   return compute(values);
 }
+/** Detect a repeated state with Brent's algorithm, keeping one earlier snapshot. */
+export function settlingCycle() {
+  let checkpoint: string | undefined;
+  let span = 1;
+  let elapsed = 0;
+  return (key: string) => {
+    if (key === checkpoint) return true;
+    if (++elapsed === span) {
+      checkpoint = key;
+      span *= 2;
+      elapsed = 0;
+    }
+    return false;
+  };
+}
+
 export class Unknown extends Error {}
 /** Значение входа или Unknown — чтобы последовательные блоки читали вход только когда он нужен. */
 export function need(ctx: EvalContext, pin: string): bigint {

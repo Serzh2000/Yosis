@@ -63,9 +63,11 @@ export class BusBench implements BusHost {
     return this.sim.highUntilNow(probe);
   }
   out(device: Device, pin: number, level: 0 | 1, at?: number) {
-    for (const net of this.outputs.get(`${this.keys.get(device)}:${pin}`) ?? [])
-      if (at !== undefined && at > this.sim.cycle) this.sim.setInputAt(at, net, level);
-      else this.sim.setInput(net, level);
+    const key = `${this.keys.get(device)}:${pin}`;
+    for (const net of this.outputs.get(key) ?? []) this.sim.driveOutput(net, key, level, at);
+  }
+  after(cycle: number, apply: () => void) {
+    return this.sim.after(cycle, apply);
   }
   pad(device: Device, pin: number, level: 0 | 1 | null, at?: number) {
     this.pads.drive(`${this.keys.get(device)}:${pin}`, level, at);

@@ -1,4 +1,4 @@
-import { BusDevice, option, us } from './base';
+import { BusDevice, option, us, type BusHost } from './base';
 
 /** Segments a..g and dp of the digits 0..9 and the Code B extras of the MAX7219 (bit 0 is a). */
 const CODE_B = [
@@ -204,7 +204,7 @@ export class Ws2812 extends BusDevice {
  * MCP3008 10-bit SPI ADC (mode 0). After CS falls the master sends a start bit, the single-ended
  * bit and three channel bits; the chip answers a null bit and then ten data bits, most
  * significant first, each changing on a falling clock. Extra leading zero bits are fine, so
- * the common three-byte exchange works. Channel 0 is a potentiometer; the others read zero.
+ * the common three-byte exchange works. An unwired channel 0 reads the built-in potentiometer.
  * Pin order: CS, CLK, DIN, DOUT.
  */
 export class Mcp3008 extends BusDevice {
@@ -221,11 +221,13 @@ export class Mcp3008 extends BusDevice {
     this.host.out(this, 3, level ? 1 : 0);
   }
   private sample(): number {
-    const pot = Math.max(0, Math.min(1023, Math.round(option(this.opts, 'value', 512))));
-    const read = (channel: number) => (channel === 0 ? pot : 0);
-    return this.single
-      ? read(this.channel)
-      : Math.max(0, read(this.channel) - read(this.channel ^ 1));
+    const value = option(this.opts, 'value', 512);
+    const pot = Number.isFinite(value) ? Math.max(0, Math.min(1023, Math.round(value))) : 512;
+    const host = this.host as BusHost;
+    const read = (channel: number) =>
+      host.analogInput?.(this, `CH${channel}`) ?? (channel === 0 ? pot / 1024 : 0);
+    const signal = read(this.channel) - (this.single ? 0 : read(this.channel ^ 1));
+    return Math.max(0, Math.min(1023, Math.floor(signal * 1024)));
   }
   protected edge(pin: number, level: 0 | 1) {
     if (pin === 0) {

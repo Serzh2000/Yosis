@@ -8,6 +8,8 @@ import {
   saylinxResources,
 } from '../shared/saylinx-board';
 import { parsePortsFromSource } from '../src/lib/pin-hints';
+import { verilogExercise } from '../src/learn/content/authored/build';
+import { verilogSpecs } from '../src/learn/content/authored';
 import {
   quartusProjectFiles,
   readSaylinxConstraints,
@@ -51,6 +53,58 @@ test('port and resource directions fit only in the sensible pairs', () => {
 
 test('the demo project has no pin problems', () => {
   assert.deepEqual(checkSaylinxPins(saylinxDemo), []);
+  assert.match(quartusProjectFiles(saylinxDemo)['yosis.qsf'], /PIN_M2 -to uart_rx/);
+});
+
+test('only confirmed inputs can be assigned to a board-driven pin', () => {
+  const project = (content: string, signal = 'rx') => ({
+    ...saylinxDemo,
+    files: [
+      { name: 'top.v', content },
+      { name: 'board.qsf', content: `set_location_assignment PIN_M2 -to ${signal}` },
+    ],
+  });
+  for (const source of [
+    'module top(rx); output rx; endmodule',
+    'module automatic top(output rx); endmodule',
+    'module automatic top(rx); inout rx; endmodule',
+    'module top(rx); task helper; input rx; endtask endmodule',
+    'module top(rx);\n`ifdef INPUT_RX\ninput rx;\n`else\noutput rx;\n`endif\nendmodule',
+    'module top(`RX_DIRECTION rx); endmodule',
+  ]) {
+    const design = project(source);
+    assert.ok(checkSaylinxPins(design).some(({ level, pin }) => level === 'error' && pin === 'M2'));
+    assert.throws(() => quartusProjectFiles(design), /USB-UART/);
+  }
+  for (const source of [
+    'module top(rx); input rx; endmodule',
+    'module automatic top(input wire rx); endmodule',
+    'module automatic top(rx, y); input wire rx; output y; assign y = rx; endmodule',
+    'module top(rx); (* keep = "true" *) input rx; endmodule',
+  ])
+    assert.match(quartusProjectFiles(project(source))['yosis.qsf'], /PIN_M2 -to rx/);
+  assert.match(
+    quartusProjectFiles(project('module top(input wire[3:0] rx); endmodule', 'rx[0]'))['yosis.qsf'],
+    /PIN_M2 -to rx\[0\]/,
+  );
+});
+
+test('clock inputs in the course reference projects remain available on both boards', () => {
+  for (const id of ['async-reset', 'ram-8x4']) {
+    const lesson = verilogSpecs.find((spec) => spec.id === id)!;
+    const { project } = verilogExercise(lesson, lesson.practice.solution);
+    assert.ok(
+      parsePortsFromSource(project)?.some(
+        ({ name, direction }) => name === 'clk' && direction === 'input',
+      ),
+      id,
+    );
+    const files = assignSaylinxPin(project.files, 'clk', 'E1').files;
+    assert.match(
+      quartusProjectFiles({ ...project, board: 'saylinx', files })['yosis.qsf'],
+      /PIN_E1 -to clk/,
+    );
+  }
 });
 
 test('assigning moves a port, replaces a taken pin and keeps comments', () => {

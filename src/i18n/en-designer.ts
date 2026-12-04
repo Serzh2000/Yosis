@@ -1,5 +1,7 @@
 /** Английские тексты области «designer». Ключ — русская фраза из кода. */
 export const designer: Record<string, string> = {
+  'Асинхронные сигналы зациклились.': 'The asynchronous signals are oscillating.',
+  'Превышен предел расчёта асинхронных сигналов.': 'The asynchronous settling limit was reached.',
   // --- Блоки: основа (circuit-blocks-basic) ---
   'Ширина, бит': 'Width, bits',
   бит: 'bits',

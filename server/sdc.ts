@@ -17,7 +17,11 @@ export function sanitizeSdc(source: string): { text: string; skipped: string[] }
     const periodAt = words.indexOf('-period');
     const period = periodAt < 0 ? undefined : words[periodAt + 1];
     const target = words
-      .map((word) => /^\[\s*get_(ports|nets)\s+(?:\{([^}]+)\}|([^\s\]]+))\s*\]$/.exec(word))
+      .map((word) =>
+        /^\[\s*get_(ports|nets)\s+(?:\{([^}]+)\}|"([^"{}[\]$\\\r\n]+)"|([^\s{}[\]"$\\]+))\s*\]$/.exec(
+          word,
+        ),
+      )
       .find(Boolean);
     const nameAt = words.indexOf('-name');
     const name = nameAt < 0 ? undefined : words[nameAt + 1];
@@ -37,7 +41,7 @@ export function sanitizeSdc(source: string): { text: string; skipped: string[] }
       continue;
     }
     kept.push(
-      `create_clock ${name ? `-name ${name} ` : ''}-period ${period} [get_${target[1]} {${(target[2] ?? target[3]).trim()}}]`,
+      `create_clock ${name ? `-name ${name} ` : ''}-period ${period} [get_${target[1]} {${(target[2] ?? target[3] ?? target[4]).trim()}}]`,
     );
   }
   return { text: kept.join('\n') + (kept.length ? '\n' : ''), skipped };

@@ -134,7 +134,9 @@ export function kindFor(def: PartDef, opts: PartOptions): PartKind {
       ? Number(propValue(def, opts, 'digits'))
       : def.id === 'byte-display'
         ? 3
-        : undefined;
+        : def.id === 'hex-display'
+          ? 1
+          : undefined;
   const key = [
     'y',
     def.id,

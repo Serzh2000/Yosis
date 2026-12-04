@@ -266,7 +266,9 @@ async function withDatabase<T>(operation: (database: IDBDatabase) => Promise<T>)
   }
 }
 
-/** Reads one project. Source files are never loaded while rendering the chooser. */
+export class ProjectNotFoundError extends Error {}
+
+/** Reads the source files of one project. */
 export async function loadProject(id?: string): Promise<Project> {
   return withDatabase(async (database) => {
     const transaction = database.transaction(['projects', 'meta'], 'readonly');
@@ -284,7 +286,7 @@ export async function loadProject(id?: string): Promise<Project> {
       revisions.set(project, record.revision ?? '');
       return project;
     }
-    if (id) throw new Error('Проект из ссылки не найден в этом браузере.');
+    if (id) throw new ProjectNotFoundError('Проект из ссылки не найден в этом браузере.');
     return identifyProject(starterProject(), true);
   });
 }

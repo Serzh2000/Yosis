@@ -64,6 +64,8 @@ export const content: Record<string, string> = {
     'Place a button and an LED and connect both signal pins to the board.',
   'На столе кнопка': 'A button is on the bench',
   'Кнопка соединена с платой': 'The button is connected to the board',
+  'Подключите VCC к питанию, GND к земле, а OUT к сигнальному выводу платы.':
+    'Connect VCC to power, GND to ground, and OUT to a signal pin on the board.',
   Тумблер: 'A toggle switch',
   'Переключатель, который помнит': 'A switch that remembers',
   'Кнопка работает, только пока её держат. **Тумблер** остаётся в выбранном положении: рычажок вверх даёт на выводе 1, вниз даёт 0. Поэтому тумблером удобно задавать режим работы схемы, а не подавать импульс.':
@@ -4076,6 +4078,7 @@ export const content: Record<string, string> = {
     'Make an 8×4 RAM: on the edge of clk with we = 1 write din into the cell addr, and the output dout always shows the cell at the address addr.',
   'Запись в ячейку 1': 'Write into cell 1',
   'Запись в ячейку 2': 'Write into cell 2',
+  'Чтение ячейки 1 до следующего фронта': 'Read cell 1 before the next rising edge',
   'Чтение ячейки 1 без записи': 'Reading cell 1 without writing',
   'Чтение ячейки 2 без записи': 'Reading cell 2 without writing',
   'Перезапись ячейки 1': 'Overwriting cell 1',

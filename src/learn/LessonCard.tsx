@@ -206,7 +206,7 @@ export function LessonCard({
           </nav>
         ) : null}
       </header>
-      <article key={page.id} lang="ru" className="lc-body" data-done={done || undefined}>
+      <article key={page.id} className="lc-body" data-done={done || undefined}>
         {page.title ? <h3 className="lc-page-title">{page.title}</h3> : null}
         <div className="lc-blocks">
           {page.blocks.map((block, k) => (

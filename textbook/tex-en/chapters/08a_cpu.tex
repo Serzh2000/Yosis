@@ -292,7 +292,7 @@ This model is easy to extend, and each extension makes a good exercise.
 
 \textbf{How to check.} Waveforms: number of cycles 100; \code{out} takes the values 5 down to 1 and no longer changes; \code{pc} returns to 4 on the \code{JNZ} instruction.
 
-\stars{1} repeat: run the program with \code{JNZ}. \stars{2} find the bug: replace \code{JNZ 4} with \code{JNZ 2} and explain why the output looped. \stars{3} project: ``Security Panel'' stage---lockout after three wrong codes; acceptance criterion: the program counts the attempts 3, 2, 1, 0 and stops.
+\stars{1} repeat: run the program with \code{JNZ}. \stars{2} find the bug: replace \code{JNZ 4} with \code{JNZ 0} (byte \code{A0}) and explain why the program loops. \stars{3} project: ``Security Panel'' stage---lockout after three wrong codes; acceptance criterion: the program counts the attempts 3, 2, 1, 0 and stops.
 \end{diybox}
 
 \section{Questions and Problems}

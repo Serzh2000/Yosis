@@ -42,6 +42,28 @@ test('SDC keeps grouped clock names whole and reports unrepresentable names', ()
   });
 });
 
+test('quoted clock targets normalize to the same port and net names as braced targets', () => {
+  const source = 'create_clock -name board -period 10 [get_ports "clk"]';
+  const net = 'create_clock -name derived -period 20 [get_nets "div clock"]';
+  const dynamic = 'create_clock -period 10 [get_ports "$selected"]';
+  const reduced = sanitizeSdc([source, net, dynamic].join('\n'));
+  assert.deepEqual(reduced.skipped, [dynamic]);
+  const flat = JSON.stringify({
+    modules: {
+      top: {
+        ports: { clk: { bits: [2] } },
+        cells: { buffer: { type: 'IBUF', connections: { I: [2], O: [3] } } },
+        netnames: { clk_buffered: { bits: [3] } },
+      },
+    },
+  });
+  assert.equal(
+    retargetToBufferNets(reduced.text, flat, 'top'),
+    'create_clock -name board -period 10 [get_nets {clk_buffered}]\n' +
+      'create_clock -name derived -period 20 [get_nets {div clock}]\n',
+  );
+});
+
 test('an SDC with no create_clock becomes empty, so --sdc is not passed', () => {
   assert.equal(sanitizeSdc('set_false_path -to [get_ports {a}]').text, '');
 });

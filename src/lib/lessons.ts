@@ -7,6 +7,7 @@ import { valueAt } from './waveform';
 export interface LessonCase {
   title: string;
   cycle: number;
+  timeNs?: number;
   inputs: Record<string, string>;
   expected: string;
 }
@@ -229,7 +230,7 @@ export const lessons: Lesson[] = [
   },
 ];
 
-/** Check settled outputs after the positive clock edge, using the VCD's own time unit. */
+/** Sample at an explicit time when given, or after the positive edge of the specified cycle. */
 export function checkLessonTrace(
   lesson: Pick<Lesson, 'output' | 'cases' | 'config'>,
   trace: VcdTrace,
@@ -238,7 +239,8 @@ export function checkLessonTrace(
   const port = Object.hasOwn(ports, lesson.output) ? ports[lesson.output] : undefined;
   const signal = port?.direction === 'output' ? topSignal(trace, lesson.output) : undefined;
   return lesson.cases.map((item) => {
-    const sample = ((item.cycle + 0.75) * lesson.config.periodNs * 1e6) / trace.timescaleFs;
+    const timeNs = item.timeNs ?? (item.cycle + 0.75) * lesson.config.periodNs;
+    const sample = (timeNs * 1e6) / trace.timescaleFs;
     const actual = signal && sample <= trace.endTime ? valueAt(signal, sample) : t('нет сигнала');
     const expected = signal ? item.expected.padStart(signal.width, '0') : item.expected;
     return {

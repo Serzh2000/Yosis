@@ -1512,6 +1512,8 @@ export const run: Record<string, string> = {
   'Вывод {pin} используется при загрузке ({name}); Quartus может потребовать отдельной настройки.':
     'Pin {pin} is used during configuration ({name}); Quartus may need a separate setting.',
   'Порта {signal} нет у верхнего модуля.': 'The top module has no port {signal}.',
+  'Для вывода {pin} ({label}) подтвердите направление порта {signal}: объявите его входом.':
+    'Pin {pin} ({label}) requires a confirmed input. Declare port {signal} as an input.',
   'Вывод {pin} никуда не подключён на плате по списку ресурсов. Проверьте схему.':
     'Pin {pin} is not wired to anything on the board according to the resource list. Check the schematic.',
   '{signal} — вход, а {label} — выход платы.':

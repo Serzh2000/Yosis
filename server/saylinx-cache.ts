@@ -11,13 +11,18 @@ export interface CachedBitstream {
 
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
-/** What a Quartus build depends on: the generated project files, nothing else. */
-export function bitstreamKey(sources: readonly { name: string; content: string }[]): string {
+/** Without a toolchain identity, use the historical key for the shipped demo. */
+export function bitstreamKey(
+  sources: readonly { name: string; content: string }[],
+  toolchain?: string,
+): string {
   const files = sources
     .map((file) => [file.name, file.content])
     .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   return createHash('sha256')
-    .update(JSON.stringify(['saylinx-quartus-22.1', files]))
+    .update(
+      JSON.stringify([toolchain ? ['saylinx-quartus', toolchain] : 'saylinx-quartus-22.1', files]),
+    )
     .digest('hex');
 }
 
@@ -70,7 +75,7 @@ export class BitstreamCache {
     return undefined;
   }
 
-  private async shipped(key: string): Promise<CachedBitstream | undefined> {
+  async shipped(key: string): Promise<CachedBitstream | undefined> {
     const manifest = await this.manifest();
     return this.verifyShipped(Object.hasOwn(manifest, key) ? manifest[key] : undefined);
   }

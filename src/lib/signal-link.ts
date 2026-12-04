@@ -17,11 +17,17 @@ export function linkVcdSignal(
   else if (signal.scope[0] === top) path = signal.scope.slice(1);
   else return null;
   let module = top;
-  for (const instance of path) {
+  let instance = '';
+  for (const scope of path) {
+    const name = scope.replace(/^\\/, '');
+    instance = instance ? `${instance}.${name}` : name;
     const cell = rtl.modules[module]?.cells[instance];
-    if (!cell || !rtl.modules[cell.type]) return null;
-    module = cell.type;
+    if (cell && rtl.modules[cell.type]) {
+      module = cell.type;
+      instance = '';
+    }
   }
+  if (instance) return null;
   const value = rtl.modules[module];
   if (!value) return null;
   const reference = signal.name.replace(/^\\/, '');

@@ -1,5 +1,6 @@
 import express, { type ErrorRequestHandler } from 'express';
 import path from 'node:path';
+import { MAX_COURSE_BACKUP_BYTES } from '../shared/learning-backup-limits';
 import { fileURLToPath } from 'node:url';
 import { BuildManager } from './builds';
 import { SimulationManager } from './simulations';
@@ -116,8 +117,8 @@ export function createApp(
   });
   // Accounts of the textbook (sign-in, progress, the teacher's cabinet) read small bodies of their own.
   if (accounts) app.use('/api', createAccountsRouter(accounts));
-  app.use(express.json({ limit: '3mb', strict: true }));
-  app.post('/api/session', (request, response) => security.login(request, response));
+  const jsonBody = express.json({ limit: '3mb', strict: true });
+  app.post('/api/session', jsonBody, (request, response) => security.login(request, response));
   app.use('/api', (request, response, next) => {
     // Only the session endpoint may issue a guest cookie. Parallel, slow health
     // requests must not overwrite the browser's newly established identity.
@@ -134,6 +135,15 @@ export function createApp(
     response.locals.user = user;
     next();
   });
+  app.put(
+    '/api/progress',
+    express.json({ limit: MAX_COURSE_BACKUP_BYTES, strict: true }),
+    async (request, response) => {
+      await userStore.saveProgress(response.locals.user, request.body);
+      response.status(204).end();
+    },
+  );
+  app.use(jsonBody);
   app.get('/api/session', (_request, response) =>
     response.json({
       user: response.locals.user,
@@ -172,10 +182,6 @@ export function createApp(
   app.get('/api/progress', async (_request, response) =>
     response.json(await userStore.progress(response.locals.user)),
   );
-  app.put('/api/progress', async (request, response) => {
-    await userStore.saveProgress(response.locals.user, request.body);
-    response.status(204).end();
-  });
   app.post('/api/syntax', async (request, response) => {
     if (!request.is('application/json'))
       throw new RequestError('Ожидается Content-Type: application/json.', 415);

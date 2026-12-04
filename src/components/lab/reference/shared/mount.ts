@@ -12,7 +12,7 @@ import {
 } from './breadboard';
 import { lookOf, partCatalog, partPinNames, type PartKind } from './catalog';
 import type { CircuitPart, McuProject } from './mcu';
-import { canMount, moduleProfiles, splitPin } from './physical';
+import { canMount, hasAuxiliaryAnalogPin, moduleProfiles, splitPin } from './physical';
 
 export interface Mount {
   /** Id of the breadboard part. */
@@ -97,6 +97,19 @@ export const uprightKinds = new Set<PartKind>(['hcsr04', 'pir', 'irobstacle', 'f
 export const standaloneKinds = new Set<PartKind>(['scope']);
 /** Components drawn bare (leads in the holes) rather than as a module on header pins. */
 export const discreteKinds = new Set<PartKind>(Object.keys(leadColumns) as PartKind[]);
+const splitMountLooks = new Set<PartKind>(['shift595', 'shift165', 'pcf8574', 'ads1115']);
+export function hasSingleRowHeader(kind: PartKind) {
+  const look = lookOf(kind);
+  return (
+    canMount(kind) &&
+    !discreteKinds.has(look) &&
+    !hasLeadOffsets(kind) &&
+    !splitMountLooks.has(look) &&
+    !['pcf8591', 'mcp23017', 'pca9685', 'levelshift', 'nrf24'].includes(look) &&
+    partCatalog[kind].layout !== 'ends'
+  );
+}
+
 export function leadOffsets(kind: PartKind): [number, number][] {
   return (leadColumns[kind] ?? partCatalog[kind].pins.map((_, i) => i)).map((lead) =>
     typeof lead === 'number' ? [lead, 0] : lead,
@@ -118,17 +131,20 @@ export function leadHoles(
     rowIndex = breadboardRows.indexOf(anchor.row);
   const look = lookOf(part.kind);
   const labDip = look === 'dip' && part.kind !== look;
-  if (!legacyOffsets && (labDip || ['shift595', 'shift165', 'pcf8574', 'ads1115'].includes(look))) {
+  const singleRow = hasSingleRowHeader(part.kind);
+  if (!legacyOffsets && (labDip || splitMountLooks.has(look) || singleRow)) {
     if (rowIndex < 0) return null;
-    const count = partCatalog[part.kind].pins.length;
+    const count = partCatalog[part.kind].pins.length - Number(hasAuxiliaryAnalogPin(part.kind));
     const depth = moduleProfiles[part.kind]?.size[1] ?? moduleProfiles[look]?.size[1] ?? 0;
     const pads = labDip
       ? leadOffsets(part.kind).map(([column, row]) => ({ x: column, z: row * 3 }))
       : Array.from({ length: count }, (_, i) => {
-          const pin = splitPin(i, count, depth, look);
+          if (singleRow) return { x: i, z: 0 };
+          const pin = splitPin(i, count, depth, part.kind);
           return { x: pin.x / HOLE_PITCH, z: pin.z / HOLE_PITCH };
         });
     const first = pads[0];
+    if (!first) return null;
     const holes: string[] = [];
     for (const pin of pads) {
       const x = pin.x - first.x;

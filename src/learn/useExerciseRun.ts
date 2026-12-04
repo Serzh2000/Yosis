@@ -18,7 +18,7 @@ export interface RunResult {
  * One check at a time: a new run, an edit or leaving the page cancels the one in flight, and a
  * late answer of a cancelled run is thrown away.
  */
-export function useExerciseRun(onResult: (result: RunResult) => void) {
+export function useExerciseRun(onResult: (result: RunResult | null) => void) {
   const [verdicts, setVerdicts] = useState<LessonVerdict[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -33,6 +33,7 @@ export function useExerciseRun(onResult: (result: RunResult) => void) {
     setBusy(false);
     setVerdicts(null);
     setError('');
+    report.current(null);
   }, []);
   useEffect(() => () => abort.current?.abort(), []);
 
@@ -44,6 +45,7 @@ export function useExerciseRun(onResult: (result: RunResult) => void) {
     setBusy(true);
     setError('');
     setVerdicts(null);
+    report.current(null);
     try {
       const checked = await checkExercise(project, exercise, controller.signal);
       if (mine !== run.current || controller.signal.aborted) return;

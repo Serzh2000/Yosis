@@ -1,5 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {
+  MAX_COURSE_BACKUP_BYTES,
+  MAX_LEARNING_DRAFT_CHARS,
+} from '../shared/learning-backup-limits';
+import { createCourseProgress, guidedLessons } from '../src/lib/learning-course';
+import { parseLearningDrafts } from '../src/lib/learning-session';
 import { createServer, request as httpRequest, type Server } from 'node:http';
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -266,6 +272,24 @@ test('standalone permits the current HTTP or HTTPS authority and blocks foreign 
       'X-Forwarded-Host': 'other.test',
     });
     assert.equal(proxied.status, 403, 'untrusted forwarded host cannot broaden the origin check');
+  } finally {
+    await f.close();
+  }
+});
+
+test('a complete course backup round-trips maximum-size drafts including JSON escapes', async () => {
+  const f = await fixture();
+  try {
+    const guest = { Cookie: guestCookie(await f.request('/api/session'))! };
+    const code = '\u0001'.repeat(MAX_LEARNING_DRAFT_CHARS);
+    const exercises = guidedLessons.filter(({ exercise }) => exercise);
+    const drafts = parseLearningDrafts(Object.fromEntries(exercises.map(({ id }) => [id, code])));
+    assert.equal(Object.keys(drafts).length, exercises.length);
+    const backup = { version: 1, course: createCourseProgress(), drafts };
+    const bytes = Buffer.byteLength(JSON.stringify(backup));
+    assert.ok(bytes > 3 * 1024 * 1024 && bytes <= MAX_COURSE_BACKUP_BYTES);
+    assert.equal((await f.request('/api/progress', guest, backup, 'PUT')).status, 204);
+    assert.deepEqual(JSON.parse((await f.request('/api/progress', guest)).content), backup);
   } finally {
     await f.close();
   }

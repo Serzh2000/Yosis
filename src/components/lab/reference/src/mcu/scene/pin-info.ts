@@ -140,6 +140,7 @@ export function componentPinNote(kind: PartKind | undefined, pin: string) {
   const definition = partCatalog[kind];
   if (pin === definition.supply?.vcc) return t('Питание модуля (VCC)');
   if (pin === definition.supply?.gnd || pin === 'GND') return t('Общий провод (земля, 0 В)');
+  if (kind.startsWith('y:adc-mcp3008:') && /^CH[0-7]$/.test(pin)) return t('Аналоговый вход АЦП');
   const roles: Record<string, string> = {
     SDA: t('I²C · линия данных'),
     SCL: t('I²C · тактовая линия'),

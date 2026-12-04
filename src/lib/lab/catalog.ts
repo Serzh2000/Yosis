@@ -1,4 +1,5 @@
 import { BUS_PARTS } from './catalog-bus';
+import { analogSensors } from './analog-sensors';
 import { language, t } from '../../../shared/i18n';
 
 /** Parts of the laboratory. Every part is one of a few behaviours (`kind`) with its own
@@ -25,9 +26,10 @@ export type PartKind =
   | 'uart'
   | 'bus';
 
-export type PinDir = 'in' | 'out' | 'io' | 'vcc' | 'gnd';
+export type PinDir = 'in' | 'out' | 'io' | 'vcc' | 'gnd' | 'analog-in' | 'analog-out';
 /** `in` receives a level from the FPGA, `out` drives an FPGA input, `io` is a two-way open-drain line. */
 export type PinDef = readonly [id: string, label: string, dir: PinDir];
+export type AnalogPinDef = readonly [id: string, label: string, dir: 'analog-in' | 'analog-out'];
 export type PartOptions = Record<string, unknown>;
 export type PropValue = string | number | boolean;
 
@@ -70,6 +72,8 @@ export interface PartDef {
   kind: PartKind;
   /** Pins for the default property values; see `partPins` for a part on the bench. */
   pins: readonly PinDef[];
+  /** Analog terminals go after the supply pins to preserve existing lead positions. */
+  analogPins?: readonly AnalogPinDef[];
   /** One sentence for the library: what it is and how it is driven. */
   note: string;
   shape: string;
@@ -211,7 +215,10 @@ export function partPins(def: PartDef, opts: PartOptions): readonly PinDef[] {
   if (def.id === 'seg1') return [...own, ...supply];
   let full = withSupply.get(own);
   if (!full) {
-    full = def.id === 'hc-sr04' ? [POWER_PINS[0], ...own, POWER_PINS[1]] : [...own, ...POWER_PINS];
+    full =
+      def.id === 'hc-sr04'
+        ? [POWER_PINS[0], ...own, POWER_PINS[1]]
+        : [...own, ...supply, ...(def.analogPins ?? [])];
     withSupply.set(own, full);
   }
   return full;
@@ -265,8 +272,13 @@ const sensor = (id: string, title: string, icon: string, idle: string, hit: stri
     kind: 'switch',
     shape: 'sensor',
     pins: outs('OUT'),
+    ...(analogSensors[`sensor-${id}`] ? { analogPins: [['AO', 'AO', 'analog-out']] } : {}),
     params: { keys: [''], momentary: false, icon, idle, hit },
-    note: t('Цифровой модуль: выход 1, когда «{hit}». Состояние переключается щелчком.', { hit }),
+    note: analogSensors[`sensor-${id}`]
+      ? t(
+          'AO выдаёт напряжение по показанию датчика. Подключите AO к каналу АЦП. OUT выдаёт 1 при показании выше середины диапазона.',
+        )
+      : t('Цифровой модуль: выход 1, когда «{hit}». Состояние переключается щелчком.', { hit }),
   });
 const gauge = (
   id: string,

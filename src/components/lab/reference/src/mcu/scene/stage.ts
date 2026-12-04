@@ -1048,7 +1048,7 @@ export class Stage {
     this.hidden = new Set(
       [...this.layouts.values()]
         .filter((layout) => layout.mounted)
-        .flatMap((layout) => layout.pins.map((pin) => pin.terminal)),
+        .flatMap((layout) => (layout.contacts ?? layout.pins).map((pin) => pin.terminal)),
     );
     if (moved?.lift)
       for (const [id, spot] of this.spots) {
@@ -1435,15 +1435,13 @@ export class Stage {
           title:
             warning || (mode.kind === 'part' ? t('Можно установить') : t('Установлено в макетку')),
           detail: names
-            .map(
-              (name, i) =>
-                `${name} → ${
-                  contacts
-                    .filter((contact) => contact.pin === i)
-                    .map((contact) => contact.hole)
-                    .join(' / ') || holes[i]
-                }`,
-            )
+            .flatMap((name, i) => {
+              const matched = contacts.filter((contact) => contact.pin === i);
+              const shown = matched.length
+                ? matched.map((contact) => contact.hole)
+                : holes.slice(i, i + 1);
+              return shown.length ? [`${name} → ${shown.join(' / ')}`] : [];
+            })
             .join(' · '),
           tone: warning ? 'warning' : 'valid',
         });
@@ -2575,8 +2573,8 @@ export class Stage {
         this.events.hover({
           x: screen.x,
           y: screen.y,
-          title: toolInfo[entry.kind].name,
-          detail: toolInfo[entry.kind].hint,
+          title: t(toolInfo[entry.kind].name),
+          detail: t(toolInfo[entry.kind].hint),
         });
         return '';
       }

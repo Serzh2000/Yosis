@@ -106,6 +106,80 @@
   background: var(--bench-teal);
   color: var(--pad-text);
 }
+.bench-tools {
+  position: absolute;
+  z-index: 3;
+  bottom: 12px;
+  left: 12px;
+  font-size: 12px;
+}
+.bench-tools button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: inherit;
+  color: var(--bench-navy);
+  cursor: pointer;
+}
+.bench-tools-button,
+.bench-tools-list {
+  border: 1px solid var(--bench-line);
+  border-radius: 12px;
+  background: var(--bench-card);
+  box-shadow: var(--shadow);
+}
+.bench-tools-button {
+  min-height: 42px;
+  padding: 0 12px;
+}
+.bench-tools-list {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  max-height: min(380px, 44dvh);
+  overflow: auto;
+  padding: 4px;
+  font-size: 13px;
+}
+.bench-tools-list button {
+  width: 100%;
+  min-height: 36px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: start;
+}
+.bench-tools button:hover,
+.bench-tools-button[aria-expanded='true'] {
+  background: var(--panel-raised);
+}
+.bench-tools-list button[aria-pressed='true'] {
+  background: var(--bench-teal);
+  color: var(--pad-text);
+}
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .lab-columns:not(.scene-only) .bench-tools {
+    top: 8px;
+    bottom: auto;
+    left: 8px;
+  }
+  .lab-columns:not(.scene-only) .bench-tools-list {
+    top: calc(100% + 6px);
+    bottom: auto;
+    max-height: min(450px, 54dvh);
+  }
+  .bench-tools-list button {
+    min-height: 44px;
+  }
+}
+@media (max-width: 400px) {
+  .bench-tools-button span {
+    display: none;
+  }
+}
 .bench-tooltip {
   position: absolute;
   z-index: 3;
@@ -157,6 +231,14 @@
 }
 .bench-placement-invalid {
   border-color: var(--danger);
+}
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .lab-columns:not(.scene-only) .bench-placement {
+    bottom: calc(62px + var(--safe-bottom, 0px));
+  }
+  .lab-columns[data-sheet] .bench-placement {
+    display: none;
+  }
 }
 .bench-card {
   position: absolute;

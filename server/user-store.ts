@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { atomicWrite } from './atomic-write';
 import { RequestError, validateProject } from './validation';
 import type { Project } from '../shared/types';
+import { MAX_COURSE_BACKUP_BYTES } from '../shared/learning-backup-limits';
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export class UserStore {
@@ -115,8 +116,8 @@ export class UserStore {
     if (!value || typeof value !== 'object' || Array.isArray(value))
       throw new RequestError('Прогресс должен быть объектом JSON.');
     const content = JSON.stringify(value);
-    if (Buffer.byteLength(content) > 64 * 1024)
-      throw new RequestError('Прогресс превышает 64 КБ.', 413);
+    if (Buffer.byteLength(content) > MAX_COURSE_BACKUP_BYTES)
+      throw new RequestError('Прогресс превышает 16 МБ.', 413);
     return this.serialize(user, async () => {
       await mkdir(this.directory(user), { recursive: true });
       await atomicWrite(path.join(this.directory(user), 'progress.json'), content);

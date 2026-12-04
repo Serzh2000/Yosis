@@ -1,6 +1,7 @@
 import type { LabProbe } from './engine';
 import { deviceFactories } from './bus/registry';
 import { resolvePart, type PartDef, type PartOptions, type PinDef } from './catalog';
+import { analogSensors, sensorStimulus } from './analog-sensors';
 
 export const BOARD_CLOCK_HZ = 27_000_000;
 
@@ -9,6 +10,8 @@ export interface DeviceHost {
   cycle(): number;
   /** Drive one of the device's `out` pins; `at` schedules the change for a later cycle. */
   out(device: Device, pin: number, level: 0 | 1, at?: number): void;
+  /** Run at the given cycle and return a function that cancels the timer. */
+  after(cycle: number, apply: () => void): () => void;
   /** Cycles the probe has been high so far. */
   high(probe: LabProbe): number;
 }
@@ -252,9 +255,25 @@ class Counter extends Device {
 class Switch extends Device {
   private on = this.pins.map(() => false);
   start() {
-    this.on = (this.opts.on as boolean[] | undefined)?.slice(0, this.on.length) ?? this.on;
-    while (this.on.length < this.pins.length) this.on.push(false);
+    const saved = Array.isArray(this.opts.on) ? this.opts.on : [];
+    this.on = this.pins.map((_, pin) => saved[pin] === true);
+    if (this.shape === 'sensor') this.readSensor();
     this.pins.forEach((_, pin) => this.drive(pin));
+    this.update();
+  }
+  private readSensor() {
+    const model = analogSensors[this.def.id];
+    const stimulus = sensorStimulus(this.def.id, this.opts);
+    this.on[0] =
+      model && stimulus !== undefined
+        ? stimulus > (model.min + model.max) / 2
+        : Array.isArray(this.opts.on) && this.opts.on[0] === true;
+  }
+  protected optionsChanged() {
+    if (this.shape !== 'sensor') return;
+    const previous = this.on[0];
+    this.readSensor();
+    if (this.on[0] !== previous) this.drive(0);
     this.update();
   }
   private drive(pin: number) {
@@ -263,15 +282,25 @@ class Switch extends Device {
     this.host.out(this, pin, level as 0 | 1);
   }
   act(name: string, value?: unknown) {
+    const model = analogSensors[this.def.id];
+    if (name === 'stimulus' && model && typeof value === 'number' && Number.isFinite(value)) {
+      this.opts.stimulus = Math.max(model.min, Math.min(model.max, value));
+      this.optionsChanged();
+      return;
+    }
+    if (name !== 'set' || this.params.fixed !== undefined || !value || typeof value !== 'object')
+      return;
     const { pin, on } = value as { pin: number; on?: boolean };
-    if (name !== 'set' || this.params.fixed !== undefined) return;
+    if (!Number.isInteger(pin) || pin < 0 || pin >= this.pins.length) return;
     this.on[pin] = on ?? !this.on[pin];
     if (!this.params.momentary) this.opts.on = [...this.on];
+    if (model) this.opts.stimulus = this.on[0] ? model.max : model.min;
     this.drive(pin);
     this.update();
   }
   protected update() {
-    this.view = { on: [...this.on] };
+    const stimulus = this.shape === 'sensor' ? sensorStimulus(this.def.id, this.opts) : undefined;
+    this.view = { on: [...this.on], ...(stimulus === undefined ? {} : { stimulus }) };
   }
 }
 
@@ -496,28 +525,41 @@ class Analyzer extends Device {
 }
 
 class Pulse extends Device {
-  private next = 0;
-  private levelNow: 0 | 1 = 0;
+  private cancelNext?: () => void;
+  private levelNow: 0 | 1 = 1;
+  private hz = 2;
+  private frequencyOption() {
+    const hz = Number(this.opts.hz ?? 2);
+    return Number.isFinite(hz) ? Math.max(0.1, hz) : 2;
+  }
   start() {
-    this.next = this.host.cycle();
-    this.host.out(this, 0, 0);
+    this.hz = this.frequencyOption();
+    this.host.out(this, 0, this.levelNow);
+    this.schedule(this.host.cycle());
   }
   act(name: string, value?: unknown) {
-    if (name === 'hz') this.opts.hz = value;
+    if (name !== 'hz') return;
+    this.opts.hz = value;
+    this.optionsChanged();
   }
-  protected update(cycle: number, elapsed: number) {
-    const hz = Math.max(0.1, (this.opts.hz as number | undefined) ?? 2);
-    const half = Math.max(1, Math.round(BOARD_CLOCK_HZ / hz / 2));
-    if (this.next < cycle) this.next = cycle;
-    // Keep the edges for the next couple of frames queued in the simulator.
-    const horizon = cycle + Math.max(elapsed * 3, 1000);
-    let queued = 0;
-    while (this.next <= horizon && queued++ < 20000) {
+  protected optionsChanged() {
+    const hz = this.frequencyOption();
+    if (this.hz === hz) return;
+    this.hz = hz;
+    this.cancelNext?.();
+    this.schedule(this.host.cycle());
+  }
+  private schedule(cycle: number) {
+    const half = Math.max(1, Math.round(BOARD_CLOCK_HZ / this.hz / 2));
+    const next = cycle + half;
+    this.cancelNext = this.host.after(next, () => {
       this.levelNow = (this.levelNow ^ 1) as 0 | 1;
-      this.host.out(this, 0, this.levelNow, this.next);
-      this.next += half;
-    }
-    this.view = { hz };
+      this.host.out(this, 0, this.levelNow);
+      this.schedule(next);
+    });
+  }
+  protected update() {
+    this.view = { hz: this.hz };
   }
 }
 

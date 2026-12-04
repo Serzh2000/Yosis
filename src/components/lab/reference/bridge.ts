@@ -56,6 +56,8 @@ export interface Connections {
   shorts: { nets: string[]; terminals: string[] }[];
   /** The wires of the bench that make up the net of each pin that is joined. */
   netWires: Map<string, string[]>;
+  /** Terminals grouped by electrical net, including connections away from the FPGA. */
+  nets: ReadonlyMap<string, readonly string[]>;
 }
 
 export function resolveConnections(layout: LabLayout): Connections {
@@ -95,29 +97,25 @@ export function resolveConnections(layout: LabLayout): Connections {
   const wires: ResolvedWire[] = [];
   const shorts: Connections['shorts'] = [];
   const netWires = new Map<string, string[]>();
-  const owners = new Set(layout.parts.map((part) => part.uid));
+  const owners = new Set(
+    layout.parts.filter((part) => part.def !== 'breadboard').map((part) => part.uid),
+  );
   for (const [root, nodes] of members) {
     const board = nodes.filter((node) => node.startsWith(`${BOARD_TERMINAL}:`));
-    if (!board.length) continue;
     const signals = board.filter((node) => /^board:\d+$/.test(node));
     if (board.length > 1) shorts.push({ nets: wiresOf.get(root) ?? [], terminals: board });
-    const chosen = terminalPad((signals[0] ?? board[0])!);
-    if (!chosen) continue;
+    const chosen = terminalPad(signals[0] ?? board[0] ?? '');
     for (const node of nodes) {
       const at = node.indexOf(':');
       const owner = node.slice(0, at);
-      if (
-        !owners.has(owner) ||
-        partById.get(layout.parts.find((p) => p.uid === owner)!.def)?.kind === 'breadboard'
-      )
-        continue;
+      if (!owners.has(owner)) continue;
       const pin = node.slice(at + 1);
       const id = `${owner}:${pin}`;
-      wires.push({ id, part: owner, pin, fpga: chosen.fpga });
+      if (chosen) wires.push({ id, part: owner, pin, fpga: chosen.fpga });
       netWires.set(id, wiresOf.get(root) ?? []);
     }
   }
-  return { wires, shorts, netWires };
+  return { wires, shorts, netWires, nets: members };
 }
 
 export { padTerminal };

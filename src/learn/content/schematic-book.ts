@@ -5,6 +5,7 @@ import { headerByFpga } from '../../lib/lab/pads';
 import { emptyCircuit, newCircuitNode } from '../../../shared/schematic';
 import { combinationalCases, config, type LessonCase } from '../../lib/lessons';
 import { authoredSchematicChapters, schematicChapters } from './authored';
+import { benchStepHolds } from './authored/build';
 import type { BenchState, BookDef, ChapterDef, CircuitExercise, PageDef } from './schema';
 import { t } from '../../lib/i18n';
 
@@ -154,25 +155,35 @@ const ledPage: PageDef = {
     ],
   },
 };
+const buttonWiring = {
+  text: t('Кнопка соединена с платой'),
+  check: 'wired',
+  part: 'button',
+  count: 1,
+} as const;
+const buttonWired = (state: BenchState) => benchStepHolds(buttonWiring, state);
 const buttonPage: PageDef = {
   id: 'button-first',
   title: t('Кнопка на столе'),
   blocks: [
     {
       kind: 'text',
-      md: t(
-        'Кнопка замыкает цепь, пока её держат. Плата видит это как смену уровня на входе: 1 или 0.',
-      ),
+      md:
+        t(
+          'Кнопка замыкает цепь, пока её держат. Плата видит это как смену уровня на входе: 1 или 0.',
+        ) +
+        '\n\n' +
+        t('Подключите VCC к питанию, GND к земле, а OUT к сигнальному выводу платы.'),
     },
     { kind: 'parts', items: [{ def: 'button', count: 1 }] },
   ],
   task: {
     kind: 'build',
     text: t('Поставь кнопку на стол и подключи её к плате.'),
-    until: (state) => joined('button')(state),
+    until: buttonWired,
     checklist: [
       { text: t('Кнопка стоит на столе'), until: hasPart('button') },
-      { text: t('Кнопка соединена с платой'), until: joined('button') },
+      { text: buttonWiring.text, until: buttonWired },
     ],
   },
 };

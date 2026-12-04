@@ -2,11 +2,13 @@ import { RotateCw, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import type { Connections } from './reference/bridge';
 import { pinLink, wireFpga, wirePins } from '../../lib/lab/wire-info';
 import { headerByFpga } from '../../lib/lab/pads';
-import { partPins, sanitize, type PartDef } from '../../lib/lab/catalog';
+import { partPins, sanitize, type PartDef, type PartOptions } from '../../lib/lab/catalog';
 import type { Device } from '../../lib/lab/devices';
 import type { LabLayout, LabPart, LabRuntime, LabWire } from '../../lib/lab/runtime';
 import { AssignForm } from './AssignForm';
 import { PartBody } from './PartView';
+import { SensorControls } from './SensorControls';
+import type { ToolKind } from './reference/src/mcu/environment';
 import type { Selection } from './selection';
 import { t } from '../../lib/i18n';
 
@@ -19,6 +21,10 @@ interface Props {
   assignError: string;
   terminal: Device | undefined;
   actTerminal: (name: string, value?: unknown) => void;
+  sensorOpts: ReadonlyMap<string, PartOptions>;
+  onSensorChange: (id: string, key: string, value: unknown) => void;
+  onSensorCheck: (id: string, kind: ToolKind) => void;
+  actPart: (id: string, name: string, value?: unknown) => void;
   onAssign: (signal: string, wire: LabWire) => void;
   onOpenPins: () => void;
   onOpenProperties: (uid: string) => void;
@@ -67,6 +73,10 @@ export function SidePanel({
   assignError,
   terminal,
   actTerminal,
+  sensorOpts,
+  onSensorChange,
+  onSensorCheck,
+  actPart,
   onAssign,
   onOpenPins,
   onOpenProperties,
@@ -94,6 +104,14 @@ export function SidePanel({
               ? partPins(ownerDef, owner.opts).find((pin) => pin[0] === joined.pin)?.[2] === 'in'
               : false;
             const rail = joined && headerByFpga.get(joined.fpga)?.rail;
+            const analog =
+              !joined &&
+              [...connections.nets.values()].some(
+                (net) =>
+                  net.includes(wire.from) &&
+                  net.some((pin) => pin.endsWith(':AO')) &&
+                  net.some((pin) => /:CH[0-7]$/.test(pin)),
+              );
             return (
               <>
                 <h3>{t('Провод')}</h3>
@@ -101,12 +119,19 @@ export function SidePanel({
                   {terminalText(wire.from, layout, partDef)} ↔{' '}
                   {terminalText(wire.to, layout, partDef)}
                 </p>
-                {!joined && (
+                {state === 'analog' && (
                   <p className="lab-warn">
-                    {t('Провод пока не доходит до вывода детали: подключите второй конец.')}
+                    {t('Соедините AO с входом CH0–CH7 АЦП отдельным проводом.')}
                   </p>
                 )}
-                {joined && rail && (
+                {!joined && state !== 'analog' && (
+                  <p className={analog ? 'lab-ok' : 'lab-warn'}>
+                    {analog
+                      ? t('Аналоговый сигнал идёт на вход АЦП.')
+                      : t('Провод пока не доходит до вывода детали: подключите второй конец.')}
+                  </p>
+                )}
+                {joined && rail && state !== 'analog' && (
                   <p className="lab-ok">
                     {t('Питание {rail}: вывод {pin} детали «{part}».', {
                       rail,
@@ -172,6 +197,16 @@ export function SidePanel({
           <>
             <h3>{part.label || def.title}</h3>
             <p>{def.note}</p>
+            <SensorControls
+              key={part.uid}
+              part={part}
+              def={def}
+              effective={sensorOpts.get(part.uid) ?? part.opts}
+              runtime={runtime}
+              onCheck={(kind) => onSensorCheck(part.uid, kind)}
+              onChange={(key, value) => onSensorChange(part.uid, key, value)}
+              act={(name, value) => actPart(part.uid, name, value)}
+            />
             {summary(def, part).length > 0 && (
               <ul className="lab-summary">
                 {summary(def, part).map((line) => (
@@ -185,24 +220,41 @@ export function SidePanel({
                 const rail = wired && headerByFpga.get(wired.fpga)?.rail;
                 const signal =
                   wired && !rail ? runtime?.targets.get(wired.fpga)?.signal : undefined;
+                const analog = pin[2] === 'analog-in' || pin[2] === 'analog-out';
+                const analogNet =
+                  analog &&
+                  Array.from(connections.nets.values()).find((net) =>
+                    net.includes(`${part.uid}:${pin[0]}`),
+                  );
+                const peer =
+                  analogNet &&
+                  analogNet.find((terminal) =>
+                    pin[2] === 'analog-in' ? terminal.endsWith(':AO') : /:CH[0-7]$/.test(terminal),
+                  );
                 return (
-                  <li key={pin[0]}>
+                  <li key={pin[0]} className={analog ? 'lab-analog-pin' : undefined}>
                     <b>{pin[1]}</b>
                     <span>
                       {pin[0] === 'VCC' || pin[0] === 'GND'
                         ? t('питание')
-                        : pin[2] === 'in'
-                          ? t('вход')
-                          : pin[2] === 'out'
-                            ? t('выход')
-                            : t('двунаправл.')}
+                        : pin[2] === 'analog-in'
+                          ? t('аналоговый вход')
+                          : pin[2] === 'analog-out'
+                            ? t('аналоговый выход')
+                            : pin[2] === 'in'
+                              ? t('вход')
+                              : pin[2] === 'out'
+                                ? t('выход')
+                                : t('двунаправл.')}
                     </span>
                     <em>
-                      {wired
-                        ? rail
-                          ? t('питание {rail}', { rail })
-                          : `${t('контакт {fpga}', { fpga: wired.fpga })}${signal ? ` · ${signal}` : ''}`
-                        : t('не подключён')}
+                      {peer
+                        ? terminalText(peer, layout, partDef)
+                        : wired
+                          ? rail
+                            ? t('питание {rail}', { rail })
+                            : `${t('контакт {fpga}', { fpga: wired.fpga })}${signal ? ` · ${signal}` : ''}`
+                          : t('не подключён')}
                     </em>
                   </li>
                 );

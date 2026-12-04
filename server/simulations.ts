@@ -10,6 +10,7 @@ import { TERMINAL } from './job-constants';
 import { JobManager, type JobRecord } from './job-manager';
 import { captureTool, stopProcess } from './process-limits';
 import { workspace } from './paths';
+import { iverilogTools } from './iverilog-tools.mjs';
 import { materializeCircuitProject } from '../shared/schematic';
 import { readSimulationChecks } from '../shared/simulation-scenario';
 import { RequestError } from '../shared/errors';
@@ -19,34 +20,11 @@ const ARTIFACTS = new Set(['wave.vcd', 'logs.txt']);
 const MAX_VCD = 16 * 1024 * 1024;
 class CompileError extends Error {}
 
-interface Tools {
-  compiler: string;
-  runtime: string;
-  library?: string;
-  env: NodeJS.ProcessEnv;
-}
 interface SimulationRecord extends JobRecord<SimulationResult> {
   project: Project;
   aborted: boolean;
 }
-function tools(): Tools {
-  const portable = path.join(workspace, '.tools', 'iverilog', 'mingw64');
-  const bin = path.join(portable, 'bin');
-  const env = { ...process.env };
-  const pathKey = Object.keys(env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
-  env[pathKey] = `${bin}${path.delimiter}${env[pathKey] ?? ''}`;
-  return {
-    compiler:
-      process.env.IVERILOG_PATH ??
-      (process.platform === 'win32' ? path.join(bin, 'iverilog.exe') : 'iverilog'),
-    runtime:
-      process.env.VVP_PATH ?? (process.platform === 'win32' ? path.join(bin, 'vvp.exe') : 'vvp'),
-    library:
-      process.env.IVERILOG_LIB ??
-      (process.platform === 'win32' ? path.join(portable, 'lib', 'ivl') : undefined),
-    env,
-  };
-}
+const tools = () => iverilogTools(workspace);
 
 export class SimulationManager extends JobManager<SimulationResult, SimulationRecord> {
   protected readonly notFound = 'Симуляция не найдена.';

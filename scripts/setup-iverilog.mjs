@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { iverilogTools } from '../server/iverilog-tools.mjs';
 
 // Official MSYS2 packages; versions and SHA256 values are pinned for reproducible setup.
 // Package metadata and licenses: https://packages.msys2.org/packages/mingw-w64-x86_64-iverilog
@@ -39,10 +40,14 @@ function runTar(args) {
 if (process.platform !== 'win32') {
   // Server setup checks the system package. Docker installs it at image build time;
   // this launcher never changes system packages or asks a student to install tools.
-  const compiler = spawnSync(process.env.YOSIS_IVERILOG ?? 'iverilog', ['-V'], {
-    encoding: 'utf8',
-  });
-  const runtime = spawnSync(process.env.YOSIS_VVP ?? 'vvp', ['-V'], { encoding: 'utf8' });
+  const tools = iverilogTools(workspace);
+  const options = { encoding: 'utf8', env: tools.env };
+  const compiler = spawnSync(
+    tools.compiler,
+    [...(tools.library ? ['-B', tools.library] : []), '-V'],
+    options,
+  );
+  const runtime = spawnSync(tools.runtime, ['-V'], options);
   if (compiler.error || runtime.error || compiler.status !== 0 || runtime.status !== 0) {
     throw new Error(
       'Установите пакет iverilog на сервере (Debian/Ubuntu: apt-get install iverilog) либо используйте Dockerfile проекта.',

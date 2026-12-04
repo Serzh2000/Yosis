@@ -19,6 +19,7 @@ import { request } from '../../lib/api';
 import { applyPinEdit, readCst } from '../../lib/pin-planner';
 import { behaviourKey, decimal, partById, partPins, type PartDef } from '../../lib/lab/catalog';
 import { BOARD_CLOCK_HZ } from '../../lib/lab/devices';
+import { effectiveSensorOpts, STIMULUS_HALF_PERIOD_MS } from '../../lib/lab/sensor-stimuli';
 import {
   addPart,
   addPartAt,
@@ -56,8 +57,9 @@ import { NOTHING, type Selection } from './selection';
 import { useLabHistory } from './useLabHistory';
 import { Dialog } from '../Dialog';
 import { resolveConnections, toProject, type Connections } from './reference/bridge';
-import { actionFor, liveOf } from './reference/live';
-import { wirePalette } from './reference/src/mcu/scene/layout';
+import { actionFor, liveOf, sceneSensorChange } from './reference/live';
+import { benchLayout, wirePalette } from './reference/src/mcu/scene/layout';
+import { toolInfo, type BenchTool, type ToolKind } from './reference/src/mcu/environment';
 import '../virtual-board.css';
 import './lab.css';
 import { t } from '../../lib/i18n';
@@ -141,6 +143,8 @@ export function LabPanel({
   // Phones: the library and the details are sheets over the bench, opened by hand.
   const mobile = useIsMobile();
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [benchTools, setBenchTools] = useState<BenchTool[]>([]);
+  const [stimulusTime, setStimulusTime] = useState(0);
   const [sheet, setSheet] = useState<'' | 'library' | 'details'>('');
   const [popover, setPopover] = useState('');
   const [notice, setNotice] = useState('');
@@ -160,6 +164,28 @@ export function LabPanel({
   const selectedRef = useRef(selectedId);
   selectedRef.current = selectedId;
   const connections = useMemo(() => resolveConnections(layout), [layout]);
+  const baseScenery = useMemo(() => toProject(layout, project.name), [layout, project.name]);
+  const pulsingTools = benchTools.some(({ kind }) => kind === 'shaker' || kind === 'wheel');
+  useEffect(() => {
+    if (!active || !pulsingTools) return;
+    const timer = window.setInterval(
+      () => setStimulusTime((time) => (time ? 0 : STIMULUS_HALF_PERIOD_MS)),
+      STIMULUS_HALF_PERIOD_MS,
+    );
+    return () => window.clearInterval(timer);
+  }, [active, pulsingTools]);
+  const sensorOpts = useMemo(() => {
+    const opts = new Map<string, LabPart['opts']>();
+    if (!benchTools.length) return opts;
+    const placements = benchLayout(baseScenery);
+    for (const part of layout.parts) {
+      const placement = placements.get(part.uid);
+      if (!placement) continue;
+      const effective = effectiveSensorOpts(part, placement, benchTools, stimulusTime);
+      if (effective !== part.opts) opts.set(part.uid, effective);
+    }
+    return opts;
+  }, [baseScenery, layout.parts, benchTools, stimulusTime]);
   const onBenchRef = useRef(onBench);
   onBenchRef.current = onBench;
   useEffect(() => onBenchRef.current?.({ layout, connections }), [layout, connections]);
@@ -175,6 +201,8 @@ export function LabPanel({
     setPending('');
     setPropertiesOf(null);
     setPopover('');
+    setBenchTools([]);
+    setStimulusTime(0);
   }, [projectKey, layoutStorageKey]);
 
   // Undo, a deleted part or a new project can leave the selection pointing at nothing.
@@ -276,6 +304,10 @@ export function LabPanel({
           part.mount ? [part.mount.on, part.mount.hole] : 0,
         ]),
         connections.wires.map((wire) => [wire.id, wire.fpga]),
+        [...connections.nets.values()].flatMap((net) => {
+          const analog = net.find((pin) => /:(AO|CH[0-7])$/.test(pin));
+          return analog ? [[net, connections.netWires.get(analog)]] : [];
+        }),
       ]),
     [layout.parts, connections],
   );
@@ -292,14 +324,17 @@ export function LabPanel({
       setRuntimeError(cause instanceof Error ? cause.message : String(cause));
     }
   }, [design, cst, structure, restart]);
-  // An edit makes new option objects; parts keep their state in the ones the layout holds.
+  // Environmental effects replace only the live options and leave the saved bench intact.
   useEffect(() => {
     if (!runtime) return;
     for (const part of layout.parts) {
       const device = runtime.devices.get(part.uid);
-      if (device) device.opts = part.opts;
+      const opts = sensorOpts.get(part.uid) ?? part.opts;
+      if (device && device.opts !== opts) device.opts = opts;
     }
-  }, [runtime, layout.parts]);
+    runtime.advance(0, 0);
+    setTick((value) => value + 1);
+  }, [runtime, layout.parts, sensorOpts]);
 
   // The design runs in slices of a few milliseconds between screen frames.
   useEffect(() => {
@@ -323,6 +358,11 @@ export function LabPanel({
       owed -= cycles;
       const done = runtime.advance(cycles, 7);
       counted += done;
+      if (runtime.sim.settleError) {
+        setRunning(false);
+        setTick((value) => value + 1);
+        return;
+      }
       // What the time slice could not fit is dropped: the design simply runs slower.
       if (done < cycles) owed = 0;
       if (now - since > 500) {
@@ -351,24 +391,23 @@ export function LabPanel({
       saveLayout(projectRef.current, layoutRef.current, layoutStorageKey);
       poke();
     },
-    [runtime, poke],
+    [runtime, poke, layoutStorageKey],
   );
 
   // What the scene draws: the bench and, from the running design, the lights and controls.
-  const live = liveOf(runtime, layout);
+  const live = liveOf(runtime, layout, sensorOpts);
   const inputKey = JSON.stringify([...live.inputs]);
   const scenery = useMemo(() => {
-    const base = toProject(layout, project.name);
     return {
-      ...base,
-      parts: base.parts.map((part) => {
-        const value = live.inputs.get(part.id)?.value;
-        return value === undefined ? part : { ...part, value };
+      ...baseScenery,
+      parts: baseScenery.parts.map((part) => {
+        const input = live.inputs.get(part.id);
+        return input ? { ...part, ...input } : part;
       }),
     };
     // `live.inputs` is a new map each time; its content is what `inputKey` says.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout, project.name, inputKey]);
+  }, [baseScenery, inputKey]);
 
   // Undo and redo work wherever the focus is on this tab, except while typing text or in a window.
   useEffect(() => {
@@ -413,6 +452,17 @@ export function LabPanel({
 
   // Editing. Each command works on the selection as it is when the command runs.
   const edit = () => historyRef.current;
+  const changeSensor = (id: string, opts: LabPart['opts'], key: string) => {
+    edit().commit((layout) => setPartProps(layout, id, { opts }), `${id}:${key}`);
+  };
+  const changeTools = (tools: BenchTool[]) => {
+    setStimulusTime(0);
+    setBenchTools(tools);
+  };
+  const checkSensor = (id: string, kind: ToolKind) => {
+    const placed = scene.current?.toolForSensor(kind, id);
+    if (placed) changeTools([...benchTools.filter((item) => item.kind !== kind), placed]);
+  };
   const rotate = (clockwise: boolean) => {
     const part = edit()
       .get()
@@ -476,7 +526,26 @@ export function LabPanel({
   function openMenu(target: { type: string; id?: string } | null, x: number, y: number) {
     let label = t('Стол');
     let items: MenuItem[];
-    if (target?.type === 'part') {
+    if (target?.type === 'tool') {
+      const tool = benchTools.find((item) => item.id === target.id);
+      if (!tool) return;
+      label = t(toolInfo[tool.kind].name);
+      items = [];
+      if (tool.kind === 'hand')
+        items.push({
+          label: t(tool.palmDown ? 'Повернуть ладонь вперёд' : 'Повернуть ладонь вниз'),
+          onSelect: () =>
+            setBenchTools((items) =>
+              items.map((item) =>
+                item.id === tool.id ? { ...item, palmDown: !item.palmDown } : item,
+              ),
+            ),
+        });
+      items.push({
+        label: t('Убрать воздействие'),
+        onSelect: () => setBenchTools((items) => items.filter((item) => item.id !== tool.id)),
+      });
+    } else if (target?.type === 'part') {
       const part = edit()
         .get()
         .parts.find((item) => item.uid === target.id);
@@ -634,6 +703,7 @@ export function LabPanel({
     selectedWire &&
     popover === selectedWire.id &&
     runtime &&
+    runtime.wireState(selectedWire.id) !== 'analog' &&
     selectedFpga !== undefined &&
     !headerByFpga.get(selectedFpga)?.rail &&
     !runtime.targets.has(selectedFpga);
@@ -795,9 +865,10 @@ export function LabPanel({
           </button>
         </div>
       </header>
-      {(problem || runtimeError) && (
+      {(problem || runtimeError || runtime?.sim.settleError) && (
         <div className="lab-problem" role="alert">
-          <strong>{t('Схема не запущена.')}</strong> {problem?.error ?? runtimeError}
+          <strong>{t('Схема не запущена.')}</strong>{' '}
+          {problem?.error ?? (runtimeError || runtime?.sim.settleError)}
           {problem?.diagnostics
             .filter((item) => item.severity === 'error' && item.message !== problem.error)
             .slice(0, 3)
@@ -829,7 +900,7 @@ export function LabPanel({
           <Library
             onAdd={(id) => {
               onAdd(id);
-              if (mobile) setSheet('');
+              if (mobile) setSheet(partById.get(id)?.group === 'Датчики' ? 'details' : '');
             }}
             allowed={allowedParts}
           />
@@ -841,6 +912,18 @@ export function LabPanel({
           solution={live.solution}
           boardLeds={live.boardLeds}
           boardKeys={live.boardKeys}
+          tools={benchTools}
+          onTools={changeTools}
+          onToolMove={(id, x, z) =>
+            setBenchTools((items) =>
+              items.map((tool) => (tool.id === id ? { ...tool, x, z } : tool)),
+            )
+          }
+          onToolPose={(id, pose) =>
+            setBenchTools((items) =>
+              items.map((tool) => (tool.id === id ? { ...tool, ...pose } : tool)),
+            )
+          }
           selected={selectedId}
           pending={pending}
           select={(id) => {
@@ -858,9 +941,15 @@ export function LabPanel({
           context={(info) => openMenu(info.target, info.x, info.y)}
           value={(id, value, index) => {
             const part = layoutRef.current.parts.find((item) => item.uid === id);
+            if (!part) return;
+            const change = sceneSensorChange(part, value, index);
+            if (change) {
+              changeSensor(id, change, Object.keys(change)[0]!);
+              return;
+            }
             const device = runtime?.devices.get(id);
-            if (!part || !device) return;
-            for (const [name, argument] of actionFor(part, device, value, index))
+            if (!device) return;
+            for (const [name, argument] of actionFor(part, device, value))
               device.act(name, argument);
             saveLayout(projectRef.current, layoutRef.current, layoutStorageKey);
             poke();
@@ -927,6 +1016,10 @@ export function LabPanel({
             assignError={assignError}
             terminal={terminal}
             actTerminal={(name, value) => act(BOARD_UART, name, value)}
+            sensorOpts={sensorOpts}
+            onSensorChange={(id, key, value) => changeSensor(id, { [key]: value }, key)}
+            onSensorCheck={checkSensor}
+            actPart={act}
             onAssign={assign}
             onOpenPins={onOpenPins}
             onOpenProperties={setPropertiesOf}
@@ -980,6 +1073,7 @@ export function LabPanel({
                 history.commit(defaultBench());
                 setSelectedId('');
                 setConfirmClear(false);
+                changeTools([]);
               }}
             >
               {t('Убрать всё')}

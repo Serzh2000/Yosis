@@ -5,6 +5,7 @@ import { freeSpot } from './layout-ops';
 
 export function partPower(parts: LabLayout['parts'], wires: ResolvedWire[]) {
   const fed = new Map<string, Set<string>>();
+  const volts = new Map<string, number>();
   const supplies = new Map(
     parts.flatMap((part) => {
       const def = partById.get(part.def);
@@ -24,12 +25,16 @@ export function partPower(parts: LabLayout['parts'], wires: ResolvedWire[]) {
         ? rail === 'GND'
         : rail === '5V' || (rail === '3V3' && !fiveVoltParts.has(wire.part));
     states.set(wire.id, right ? 'ok' : 'direction');
-    if (right) fed.set(wire.part, (fed.get(wire.part) ?? new Set()).add(wire.pin));
+    if (right) {
+      fed.set(wire.part, (fed.get(wire.part) ?? new Set()).add(wire.pin));
+      if (rail === '3V3' || rail === '5V') volts.set(wire.part, rail === '5V' ? 5 : 3.3);
+    }
   }
   const unpowered = new Set<string>();
   for (const [uid, pins] of supplies)
     if ((fed.get(uid)?.size ?? 0) < pins.length) unpowered.add(uid);
-  return { supplies, states, unpowered };
+  for (const uid of unpowered) volts.delete(uid);
+  return { supplies, states, unpowered, volts };
 }
 
 /**

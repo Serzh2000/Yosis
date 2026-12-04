@@ -348,3 +348,69 @@ test('the course keeps an explicitly selected language through navigation and re
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 });
+
+test('restoring the Verilog starter clears the current result and keeps lesson credit', async ({
+  page,
+}) => {
+  await accounts(page);
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'yosis.learn.v2.draft.guest.not-practice',
+      'module top(input a, output y); assign y = ~a; endmodule',
+    );
+  });
+  await page.route('**/api/simulations', async (route) => {
+    const { project, config } = route.request().postDataJSON() as {
+      project: { files: { content: string }[] };
+      config: {
+        inputs: Record<string, string>;
+        periodNs: number;
+        cycles: number;
+        stimuli?: { cycle: number; inputs: Record<string, string> }[];
+      };
+    };
+    expect(project.files[0]!.content).toContain('~a');
+    const changes = new Map([[0, config.inputs.a ?? '0']]);
+    for (const { cycle, inputs } of config.stimuli ?? [])
+      if (inputs.a !== undefined) changes.set(cycle, inputs.a);
+    const vcd = [
+      '$timescale 1ns $end',
+      '$scope module dut $end',
+      '$var wire 1 ! y $end',
+      '$upscope $end',
+      '$enddefinitions $end',
+      ...[...changes].map(
+        ([cycle, a]) => '#' + cycle * config.periodNs + '\n' + (a === '1' ? '0!' : '1!'),
+      ),
+      '#' + config.cycles * config.periodNs,
+    ].join('\n');
+    await route.fulfill({
+      json: {
+        id: 'inverter',
+        status: 'success',
+        vcd,
+        ports: { y: { direction: 'output', bits: [1] } },
+      },
+    });
+  });
+
+  await page.goto('/learn/verilog/not-practice');
+  const card = page.locator('.lc-body');
+  const verdict = card.getByText('Все проверки прошли', { exact: false });
+  await page.getByRole('button', { name: 'Проверить', exact: true }).click();
+  await expect(verdict).toBeVisible();
+  await page.getByRole('button', { name: 'Остаться', exact: true }).click();
+  await page.getByRole('button', { name: 'Вернуть заготовку', exact: true }).click();
+  await expect(verdict).toHaveCount(0);
+  await expect(card).toHaveAttribute('data-done', 'true');
+});
+
+test('English lessons inherit the document language', async ({ page }) => {
+  await accounts(page);
+  await page.goto('/learn/verilog/not-practice?lang=en');
+  const card = page.locator('.lc-body');
+  await expect(card).toBeVisible();
+  expect(await card.evaluate((element) => element.closest('[lang]')?.getAttribute('lang'))).toBe(
+    'en',
+  );
+});

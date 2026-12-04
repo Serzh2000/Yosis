@@ -59,6 +59,7 @@ interface Artifact {
   source: 'project' | 'file';
   physicalId?: string;
   snapshot?: string;
+  generation?: number;
 }
 interface Receipt {
   projectName: string;
@@ -101,6 +102,7 @@ export function ProgrammingPanel({
   const [fileArtifact, setFileArtifact] = useState<Artifact | null>(null);
   const [sourceHash, setSourceHash] = useState('');
   const [loadingArtifact, setLoadingArtifact] = useState(false);
+  const [loadingFile, setLoadingFile] = useState(false);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [error, setError] = useState('');
   const [artifactError, setArtifactError] = useState('');
@@ -263,6 +265,9 @@ export function ProgrammingPanel({
   }
   async function chooseFile(file: File) {
     const generation = ++fileGeneration.current;
+    setSource('file');
+    setFileArtifact(null);
+    setLoadingFile(true);
     setArtifactError('');
     try {
       if (!/\.fs$/i.test(file.name) || file.size > MAX_BITSTREAM_BYTES)
@@ -271,14 +276,21 @@ export function ProgrammingPanel({
       parseGowinBitstream(text);
       const sha256 = await sha256Text(text);
       if (mounted.current && generation === fileGeneration.current) {
-        setFileArtifact({ name: file.name, text, sha256, projectName: file.name, source: 'file' });
-        setSource('file');
+        setFileArtifact({
+          name: file.name,
+          text,
+          sha256,
+          projectName: file.name,
+          source: 'file',
+          generation,
+        });
       }
     } catch (cause) {
       if (mounted.current && generation === fileGeneration.current) {
-        setFileArtifact(null);
         setArtifactError(cause instanceof Error ? cause.message : t('Не удалось открыть файл.'));
       }
+    } finally {
+      if (mounted.current && generation === fileGeneration.current) setLoadingFile(false);
     }
   }
   async function probeRom() {
@@ -317,6 +329,7 @@ export function ProgrammingPanel({
       !identity ||
       !artifact ||
       !validArtifact ||
+      (artifact.source === 'file' && artifact.generation !== fileGeneration.current) ||
       operation.current ||
       uartBusy ||
       setupBusy
@@ -347,7 +360,10 @@ export function ProgrammingPanel({
           selected.physicalId !== current.current.physicalId)
       )
         throw new Error(t('Проект изменился. Повторите синтез и размещение.'));
-      if ((await sha256Text(selected.text)) !== selected.sha256)
+      if (
+        (await sha256Text(selected.text)) !== selected.sha256 ||
+        (selected.source === 'file' && selected.generation !== fileGeneration.current)
+      )
         throw new Error(t('Битстрим изменился. Выберите файл заново.'));
       transport = await openAdapter(device);
       result = await new GowinJtag(transport, (progress) => {
@@ -534,7 +550,7 @@ export function ProgrammingPanel({
             />
           </div>
           <div className={`programming-artifact ${validArtifact ? 'is-ready' : ''}`}>
-            {source === 'project' && loadingArtifact ? (
+            {(source === 'project' ? loadingArtifact : loadingFile) ? (
               <span>
                 <LoaderCircle size={14} className="spin" />
                 {t('Проверяем битстрим…')}

@@ -245,7 +245,7 @@ test('placement checks the protruding counter case and the rotated UART phone', 
   assert.deepEqual(overlaps(parts, remoteBoard), []);
 });
 
-test('the DS1307 and LM75 packages have four leads along each long edge', (t) => {
+test('the DS1307, LM75 and AT24C02 packages have four leads along each long edge', (t) => {
   const g = new Proxy(
     {
       measureText: () => ({ width: 1 }),
@@ -260,9 +260,10 @@ test('the DS1307 and LM75 packages have four leads along each long edge', (t) =>
   });
   t.after(() => Reflect.deleteProperty(globalThis, 'document'));
 
-  for (const [def, center] of [
-    ['rtc-ds1307', -6],
-    ['lm75', 0],
+  for (const [def, center, span] of [
+    ['rtc-ds1307', -6, 7],
+    ['lm75', 0, 7],
+    ['eeprom-24c02', 0, 9],
   ] as const) {
     const model = buildPart(partLayout(circuitPart(part(def))));
     t.after(() => model.dispose());
@@ -275,7 +276,7 @@ test('the DS1307 and LM75 packages have four leads along each long edge', (t) =>
       if (
         Math.abs(bounds.getCenter(new THREE.Vector3()).x - center) < 0.01 &&
         Math.abs(size.y - 0.3) < 0.01 &&
-        Math.abs(size.z - 7) < 0.01
+        Math.abs(size.z - span) < 0.01
       )
         leadCounts.push(object.geometry.getAttribute('position').count / 24);
     });
@@ -483,8 +484,35 @@ test('all Tang supply contacts are selectable and contacts on one rail share a n
 test('ADC silkscreen uses MCP3008 and retains its SPI pins', () => {
   const adc = circuitPart(part('adc-mcp3008'));
   assert.equal(moduleProfiles[adc.kind]?.marking, 'MCP3008');
-  for (const pin of ['CS', 'CLK', 'DIN', 'DOUT'])
-    assert.ok(partCatalog[adc.kind].pins.includes(pin));
+  const digital = ['CS', 'CLK', 'DIN', 'DOUT', 'VCC', 'GND'];
+  const analog = Array.from({ length: 8 }, (_, channel) => `CH${channel}`);
+  assert.deepEqual(partCatalog[adc.kind].pins, [...digital, ...analog]);
+  const pins = partLayout(adc).pins;
+  for (const group of [pins.slice(0, digital.length), pins.slice(digital.length)]) {
+    assert.equal(new Set(group.map((pin) => pin.z)).size, 1);
+    assert.equal(new Set(group.map((pin) => pin.x)).size, group.length);
+  }
+  assert.notEqual(pins[0]!.z, pins.at(-1)!.z);
+});
+
+test('a mounted analog sensor retains its legacy holes and has a separate AO contact', () => {
+  const board = part('breadboard', { columns: 63 }, 'bb');
+  const sensor = { ...part('sensor-light'), mount: { on: 'bb', hole: 'e61' } };
+  const project = toProject({ parts: [board, sensor], wires: [] });
+  assert.deepEqual(mountLinks(project), [
+    ['sensor-light:OUT', 'bb:e61'],
+    ['sensor-light:VCC', 'bb:e62'],
+    ['sensor-light:GND', 'bb:e63'],
+  ]);
+  const mounted = benchLayout(project).get(sensor.uid)!;
+  assert.ok(mounted.mounted);
+  assert.deepEqual(
+    mounted.contacts?.map((pin) => pin.label),
+    ['OUT', 'VCC', 'GND'],
+  );
+  const spots = terminalSpots(project);
+  const ao = spots.get('sensor-light:AO');
+  assert.ok(ao && ao.y > spots.get('sensor-light:GND')!.y);
 });
 
 test('the EEPROM board and the chip on it are both marked AT24C02', (t) => {
@@ -624,4 +652,109 @@ test('all copper pads of a loose 12-LED ring fit on the annulus', () => {
     const radial = Math.hypot(pad.x - layout.center.x, pad.z - (layout.center.z - 4));
     assert.ok(radial - 1.35 >= 12.5 && radial + 1.35 <= 19, pad.label);
   }
+});
+
+test('an LM75 header keeps its pitch and a saved skewed mount retains the old wire endpoints', () => {
+  const board = part('breadboard', { columns: 63 }, 'bb');
+  const chip = part('lm75');
+  const boardModel = circuitPart(board);
+  const model = circuitPart(chip);
+  for (const [turn, holes] of [
+    [0, ['d12', 'd13', 'd14', 'd15']],
+    [2, ['d12', 'd11', 'd10', 'd9']],
+  ] as const) {
+    const mounted = { ...chip, turn, mount: { on: board.uid, hole: 'd12' } };
+    assert.deepEqual(leadHoles(circuitPart(mounted), 'd12', boardModel.value), holes);
+    const layout = toProject({ parts: [board, mounted], wires: [] });
+    const onBoard = benchLayout(layout).get(chip.uid)!;
+    const free = partLayout(circuitPart(mounted));
+    for (const [i, pin] of onBoard.pins.entries()) {
+      assert.ok(Math.abs(pin.x - onBoard.center.x - (free.pins[i].x - free.center.x)) < 1e-8);
+      assert.ok(Math.abs(pin.z - onBoard.center.z - (free.pins[i].z - free.center.z)) < 1e-8);
+    }
+  }
+  for (const [turn, hole] of [
+    [1, 'd12'],
+    [3, 'g12'],
+    [1, 'a12'],
+  ] as const)
+    assert.equal(leadHoles({ ...model, turn }, hole, boardModel.value), null);
+  const old: LabLayout = {
+    version: 3,
+    parts: [board, { ...chip, turn: 1, mount: { on: board.uid, hole: 'd12' } }],
+    wires: [],
+  };
+  const migrated = migrateLayout(old)!;
+  assert.equal(migrated.parts[1].mount, undefined);
+  assert.deepEqual(
+    migrated.wires.map((wire) => wire.to),
+    ['bb:d12', 'bb:e12', 'bb:f12', 'bb:g12'],
+  );
+  assert.deepEqual(migrateLayout(migrated), migrated);
+});
+
+test('the scene lights only the active stepper coils', () => {
+  const item = part('stepper');
+  const layout = withSupply({
+    parts: [item],
+    wires: [{ id: 'coil', from: 'stepper:IN1', to: 'board:75' }],
+  });
+  const runtime = new LabRuntime(
+    {
+      top: 'top',
+      nets: 2,
+      gates: [],
+      dffs: [],
+      ports: [{ name: 'coil', direction: 'output', bits: [1], offset: 0, upto: false }],
+    },
+    {
+      name: 'Stepper',
+      top: 'top',
+      board: 'tangnano20k',
+      files: [{ name: 'board.cst', content: 'IO_LOC "coil" 75;' }],
+    },
+    layout,
+  );
+  assert.deepEqual(runtime.devices.get(item.uid)?.view.coils, [1, 0, 0, 0]);
+  assert.deepEqual(liveOf(runtime, layout).frame.devices?.[item.uid].matrix, [1]);
+});
+
+test('the hexadecimal model uses one digit without a colon', (context) => {
+  const item = part('hex-display');
+  const model = circuitPart(item);
+  assert.equal(partCatalog[model.kind].segmentDigits, 1);
+  let segments = 0;
+  const dots: number[] = [];
+  const g = new Proxy(
+    {
+      measureText: () => ({ width: 1 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      globalAlpha: 1,
+      fillRect() {
+        segments++;
+      },
+      arc(_x: number, _y: number, radius: number) {
+        dots.push(radius);
+      },
+    },
+    { get: (target, key) => Reflect.get(target, key) ?? (() => {}) },
+  );
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ getContext: () => g }) },
+  });
+  context.after(() => Reflect.deleteProperty(globalThis, 'document'));
+  const built = buildPart(partLayout(model));
+  context.after(() => built.dispose());
+  segments = 0;
+  dots.length = 0;
+  built.update({
+    state: { powered: true, displayOn: true, matrix: [0x71] },
+    leds: [],
+    powered: true,
+    time: 0,
+  });
+  assert.equal(segments, 8, 'background and seven segments');
+  assert.deepEqual(dots, [4], 'a decimal point without colon dots');
 });

@@ -1,5 +1,11 @@
 import { BOARD_CLOCK_HZ, type Device } from '../../../lib/lab/devices';
-import { partById, partSupplyPins, preferredSupply } from '../../../lib/lab/catalog';
+import { partById, partSupplyPins, type PartOptions } from '../../../lib/lab/catalog';
+import {
+  binarySensorOn,
+  boundSensorValue,
+  sensorFields,
+  sensorFieldValue,
+} from '../../../lib/lab/sensor-controls';
 import { headerByFpga } from '../../../lib/lab/pads';
 import { PS2_KEY_IDS } from './shared/ps2-layout';
 import {
@@ -118,7 +124,12 @@ function stateOf(device: Device, part: LabPart, powered: boolean): DeviceState |
       };
     }
     case 'stepper':
-      return { ...base, angle: (view.angle as number | undefined) ?? 0, motors: [0] };
+      return {
+        ...base,
+        angle: (view.angle as number | undefined) ?? 0,
+        motors: [0],
+        matrix: [bits((view.coils as number[] | undefined) ?? [])],
+      };
     case 'sr595': {
       const latch = (view.latch as number | undefined) ?? 0;
       return {
@@ -242,6 +253,51 @@ function range(part: LabPart) {
   return { min: control.min ?? 0, max: control.max ?? 1 };
 }
 
+/** Manual controls on the 3D part edit the same saved stimulus as the side card. */
+export function sceneSensorChange(
+  part: LabPart,
+  value: number,
+  index?: number,
+): PartOptions | undefined {
+  const def = partById.get(part.def)!;
+  const { min, max } = range(part);
+  const field = sensorFields(part.def).find((entry) => entry.extra === index);
+  if (field) {
+    const scaled =
+      field.key === 'stimulus'
+        ? field.min + ((value - min) / (max - min)) * (field.max - field.min)
+        : value;
+    return { [field.key]: boundSensorValue(field, scaled) };
+  }
+  if (def.shape === 'sensor') return { on: [value >= (min + max) / 2] };
+  return undefined;
+}
+
+function sensorInput(
+  part: LabPart,
+  opts: PartOptions,
+): { value?: number; values?: number[] } | undefined {
+  const fields = sensorFields(part.def);
+  const field = fields.find((entry) => entry.extra === undefined);
+  if (field) {
+    const value = sensorFieldValue(part.def, opts, field);
+    const { min, max } = range(part);
+    return {
+      value:
+        field.key === 'stimulus'
+          ? min + ((value - field.min) / (field.max - field.min)) * (max - min)
+          : value,
+    };
+  }
+  if (fields.length)
+    return { values: fields.map((entry) => sensorFieldValue(part.def, opts, entry)) };
+  if (partById.get(part.def)?.shape === 'sensor') {
+    const { min, max } = range(part);
+    return { value: binarySensorOn(opts) ? max : min };
+  }
+  return undefined;
+}
+
 /** The value the scene draws a part's control with, from the device's own state. */
 export function inputOf(part: LabPart, device: Device | undefined): number | undefined {
   if (!device) return undefined;
@@ -249,10 +305,6 @@ export function inputOf(part: LabPart, device: Device | undefined): number | und
   switch (device.def.kind) {
     case 'switch': {
       const on = (view.on as boolean[] | undefined) ?? [];
-      if (device.shape === 'sensor') {
-        const { min, max } = range(part);
-        return on[0] ? max : min;
-      }
       return on.length > 1 ? bits(on.map(Number)) : on[0] ? 1 : 0;
     }
     case 'dial': {
@@ -278,36 +330,22 @@ export function inputOf(part: LabPart, device: Device | undefined): number | und
     const held = heldKey.get(device);
     return held ? PS2_KEY_IDS.indexOf(held) + 1 : 0;
   }
-  const option = OPTIONS[device.params.model as string];
-  if (option) return Number(device.opts[option.key] ?? option.value);
   return undefined;
 }
 
 /** The key of a PS/2 keyboard that is held down now, by device: the keyboard keeps no such state. */
 const heldKey = new WeakMap<Device, string>();
 
-/** Bus sensors whose value the scene sets with a slider: the option the device keeps it in. */
-const OPTIONS: Record<string, { key: string; value: number; act: string }> = {
-  lm75: { key: 'temp', value: 25, act: 'temp' },
-  hcsr04: { key: 'distance', value: 50, act: 'distance' },
-  mcp3008: { key: 'value', value: 512, act: 'value' },
-};
-
 /** A change of a control in the scene, as the action the device understands. */
 export function actionFor(
   part: LabPart,
   device: Device,
   value: number,
-  index?: number,
 ): [name: string, value: unknown][] {
   const view = device.view as Record<string, unknown>;
   switch (device.def.kind) {
     case 'switch': {
       const on = (view.on as boolean[] | undefined) ?? [];
-      if (device.shape === 'sensor') {
-        const { min, max } = range(part);
-        return [['set', { pin: 0, on: value >= (min + max) / 2 }]];
-      }
       if (on.length > 1) {
         const actions: [string, unknown][] = [];
         on.forEach((was, pin) => {
@@ -343,7 +381,6 @@ export function actionFor(
       return actions;
     }
   }
-  void index;
   if (device.params.model === 'ps2') {
     // The key held down is remembered, so that letting it go sends the release of that key.
     const actions: [string, unknown][] = [],
@@ -355,8 +392,7 @@ export function actionFor(
     else heldKey.delete(device);
     return actions;
   }
-  const option = OPTIONS[device.params.model as string];
-  return option ? [[option.act, value]] : [];
+  return [];
 }
 
 const gpio = (id: string, level: 0 | 1, mode: GpioState['mode']): GpioState => ({
@@ -367,12 +403,20 @@ const gpio = (id: string, level: 0 | 1, mode: GpioState['mode']): GpioState => (
 });
 
 /** The numbers the scene draws a moment of the running design from. */
-export function liveOf(runtime: LabRuntime | null, layout: LabLayout): Live {
+export function liveOf(
+  runtime: LabRuntime | null,
+  layout: LabLayout,
+  sensorOpts?: ReadonlyMap<string, PartOptions>,
+): Live {
   const values = new Map<string, NetValue>();
   const leds: Record<string, number[]> = {};
   const devices: Record<string, DeviceState> = {};
   const inputs: Live['inputs'] = new Map();
   const pins: GpioState[] = [];
+  for (const part of layout.parts) {
+    const input = sensorInput(part, sensorOpts?.get(part.uid) ?? part.opts);
+    if (input) inputs.set(part.uid, input);
+  }
   if (runtime) {
     for (const [fpga, target] of runtime.targets) {
       if (!headerByFpga.has(fpga)) continue;
@@ -383,13 +427,20 @@ export function liveOf(runtime: LabRuntime | null, layout: LabLayout): Live {
       const device = runtime.devices.get(part.uid);
       if (!device) continue;
       const powered = !runtime.unpowered.has(part.uid);
-      const supply = powered ? (preferredSupply(part.def) === '5V' ? 5 : SUPPLY) : 0;
+      const supply = runtime.supplyVoltage(part.uid);
       for (const [pin, , polarity] of partSupplyPins(partById.get(part.def)!, part.opts))
         values.set(`${part.uid}:${pin}`, voltage(polarity === 'vcc' ? supply : 0));
+      for (const [pin] of device.def.analogPins ?? []) {
+        const terminal = `${part.uid}:${pin}`;
+        const volts = runtime.analogVoltage(terminal);
+        if (volts !== undefined) values.set(terminal, voltage(volts));
+      }
       devices[part.uid] = stateOf(device, part, powered) ?? EMPTY;
       leds[part.uid] = powered ? ledsOf(device) : [];
-      const value = inputOf(part, device);
-      if (value !== undefined) inputs.set(part.uid, { value });
+      if (!inputs.has(part.uid)) {
+        const value = inputOf(part, device);
+        if (value !== undefined) inputs.set(part.uid, { value });
+      }
     }
     for (const { id: pin, fpga } of runtime.connections.wires) {
       if (!runtime.connections.netWires.get(pin)?.length) continue;

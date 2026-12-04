@@ -1,5 +1,49 @@
 /** Английские тексты области «lab». Ключ — русская фраза из кода. */
 export const lab: Record<string, string> = {
+  'Проверить датчик': 'Test sensor',
+  Измерение: 'Measurement',
+  'С воздействием: {value}': 'With stimulus: {value}',
+  'CH0 получает сигнал по проводу.': 'CH0 is reading a wired signal.',
+  'Подключите питание VCC и GND.': 'Connect VCC and GND.',
+  'Убрать воздействие': 'Remove stimulus',
+  'Повернуть ладонь вниз': 'Point palm down',
+  'Повернуть ладонь вперёд': 'Point palm forward',
+  'Аналоговый сигнал идёт на вход АЦП.': 'The analog signal goes to the ADC input.',
+  'Соедините AO с входом CH0–CH7 АЦП отдельным проводом.':
+    'Wire AO directly to an ADC input from CH0 to CH7.',
+  'аналоговый вход': 'analog input',
+  'аналоговый выход': 'analog output',
+  Воздействия: 'Stimuli',
+  'Воздействия на датчики': 'Sensor stimuli',
+  Фонарик: 'Flashlight',
+  Горелка: 'Burner',
+  Магнит: 'Magnet',
+  Рука: 'Hand',
+  Вода: 'Water',
+  Встряхивание: 'Shake',
+  'Источник звука': 'Sound source',
+  'Газовая проба': 'Gas sample',
+  'УФ-лампа': 'UV lamp',
+  'Диск с прорезями': 'Slotted wheel',
+  'Аналоговый вход АЦП': 'Analog ADC input',
+  'Освещает фоторезисторы и люксметры': 'Illuminates photoresistors and light meters',
+  'Греет термодатчики, видна датчику пламени и газа':
+    'Heats temperature sensors and triggers flame and gas sensors',
+  'Срабатывают датчики Холла, геркон, компас':
+    'Triggers Hall sensors and reed switches, and affects compasses',
+  'Имитирует движение, касание и преграду. Колесо мыши поворачивает ладонь.':
+    'Simulates movement, touch and an obstacle. Scroll to turn the palm.',
+  'Влага, влажность воздуха и поток через расходомер':
+    'Adds moisture, humidity or flow through a flow meter',
+  'Вибростенд: повторные удары, наклон и ускорение каждые 360 мс':
+    'Simulates an impact, tilt or acceleration every 360 ms',
+  'Повышает уровень на микрофоне': 'Raises the microphone level',
+  'Тестовая концентрация для MQ и CO₂; составы задаются условно':
+    'Sets a test concentration for MQ and CO₂ sensors',
+  'УФ-индекс и освещение оптических датчиков':
+    'Raises the UV index and illuminates optical sensors',
+  'Вращение перед датчиком скорости и оптопрерывателем':
+    'Spins in front of a speed sensor or an optical interrupter',
   'Проверь подключение регистра 74HC595.': 'Check the 74HC595 shift register wiring.',
   // Каталог: цвета и общие свойства
   Красный: 'Red',
@@ -24,6 +68,22 @@ export const lab: Record<string, string> = {
   'Для переключателей, подтянутых к плюсу.': 'For switches pulled up to the supply.',
   'Цифровой модуль: выход 1, когда «{hit}». Состояние переключается щелчком.':
     'Digital module: the output is 1 when "{hit}". Click to switch the state.',
+  'AO выдаёт напряжение по показанию датчика. Подключите AO к каналу АЦП. OUT выдаёт 1 при показании выше середины диапазона.':
+    'AO provides a voltage based on the sensor reading. Connect AO to an ADC channel. OUT goes high above the midpoint of the sensor range.',
+  'Десятибитный АЦП по SPI. Подключите AO датчика к CH0–CH7. Если CH0 свободен, используется встроенный потенциометр.':
+    '10-bit SPI ADC. Connect the sensor AO to CH0–CH7. The built-in potentiometer is used when CH0 is unwired.',
+  'Подключите аналоговый выход AO датчика к каналу CH0–CH7 АЦП.':
+    'Connect the sensor’s analog AO output to an ADC channel CH0–CH7.',
+  Освещённость: 'Light level',
+  Громкость: 'Sound level',
+  Намокание: 'Wetness',
+  'Дым / LPG': 'Smoke / LPG',
+  Алкоголь: 'Alcohol',
+  'мг/л': 'mg/L',
+  'CO₂-экв.': 'CO₂ equiv.',
+  'Магнитное поле': 'Magnetic field',
+  мТл: 'mT',
+  'УФ-индекс': 'UV index',
   Размер: 'Size',
   'Половинка · 30 столбцов': 'Half size · 30 columns',
   'Полноразмерная · 63 столбца': 'Full size · 63 columns',

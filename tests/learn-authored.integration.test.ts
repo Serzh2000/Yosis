@@ -126,3 +126,57 @@ test('the synthesized port list prevents credit for a correct internal y', async
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test(
+  'reset and asynchronous RAM lessons check behaviour between clock edges',
+  { timeout: 120_000 },
+  async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'yosis-learn-between-edges-'));
+    const manager = new SimulationManager(directory, 60_000);
+    const synchronous = (source: string) =>
+      source.replace('posedge clk or posedge reset', 'posedge clk');
+    const constantZero = () =>
+      "module top(input wire clk, reset, en, d, output wire q); assign q = 1'b0; endmodule";
+    const clockedRead = (source: string) =>
+      source
+        .replace('output wire [3:0] dout', 'output reg [3:0] dout')
+        .replace(
+          'assign dout = mem[addr];',
+          'always @(posedge clk) if (we) dout <= din; else dout <= mem[addr];',
+        );
+    const scenarios = [
+      { id: 'async-reset', incorrect: [synchronous] },
+      { id: 'sync-vs-async', incorrect: [synchronous, constantZero] },
+      { id: 'ram-8x4', incorrect: [clockedRead] },
+    ];
+    try {
+      for (const { id, incorrect } of scenarios) {
+        const spec = verilogSpecs.find((entry) => entry.id === id)!;
+        const source = spec.practice.solution;
+        const solved = verilogExercise(spec, source);
+        const accepted = await verdicts(manager, solved, solved.project);
+        assert.ok(
+          accepted.every((entry) => entry.passed),
+          id + ': ' + summary(accepted),
+        );
+        for (const mutate of incorrect) {
+          const candidate = verilogExercise(spec, mutate(source));
+          const rejected = await verdicts(manager, candidate, candidate.project);
+          assert.ok(
+            rejected.some(
+              (entry, index) =>
+                !entry.passed &&
+                (mutate === constantZero
+                  ? entry.expected === '1'
+                  : candidate.cases[index]?.timeNs !== undefined),
+            ),
+            id + ': accepted ' + mutate.name,
+          );
+        }
+      }
+    } finally {
+      await manager.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);

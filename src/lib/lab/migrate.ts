@@ -5,10 +5,14 @@ import type { Options } from './devices';
 import type { LabLayout, LabPart, LabWire, Turn } from './runtime';
 import { t } from '../../../shared/i18n';
 import { circuitPart, resolveConnections } from '../../components/lab/reference/bridge';
-import { leadHoles, leadOffsets } from '../../components/lab/reference/shared/mount';
+import {
+  hasSingleRowHeader,
+  leadHoles,
+  leadOffsets,
+} from '../../components/lab/reference/shared/mount';
 import { freeSpot } from './layout-ops';
 
-export const LAB_LAYOUT_VERSION = 3;
+export const LAB_LAYOUT_VERSION = 4;
 
 const color = (name: string) => LED_COLORS.find((item) => item.label === t(name))!.value;
 const CAPS = { red: '#e5484d', green: '#30a46c', blue: '#3e63dd', yellow: '#f5c518' };
@@ -148,7 +152,12 @@ export function migrateLayout(raw: unknown): LabLayout | null {
     wires,
     ...(docked ? { dock: { on: dock.on as string, column: dock.column as number } } : {}),
   };
-  if (value.version === undefined || value.version === 1 || value.version === 2)
+  if (
+    value.version === undefined ||
+    value.version === 1 ||
+    value.version === 2 ||
+    value.version === 3
+  )
     migrateMounts(layout, value.version);
   // A flat bench is set out again; one in the current format stays as it is.
   return flat ? withSupply(addMissing(layout)) : layout;
@@ -193,22 +202,26 @@ function migrateMounts(layout: LabLayout, version: unknown) {
   );
   for (const part of parts) {
     const seg = unversioned && part.def === 'seg1';
-    const ring = version !== 2 && part.def === 'ring';
-    const dip = part.def === 'dip' && !!part.mount;
+    const ring = version !== 2 && version !== 3 && part.def === 'ring';
+    const dip = version !== 3 && part.def === 'dip' && !!part.mount;
+    const mount = part.mount;
+    const board = mount && boards.get(mount.on);
+    const value = board ? circuitPart(board).value : 0;
+    const model = circuitPart(part);
+    // Keep the wiring of old placements whose header cannot physically fit those holes.
+    const header =
+      mount && board && hasSingleRowHeader(model.kind) && !leadHoles(model, mount.hole, value);
     if (
       !ring &&
       !seg &&
       !dip &&
+      !header &&
       !(unversioned && ['sr595', 'sr165', 'pcf8574', 'adc-mcp3008'].includes(part.def))
     )
       continue;
     if (ring && !part.mount) continue;
-    const model = circuitPart(part);
     const def = partById.get(part.def)!;
     const pins = partPins(def, part.opts).map(([pin]) => pin);
-    const mount = part.mount;
-    const board = mount && boards.get(mount.on);
-    const value = board ? circuitPart(board).value : 0;
     const legacyOffsets = seg ? leadOffsets(model.kind) : pins.map((_, i) => i);
     const oldHoles = board && mount && leadHoles(model, mount.hole, value, legacyOffsets);
     if (part.def === 'sr595' && mount) {

@@ -1,5 +1,17 @@
 import { constants } from 'node:fs';
-import { access, copyFile, cp, mkdtemp, open, realpath, rm, writeFile } from 'node:fs/promises';
+import {
+  access,
+  copyFile,
+  cp,
+  mkdtemp,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -13,10 +25,39 @@ import { captureTool, stopProcess } from './process-limits';
 import { BitstreamCache, bitstreamKey, type CachedBitstream } from './saylinx-cache';
 import { RequestError } from './validation';
 
-type Record = JobRecord<SaylinxBuildResult> & { key: string };
+interface Toolchain {
+  root: string;
+  identity: string;
+}
+type Record = JobRecord<SaylinxBuildResult> & { key: string; toolchainIdentity?: string };
 const bitstream = 'design.rbf';
 const artifacts = new Set([bitstream]);
 const unavailable = 'Сборка Saylinx недоступна на сервере.';
+
+/** The installed release and the device database's file revisions. */
+export async function quartusIdentity(root: string, local: boolean) {
+  const version = await readFile(path.join(root, 'version.txt'), 'utf8');
+  const database = path.join(root, 'common', 'devinfo');
+  const family = path.join(database, 'cycloneive');
+  const entries = [
+    ...(await readdir(database, { withFileTypes: true })),
+    ...(await readdir(family, { withFileTypes: true, recursive: true })),
+  ];
+  const files = entries
+    .filter((entry) => entry.isFile() || entry.isSymbolicLink())
+    .map((entry) => path.join(entry.parentPath, entry.name));
+  for (const tool of ['quartus_sh', 'quartus_map', 'quartus_fit', 'quartus_asm', 'quartus_cpf'])
+    files.push(path.join(root, local ? 'bin64' : 'bin', tool + (local ? '.exe' : '')));
+  const revisions = await Promise.all(
+    files.sort().map(async (file) => {
+      const info = await stat(file, { bigint: true });
+      return [path.relative(root, file), `${info.size}`, `${info.mtimeNs}`, `${info.ctimeNs}`];
+    }),
+  );
+  return createHash('sha256')
+    .update(JSON.stringify([root, version, revisions]))
+    .digest('hex');
+}
 
 export function allowsLocalQuartus(
   host: string,
@@ -128,7 +169,8 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
   /** Windows without a sandbox: set YOSIS_QUARTUS_LOCAL=1 for a single-user PC. */
   protected readonly local =
     process.platform === 'win32' && process.env.YOSIS_QUARTUS_LOCAL === '1';
-  private check?: Promise<string>;
+  private check?: Promise<Toolchain>;
+  private checkedIdentity?: string;
   private retryToolchainAt = 0;
   private readonly cache: BitstreamCache;
   /** Builds in progress by sources: an identical one waits for it instead of running Quartus. */
@@ -160,9 +202,7 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
     };
   }
 
-  protected async localToolchain() {
-    if (!this.quartusRoot || !path.isAbsolute(this.quartusRoot)) throw new Error(unavailable);
-    const root = await realpath(this.quartusRoot);
+  protected async localToolchain(root: string) {
     const bin = path.join(root, 'bin64');
     await access(path.join(bin, 'quartus_cpf.exe'), constants.X_OK);
     const dir = await mkdtemp(path.join(tmpdir(), 'logra-quartus-'));
@@ -180,40 +220,52 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-    return root;
   }
 
   private get localBlocked() {
     return this.local && !this.localAllowed;
   }
 
-  protected toolchain(): Promise<string> {
+  protected toolchain(): Promise<Toolchain> {
     if (this.localBlocked) return Promise.reject(new RequestError(unavailable, 503));
     if (this.check) return this.check;
     if (Date.now() < this.retryToolchainAt)
       return Promise.reject(new RequestError(unavailable, 503));
-    this.check = (this.local ? this.localToolchain() : this.sandboxedToolchain()).catch(
-      (error: unknown) => {
-        this.check = undefined;
+    this.check = this.installation()
+      .then(async (toolchain) => {
+        if (this.checkedIdentity !== toolchain.identity) {
+          await (this.local
+            ? this.localToolchain(toolchain.root)
+            : this.sandboxedToolchain(toolchain.root));
+          this.checkedIdentity = toolchain.identity;
+        }
+        return toolchain;
+      })
+      .catch((error: unknown) => {
         this.retryToolchainAt = Date.now() + 1000;
         if (this.local || (process.platform === 'linux' && this.quartusRoot))
           console.error('Saylinx Quartus:', error);
         throw new RequestError(unavailable, 503);
-      },
-    );
+      })
+      .finally(() => {
+        this.check = undefined;
+      });
     return this.check;
   }
 
-  private async sandboxedToolchain() {
+  protected async installation(): Promise<Toolchain> {
     if (
-      process.platform !== 'linux' ||
       !this.quartusRoot ||
       !path.isAbsolute(this.quartusRoot) ||
-      !path.isAbsolute(this.sandbox)
+      (!this.local && (process.platform !== 'linux' || !path.isAbsolute(this.sandbox)))
     )
       throw new Error(unavailable);
     const root = await realpath(this.quartusRoot);
-    if (root === '/') throw new Error(unavailable);
+    if (root === path.parse(root).root) throw new Error(unavailable);
+    return { root, identity: await quartusIdentity(root, this.local) };
+  }
+
+  private async sandboxedToolchain(root: string) {
     await access(path.join(root, 'bin/quartus_cpf'), constants.X_OK);
     const dir = await mkdtemp(path.join(tmpdir(), 'logra-quartus-'));
     const probe = path.join(dir, 'device.tcl');
@@ -236,7 +288,6 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
       await rm(probe, { force: true });
       await rm(dir, { recursive: true, force: true });
     }
-    return root;
   }
 
   /** `available`: Quartus builds any project. `demo`: the shipped demo needs no Quartus. */
@@ -299,16 +350,20 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
     if (this.localBlocked) throw new RequestError(unavailable, 503);
     if (project.board !== 'saylinx') throw new RequestError('Выберите проект Saylinx Cyclone IV.');
     const sources = this.projectSources(project);
-    const key = bitstreamKey(sources);
+    const demoKey = bitstreamKey(sources);
+    const shipped = await this.cache.shipped(demoKey);
+    if (shipped) return this.createFinished(sources, demoKey, shipped);
+    const toolchain = await this.toolchain();
+    const key = bitstreamKey(sources, toolchain.identity);
     const hit = await this.cache.find(key);
     if (hit) return this.createFinished(sources, key, hit);
-    await this.toolchain();
     const release = this.scheduler.reserve();
     try {
       const { id, directory } = await this.prepareDirectory(sources, { 'logs.txt': '' });
       return await this.enqueue({
         directory,
         key,
+        toolchainIdentity: toolchain.identity,
         persistence: Promise.resolve(),
         result: {
           id,
@@ -364,7 +419,8 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
         await other;
       }
       record.result.stage = 'Сборка Quartus';
-      const root = await this.toolchain();
+      const { root, identity } = await this.toolchain();
+      if (record.toolchainIdentity !== identity) throw new RequestError(unavailable, 503);
       if (TERMINAL.has(record.result.status)) return;
       await writeFile(artifact, '', { flag: 'wx' });
       if (TERMINAL.has(record.result.status)) return;
@@ -419,6 +475,8 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
           failure: (_executable, code) => `Quartus: exit ${code ?? 'signal'}`,
         });
       }
+      if (TERMINAL.has(record.result.status)) return;
+      if ((await this.toolchain()).identity !== identity) throw new RequestError(unavailable, 503);
       if (TERMINAL.has(record.result.status)) return;
       const file = await open(
         artifact,

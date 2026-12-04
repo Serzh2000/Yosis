@@ -1,5 +1,6 @@
 import { LAB_OP, type LabDesign } from '../../../shared/lab';
 import { t } from '../../../shared/i18n';
+import { settlingCycle } from '../../../shared/circuit-util';
 
 /** One watched net: where a device looks at the design. */
 export interface LabProbe {
@@ -22,10 +23,7 @@ export interface LabProbe {
 
 interface TimedInput {
   cycle: number;
-  net: number;
-  level: 0 | 1 | null;
-  /** Set for pad drivers: the level is one driver's contribution, not the net's value. */
-  driver?: string;
+  apply: () => void;
 }
 
 /**
@@ -48,12 +46,14 @@ export class LabSim {
   private probes: LabProbe[] = [];
   private timed: TimedInput[] = [];
   private dirty = true;
+  private unstable: 'cycle' | 'budget' | undefined;
   /** Every flip-flop is clocked by the board clock itself and nothing else reads that net. */
   private simple: boolean;
   private inputNets: Set<number>;
   /** What the outside world makes of each pad: pulled up unless somebody drives it. */
   private ext: Uint8Array;
   private padDrivers = new Map<number, Map<string, 0 | 1>>();
+  private outputDrivers = new Map<number, Map<string, 0 | 1>>();
   private triNets = new Set<number>();
 
   constructor(
@@ -108,6 +108,11 @@ export class LabSim {
     if (resets.length) this.settleWithEdges();
   }
 
+  get settleError() {
+    if (this.unstable === 'cycle') return t('Асинхронные сигналы зациклились.');
+    if (this.unstable === 'budget') return t('Превышен предел расчёта асинхронных сигналов.');
+    return '';
+  }
   get gateCount() {
     return this.gates.length / 5;
   }
@@ -148,16 +153,42 @@ export class LabSim {
     }
   }
   drivePadAt(cycle: number, net: number, driver: string, level: 0 | 1 | null) {
-    this.queue({ cycle: Math.max(cycle, this.cycle), net, level, driver });
+    this.queue(cycle, () => this.drivePad(net, driver, level));
   }
   /** Drive an input at a later cycle: serial data, encoder steps, generators. */
   setInputAt(cycle: number, net: number, level: 0 | 1) {
-    this.queue({ cycle: Math.max(cycle, this.cycle), net, level });
+    this.queue(cycle, () => this.setInput(net, level));
   }
-  private queue(item: TimedInput) {
+  /** Device outputs share an input with high winning, then feed the pad like a plain input. */
+  driveOutput(net: number, driver: string, level: 0 | 1, cycle?: number) {
+    const apply = () => {
+      let drivers = this.outputDrivers.get(net);
+      if (!drivers) this.outputDrivers.set(net, (drivers = new Map()));
+      drivers.set(driver, level);
+      let resolved: 0 | 1 = 0;
+      for (const value of drivers.values()) if (value) resolved = 1;
+      this.setInput(net, resolved);
+    };
+    if (cycle !== undefined && cycle > this.cycle) this.queue(cycle, apply);
+    else apply();
+  }
+  /** Run a device timer after earlier input changes have reached its probes. */
+  after(cycle: number, apply: () => void) {
+    const item = this.queue(cycle, () => {
+      this.refresh();
+      apply();
+    });
+    return () => {
+      const index = this.timed.indexOf(item);
+      if (index >= 0) this.timed.splice(index, 1);
+    };
+  }
+  private queue(cycle: number, apply: () => void): TimedInput {
+    const item = { cycle: Math.max(cycle, this.cycle), apply };
     let index = this.timed.length;
     while (index > 0 && this.timed[index - 1].cycle > item.cycle) index--;
     this.timed.splice(index, 0, item);
+    return item;
   }
   pendingInputs() {
     return this.timed.length;
@@ -195,7 +226,9 @@ export class LabSim {
     let done = 0;
     while (done < cycles) {
       const chunk = Math.min(256, cycles - done);
-      for (let i = 0; i < chunk; i++) this.tick();
+      for (let i = 0; i < chunk; i++) {
+        if (!this.tick()) return done + i;
+      }
       done += chunk;
       if (performance.now() - start >= budgetMs) break;
     }
@@ -205,19 +238,12 @@ export class LabSim {
   /** Settle after input changes without advancing time (used while paused). */
   refresh() {
     if (!this.dirty) return;
-    this.settleWithEdges();
-    this.watch();
+    if (this.settleWithEdges()) this.watch();
   }
 
   private tick() {
-    while (this.timed.length && this.timed[0].cycle <= this.cycle) {
-      const item = this.timed.shift()!;
-      if (item.driver !== undefined) this.drivePad(item.net, item.driver, item.level);
-      else if (item.level !== null && this.values[item.net] !== item.level) {
-        this.values[item.net] = item.level;
-        this.dirty = true;
-      }
-    }
+    while (this.timed.length && this.timed[0].cycle <= this.cycle) this.timed.shift()!.apply();
+    if (this.unstable && !this.dirty) return false;
     if (this.simple) {
       if (this.dirty) {
         this.settle();
@@ -234,17 +260,19 @@ export class LabSim {
         this.values[this.clockNet] = 0;
       }
     } else {
-      if (this.dirty) this.settleWithEdges();
+      if (this.dirty && !this.settleWithEdges()) return false;
       if (this.clockNet !== null) {
         this.values[this.clockNet] = 1;
-        this.settleWithEdges();
-        this.watch(this.cycle + 0.5);
+        const settled = this.settleWithEdges();
+        if (settled) this.watch(this.cycle + 0.5);
         this.values[this.clockNet] = 0;
+        if (!settled) return false;
       }
-      this.settleWithEdges();
+      if (!this.settleWithEdges()) return false;
     }
     this.cycle++;
     this.watch();
+    return true;
   }
 
   private remember() {
@@ -258,7 +286,10 @@ export class LabSim {
   /** Settle the async controls and sample the previous D on rising clock edges. */
   private settleWithEdges() {
     const { values, dffC, dffQ, clockPrev, dPrev, clearNets, setNets } = this;
-    for (let round = 0; round < 32; round++) {
+    const limit = Math.max(64, dffQ.length * 4 + 1);
+    // Each delta can propagate an async control or a derived clock to the next register.
+    let repeats: ReturnType<typeof settlingCycle> | undefined;
+    for (let round = 0; round < limit; round++) {
       this.settle();
       const { next } = this;
       let changed = 0;
@@ -269,10 +300,24 @@ export class LabSim {
         next[i] = values[clearNets[i]] ? 0 : values[setNets[i]] ? 1 : rose ? dPrev[i] : 2;
         if (next[i] !== 2 && next[i] !== values[dffQ[i]]) changed++;
       }
+      if (!changed) {
+        this.remember();
+        this.unstable = undefined;
+        return true;
+      }
+      if (round > 1) {
+        repeats ??= settlingCycle();
+        const key = dffQ.map((net) => values[net]).join('') + clockPrev.join('') + dPrev.join('');
+        if (repeats(key)) {
+          this.unstable = 'cycle';
+          return false;
+        }
+      }
       this.remember();
-      if (!changed) return;
       for (let i = 0; i < dffC.length; i++) if (next[i] !== 2) values[dffQ[i]] = next[i];
     }
+    this.unstable = 'budget';
+    return false;
   }
 
   private settle() {

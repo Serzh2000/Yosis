@@ -51,7 +51,7 @@ function keyFor(source: Source) {
 const webUsb = () =>
   (
     navigator as Navigator & {
-      usb?: {
+      usb?: EventTarget & {
         requestDevice(options: {
           filters: { vendorId: number; productId: number }[];
         }): Promise<WebUsbDevice>;
@@ -72,12 +72,13 @@ export function SaylinxProgramming({ project }: { project: Project }) {
   const [operation, setOperation] = useState<'build' | 'usb'>();
   const [error, setError] = useState('');
   const work = useRef<AbortController>(null);
+  const connectedDevice = useRef<WebUsbDevice>(undefined);
   const { id, top, files } = project;
   const source = useMemo((): Source => [id, top, files], [id, top, files]);
   const currentSource = useRef(source);
   const attempted = useRef<Source>(null);
   const canLoad = image?.source === source;
-  const usbAvailable = !!webUsb();
+  const usb = webUsb();
 
   useLayoutEffect(() => {
     currentSource.current = source;
@@ -89,6 +90,18 @@ export function SaylinxProgramming({ project }: { project: Project }) {
     },
     [],
   );
+  useEffect(() => {
+    const disconnect = (event: Event) => {
+      const { device } = event as Event & { device?: WebUsbDevice };
+      if (!device || device !== connectedDevice.current) return;
+      connectedDevice.current = undefined;
+      setDevice(undefined);
+      setIdCode(undefined);
+      setError(t('USB-плата отключена. Подключите её и выберите снова.'));
+    };
+    usb?.addEventListener('disconnect', disconnect);
+    return () => usb?.removeEventListener('disconnect', disconnect);
+  }, [usb]);
 
   useEffect(() => {
     const check = new AbortController();
@@ -202,16 +215,19 @@ export function SaylinxProgramming({ project }: { project: Project }) {
     if (!controller) return;
     const { signal } = controller;
     let transport: UsbBlasterWebUsbTransport | undefined;
+    let selected: WebUsbDevice | undefined;
     try {
-      const selected =
+      selected =
         action === 'select'
-          ? await webUsb()?.requestDevice({ filters: [USB_BLASTER_FILTER] })
-          : device;
+          ? await usb?.requestDevice({ filters: [USB_BLASTER_FILTER] })
+          : connectedDevice.current;
       if (!selected) return;
       signal.throwIfAborted();
+      connectedDevice.current = selected;
       setIdCode(undefined);
       transport = await UsbBlasterWebUsbTransport.open(selected);
       signal.throwIfAborted();
+      if (connectedDevice.current !== selected) return;
       const jtag = new SaylinxJtag(transport);
       if (action === 'program') {
         if (!image || image.source !== currentSource.current) {
@@ -222,12 +238,15 @@ export function SaylinxProgramming({ project }: { project: Project }) {
       } else {
         const id = await jtag.probe();
         signal.throwIfAborted();
+        if (connectedDevice.current !== selected) return;
         setIdCode(id);
       }
-      setDevice(selected);
+      if (connectedDevice.current === selected) setDevice(selected);
     } catch (cause) {
       if (signal.aborted || (cause instanceof DOMException && cause.name === 'NotFoundError'))
         return;
+      if (selected && connectedDevice.current !== selected) return;
+      connectedDevice.current = undefined;
       setDevice(undefined);
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -281,7 +300,7 @@ export function SaylinxProgramming({ project }: { project: Project }) {
           <button
             type="button"
             className="button"
-            disabled={!!operation || !usbAvailable}
+            disabled={!!operation || !usb}
             onClick={() => void runJtag('select')}
           >
             <Usb size={16} aria-hidden="true" />
@@ -317,7 +336,7 @@ export function SaylinxProgramming({ project }: { project: Project }) {
             </button>
           </>
         )}
-        {!usbAvailable && (
+        {!usb && (
           <p className="physical-muted">
             {t('Для доступа к JTAG откройте Logra по HTTPS в Chrome или Edge.')}
           </p>

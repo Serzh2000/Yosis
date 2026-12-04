@@ -66,7 +66,6 @@ import {
   previewSettle,
   previewStep,
   type PreviewState,
-  type PreviewValues,
 } from '../../shared/circuit-eval';
 import { circuitExamples } from '../../shared/circuit-examples';
 import {
@@ -619,12 +618,15 @@ export function CircuitEditor({
       return { ...previous, state: previewSettle(doc, next, previewOptions).state };
     });
   }, [doc, preview.on, previewOptions]);
-  const live = useMemo(() => {
-    if (!preview.on) return null;
-    return previewSettle(doc, preview.state, previewOptions).values as PreviewValues;
-  }, [doc, preview.on, preview.state, previewOptions]);
+  const settled = useMemo(
+    () => (preview.on ? previewSettle(doc, preview.state, previewOptions) : null),
+    [doc, preview.on, preview.state, previewOptions],
+  );
+  const live = settled?.values ?? null;
+  const previewError = settled?.error;
   const clocks = useMemo(() => previewClockSources(doc), [doc]);
   function stepClock(count = 1) {
+    if (previewError) return;
     setPreview((previous) => {
       let state = previous.state;
       for (let index = 0; index < count; index++)
@@ -638,7 +640,7 @@ export function CircuitEditor({
     });
   }
   useEffect(() => {
-    if (!preview.on || !preview.running) return;
+    if (!preview.on || !preview.running || previewError) return;
     const timer = window.setInterval(() => stepClock(1), 120);
     return () => window.clearInterval(timer);
   });
@@ -1585,12 +1587,12 @@ export function CircuitEditor({
           })}
         </small>
       </div>
-      {(message || parsed.error || notice) && (
+      {(message || parsed.error || previewError || notice) && (
         <p
-          className={message || parsed.error ? 'circuit-error' : 'circuit-notice'}
-          role={message || parsed.error ? 'alert' : 'status'}
+          className={message || parsed.error || previewError ? 'circuit-error' : 'circuit-notice'}
+          role={message || parsed.error || previewError ? 'alert' : 'status'}
         >
-          {message || parsed.error || notice}
+          {message || parsed.error || previewError || notice}
         </p>
       )}
       {code ? (

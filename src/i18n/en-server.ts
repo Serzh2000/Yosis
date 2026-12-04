@@ -202,7 +202,7 @@ export const server: Record<string, string> = {
     'The library allows up to 50 projects per user.',
   'Библиотека проектов превышает 100 МБ.': 'The project library exceeds 100 MB.',
   'Прогресс должен быть объектом JSON.': 'Progress must be a JSON object.',
-  'Прогресс превышает 64 КБ.': 'Progress exceeds 64 KB.',
+  'Прогресс превышает 16 МБ.': 'Progress exceeds 16 MB.',
 
   // Проверка проекта и симуляции
   'Проект не передан.': 'No project was provided.',

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { partById } from '../src/lib/lab/catalog';
 import { createDevice, sameView } from '../src/lib/lab/devices';
 
-const host = { cycle: () => 0, out: () => {}, high: () => 0 };
+const host = { cycle: () => 0, out: () => {}, after: () => () => {}, high: () => 0 };
 
 test('views with equal numbers, flags and flat arrays are the same picture', () => {
   assert.equal(sameView({ b: [0, 1, 0.5], on: true }, { b: [0, 1, 0.5], on: true }), true);

@@ -18,7 +18,7 @@ process.env.YOSIS_STANDALONE ??= '1';
 
 let child;
 let stopping = false;
-const bootstrap = new AbortController();
+const bootstrap = new globalThis.AbortController();
 function stopBootstrap() {
   stopping = true;
   bootstrap.abort();

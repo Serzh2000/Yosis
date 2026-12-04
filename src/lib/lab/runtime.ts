@@ -2,7 +2,8 @@ import type { LabDesign } from '../../../shared/lab';
 import type { Project } from '../../../shared/types';
 import { BUTTON_PINS, CLOCK_PIN, LED_PINS, UART_RX_PIN, UART_TX_PIN } from '../board-parts';
 import { readCst } from '../pin-planner';
-import { partById, type PartDef } from './catalog';
+import { partById, partPins, type PartDef, type PinDir } from './catalog';
+import { analogSensors, sensorStimulus } from './analog-sensors';
 import { partPower } from './supply';
 import { defaultBench } from './bench';
 import { LAB_LAYOUT_VERSION, migrateLayout } from './migrate';
@@ -13,6 +14,7 @@ import { createDevice, type Device, type DeviceHost, type Options } from './devi
 import { LabSim, type LabProbe } from './engine';
 import { registerBusDevices } from './bus';
 import { PadWiring } from './bus/pads';
+import { terminalPad } from './pads';
 import { boardPreset, examplePreset } from './presets';
 import { localStore, STORAGE_KEYS } from '../storage';
 import { t } from '../../../shared/i18n';
@@ -68,7 +70,7 @@ export interface PinTarget {
   direction: 'input' | 'output' | 'inout';
   signal: string;
 }
-export type WireState = 'ok' | 'unassigned' | 'direction';
+export type WireState = 'ok' | 'unassigned' | 'direction' | 'analog';
 
 /** Parts soldered on the board itself. They behave like bench parts with fixed wiring. */
 export const BOARD_LEDS = '@leds';
@@ -152,9 +154,10 @@ export class LabRuntime implements DeviceHost {
   readonly hasClock: boolean;
   private uids = new Map<Device, string>();
   private outputs = new Map<string, number[]>();
-  private drivers = new Map<number, Map<string, 0 | 1>>();
   private pads: PadWiring;
   private states = new Map<string, WireState>();
+  private analogReaders = new Map<string, () => number | undefined>();
+  private supplyVolts: ReadonlyMap<string, number>;
   /** Parts whose supply pins are not both wired; they do nothing. */
   readonly unpowered: Set<string>;
 
@@ -182,12 +185,15 @@ export class LabRuntime implements DeviceHost {
       this.devices.set(part.uid, device);
       this.uids.set(device, part.uid);
     }
-    const { unpowered, supplies, states } = partPower(layout.parts, layout.wires);
+    const { unpowered, supplies, states, volts } = partPower(layout.parts, layout.wires);
     this.unpowered = unpowered;
+    this.supplyVolts = volts;
     for (const [id, state] of states) this.states.set(id, state);
+    this.attachAnalog(parts);
     for (const wire of [...builtinWires, ...layout.wires]) {
       const device = this.devices.get(wire.part);
       if (!device) continue;
+      if (this.states.get(wire.id) === 'analog') continue;
       if (supplies.get(wire.part)?.some((pin) => pin[0] === wire.pin)) continue;
       // A dead part neither listens nor drives; its signal wires are in place for later.
       if (this.unpowered.has(wire.part)) {
@@ -228,6 +234,71 @@ export class LabRuntime implements DeviceHost {
     this.frame(0);
   }
 
+  private attachAnalog(parts: { uid: string; def: PartDef; opts: Options }[]) {
+    if (!parts.some(({ def }) => def.analogPins)) return;
+    const pins = new Map<string, PinDir>();
+    const analog = new Set<string>();
+    for (const { uid, def, opts } of parts) {
+      for (const [id, , direction] of partPins(def, opts)) pins.set(`${uid}:${id}`, direction);
+      for (const [id, , direction] of def.analogPins ?? []) {
+        const terminal = `${uid}:${id}`;
+        analog.add(terminal);
+        if (direction !== 'analog-out') continue;
+        const model = analogSensors[def.id];
+        const device = this.devices.get(uid)!;
+        this.analogReaders.set(terminal, () => {
+          const supply = this.supplyVolts.get(uid);
+          const value = sensorStimulus(def.id, device.opts);
+          if (supply === undefined || !model || value === undefined) return undefined;
+          return Math.max(0, Math.min(1, model.fraction(value))) * supply;
+        });
+      }
+    }
+    for (const terminals of this.connections.nets.values()) {
+      const channels = terminals.filter((pin) => analog.has(pin));
+      if (!channels.length) continue;
+      const rails = terminals.flatMap((pin) => terminalPad(pin)?.rail ?? []);
+      const poweredRail = rails[0] === '5V' ? 5 : rails[0] === '3V3' ? 3.3 : 0;
+      const componentPins = terminals.filter((pin) => pins.has(pin));
+      const outputs = channels.filter((pin) => pins.get(pin) === 'analog-out');
+      const mixed = terminals.some((pin) => {
+        const direction = pins.get(pin);
+        if (!direction) return /^board:\d+$/.test(pin);
+        if (analog.has(pin)) return false;
+        return !rails.length || (direction !== 'vcc' && direction !== 'gnd');
+      });
+      const invalid =
+        mixed || outputs.length > 1 || rails.length > 1 || (!!rails.length && !!outputs.length);
+      if (invalid) for (const pin of componentPins) this.states.set(pin, 'analog');
+      const reader = invalid
+        ? () => undefined
+        : rails.length
+          ? () => poweredRail
+          : (this.analogReaders.get(outputs[0]) ?? (() => undefined));
+      for (const pin of channels) {
+        const wired = this.connections.netWires.get(pin)?.length;
+        if (wired || componentPins.length > 1 || rails.length) this.analogReaders.set(pin, reader);
+      }
+    }
+  }
+
+  analogVoltage(terminal: string): number | undefined {
+    return this.analogReaders.get(terminal)?.();
+  }
+
+  supplyVoltage(uid: string): number {
+    return this.supplyVolts.get(uid) ?? 0;
+  }
+
+  /** Input voltage as a fraction of the converter's reference, which is tied to VCC. */
+  analogInput(device: Device, pin: string): number | undefined {
+    const uid = this.uids.get(device)!;
+    const terminal = `${uid}:${pin}`;
+    if (!this.analogReaders.has(terminal)) return undefined;
+    const supply = this.supplyVolts.get(uid);
+    return supply ? (this.analogVoltage(terminal) ?? 0) / supply : 0;
+  }
+
   /** How a pin of a part (`uid:pin`) is joined, or how the net of a wire of the bench works. */
   wireState(id: string): WireState {
     const own = this.states.get(id);
@@ -240,11 +311,13 @@ export class LabRuntime implements DeviceHost {
         return state ? [state] : [];
       });
     if (!made.length) return 'ok';
-    return made.includes('direction')
-      ? 'direction'
-      : made.includes('unassigned')
-        ? 'unassigned'
-        : 'ok';
+    return made.includes('analog')
+      ? 'analog'
+      : made.includes('direction')
+        ? 'direction'
+        : made.includes('unassigned')
+          ? 'unassigned'
+          : 'ok';
   }
   cycle() {
     return this.sim.cycle;
@@ -258,19 +331,10 @@ export class LabRuntime implements DeviceHost {
   }
   out(device: Device, pin: number, level: 0 | 1, at?: number) {
     const key = `${this.uids.get(device)}:${pin}`;
-    for (const net of this.outputs.get(key) ?? []) {
-      let drivers = this.drivers.get(net);
-      if (!drivers) this.drivers.set(net, (drivers = new Map()));
-      drivers.set(key, level);
-      if (at !== undefined && at > this.sim.cycle) {
-        this.sim.setInputAt(at, net, level);
-        continue;
-      }
-      // Several parts on one input: any of them at 1 wins.
-      let resolved: 0 | 1 = 0;
-      for (const value of drivers.values()) if (value) resolved = 1;
-      this.sim.setInput(net, resolved);
-    }
+    for (const net of this.outputs.get(key) ?? []) this.sim.driveOutput(net, key, level, at);
+  }
+  after(cycle: number, apply: () => void) {
+    return this.sim.after(cycle, apply);
   }
 
   /** Advance the design and let every part update its picture. Returns cycles simulated. */

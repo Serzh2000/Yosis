@@ -171,7 +171,17 @@ export function checkSaylinxPins(
         });
       continue;
     }
-    if (port && !directionFits(port, resource.direction))
+    if (resource.direction === 'input' && (!port || declared?.conditional)) {
+      issues.push({
+        level: 'error',
+        signal,
+        pin,
+        message: t(
+          'Для вывода {pin} ({label}) подтвердите направление порта {signal}: объявите его входом.',
+          { signal, pin, label: resourceLabel(resource) },
+        ),
+      });
+    } else if (port && !directionFits(port, resource.direction))
       issues.push({
         level: declared?.conditional ? 'warning' : 'error',
         signal,

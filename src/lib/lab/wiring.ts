@@ -21,6 +21,10 @@ export function linkStatus(
   const rail = fpga === null ? undefined : headerByFpga.get(fpga)?.rail;
   if (fpga === null || !headerByFpga.has(fpga))
     return { ok: false, reason: t('Такого контакта нет.') };
+  if (pin === 'analog-in' || pin === 'analog-out') {
+    if (pin === 'analog-in' && rail) return { ok: true };
+    return { ok: false, reason: t('Подключите аналоговый выход AO датчика к каналу CH0–CH7 АЦП.') };
+  }
   if (pin === 'vcc' || pin === 'gnd') {
     if (!rail)
       return {

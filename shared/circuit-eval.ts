@@ -1,7 +1,8 @@
 import { blocks, circuitPins } from './circuit-registry';
 import type { CircuitDocument, CircuitNode, EvalContext, Params, State } from './circuit-types';
 import { resolveSource } from './schematic';
-import { mask, Unknown } from './circuit-util';
+import { mask, settlingCycle, Unknown } from './circuit-util';
+import { t } from './i18n';
 
 /**
  * Быстрый предпросмотр схемы в браузере. Двузначная модель (0/1) плюс «неизвестно» (null)
@@ -128,17 +129,20 @@ export function previewSettle(
   doc: CircuitDocument,
   state: PreviewState,
   options: PreviewOptions = {},
-): { state: PreviewState; values: PreviewValues } {
+): { state: PreviewState; values: PreviewValues; error?: string } {
+  const asyncNodes = doc.nodes.filter((node) => blocks[node.kind].async);
   let current = state;
-  for (let round = 0; round < 6; round++) {
+  // A cascade can be as long as the chain of stateful blocks it crosses.
+  const limit = Math.max(64, asyncNodes.length * 4 + 1);
+  let repeats: ReturnType<typeof settlingCycle> | undefined;
+  let repeated = false;
+  for (let round = 0; round < limit; round++) {
     const { values, sources } = evaluate(doc, current, options);
     let changed = false;
     const updated = { ...current };
-    for (const node of doc.nodes) {
-      const def = blocks[node.kind];
-      if (!def.async) continue;
+    for (const node of asyncNodes) {
       const ctx = context(doc, node, current, values, options, sources),
-        result = def.async(ctx);
+        result = blocks[node.kind].async!(ctx);
       if (!result) continue;
       const before = current[node.id] ?? {};
       if (Object.keys(result).some((key) => before[key] !== result[key])) {
@@ -147,9 +151,27 @@ export function previewSettle(
       }
     }
     if (!changed) return { state: current, values };
+    if (round > 1) {
+      repeats ??= settlingCycle();
+      const key = JSON.stringify(
+        asyncNodes.map((node) =>
+          Object.entries(current[node.id] ?? {}).map(([pin, value]) => [pin, value?.toString()]),
+        ),
+      );
+      if (repeats(key)) {
+        repeated = true;
+        break;
+      }
+    }
     current = updated;
   }
-  return { state: current, values: evaluate(doc, current, options).values };
+  return {
+    state,
+    values: evaluate(doc, state, options).values,
+    error: repeated
+      ? t('Асинхронные сигналы зациклились.')
+      : t('Превышен предел расчёта асинхронных сигналов.'),
+  };
 }
 /** Узлы-входы, от которых работают триггеры: можно «подавать такт». */
 export function previewClockSources(doc: CircuitDocument): string[] {
@@ -170,7 +192,8 @@ export function previewStep(
   clockNode?: string,
   options: PreviewOptions = {},
 ): PreviewState {
-  const { state: settled, values } = previewSettle(doc, state, options);
+  const { state: settled, values, error } = previewSettle(doc, state, options);
+  if (error) return state;
   const sources = new Map(
     doc.wires.map((wire) => [
       `${wire.to.node}.${wire.to.pin}`,

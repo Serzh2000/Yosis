@@ -21,6 +21,7 @@ import {
 } from '../../../shared/mount';
 import {
   splitPin,
+  hasAuxiliaryAnalogPin,
   cabledKinds,
   moduleProfiles,
   benchAdapterKinds,
@@ -252,7 +253,7 @@ export function partFootprint(part: Pick<CircuitPart, 'kind'> & { value?: number
 export const digitCase = (digits: number) => ({
   x: 0,
   z: -3,
-  width: Math.max(31, digits * 7.5 + 1),
+  width: digits === 1 ? 10 : Math.max(31, digits * 7.5 + 1),
   depth: 14,
 });
 export const terminalPhone = (width: number) => ({
@@ -370,6 +371,7 @@ export function partLayout(part: CircuitPart, center = partCenter(part), bare = 
   }
   const look = lookOf(part.kind);
   const adapter = !bare && benchAdapterKinds.has(look) && !(look === 'dip' && part.kind !== look);
+  const rowPins = pins.length - Number(hasAuxiliaryAnalogPin(part.kind));
   const top = STANDOFF + PCB,
     y = top + MALE_BASE,
     ends = partCatalog[part.kind].layout === 'ends';
@@ -430,8 +432,8 @@ export function partLayout(part: CircuitPart, center = partCenter(part), bare = 
                   : lookOf(part.kind) === 'ws2812ring'
                     ? ringPad(i, pins.length)
                     : splitHeaders(lookOf(part.kind))
-                      ? splitPin(i, pins.length, depth, lookOf(part.kind))
-                      : { x: (i - (pins.length - 1) / 2) * PITCH, z: depth / 2 - 2.5 };
+                      ? splitPin(i, pins.length, depth, part.kind)
+                      : { x: (i - (rowPins - 1) / 2) * PITCH, z: depth / 2 - 2.5 };
       const offset = turnOffset(local.x, local.z, turn);
       return {
         terminal: partTerminal(part.id, pin),
@@ -489,9 +491,11 @@ function mountedLayout(part: CircuitPart, board: PartLayout): PartLayout | null 
     discreteKinds.has(look) || splitHeaders(look)
       ? { x: 0, z: 0 }
       : turnOffset(0, -(depth / 2 - 2.5), turn);
+  const center = { x: mean.x + behind.x, y: board.top, z: mean.z + behind.z };
+  const aux = hasAuxiliaryAnalogPin(part.kind) ? partLayout(part, center).pins.at(-1) : undefined;
   return {
     part,
-    center: { x: mean.x + behind.x, y: board.top, z: mean.z + behind.z },
+    center,
     width,
     depth,
     top: STANDOFF + PCB,
@@ -499,13 +503,17 @@ function mountedLayout(part: CircuitPart, board: PartLayout): PartLayout | null 
     header: 'male',
     mounted: true,
     contacts,
-    pins: partPinNames(part).map((pin, i) => ({
-      terminal: partTerminal(part.id, pin),
-      label: pin,
-      x: leads[i]!.x,
-      y: board.top,
-      z: leads[i]!.z,
-    })),
+    pins: partPinNames(part).map((pin, i) =>
+      aux && pin === 'AO'
+        ? { ...aux, y: aux.y + MOUNT_LIFT }
+        : {
+            terminal: partTerminal(part.id, pin),
+            label: pin,
+            x: leads[i]!.x,
+            y: board.top,
+            z: leads[i]!.z,
+          },
+    ),
   };
 }
 

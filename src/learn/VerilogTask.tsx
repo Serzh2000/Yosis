@@ -41,7 +41,7 @@ export function VerilogTask({
   /** Code from a page that a button asked to put into the editor. */
   insert?: { pageId: string; code: string } | null;
   onInsertApplied: (insert: { pageId: string; code: string }) => void;
-  onResult: (result: RunResult) => void;
+  onResult: (result: RunResult | null) => void;
 }) {
   const exercise = useMemo(
     () => given ?? guidedLessons.find((lesson) => lesson.id === lessonId)?.exercise ?? null,

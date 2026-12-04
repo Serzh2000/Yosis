@@ -507,15 +507,34 @@ export class AccountStore {
   async setPassword(user: User, password: string, temporary: boolean, expectedHash?: string) {
     const credentials = await hashPassword(password);
     return this.change((draft) => {
-      const next = this.draftUser(draft, user.id);
-      if (expectedHash !== undefined && next.hash !== expectedHash)
-        throw new AccountError(403, 'Текущий пароль неверный.');
-      Object.assign(next, credentials);
-      if (temporary) next.mustChangePassword = true;
-      else delete next.mustChangePassword;
-      draft.sessions = draft.sessions.filter((session) => session.userId !== user.id);
+      this.resetCredentials(draft, user, credentials, temporary, expectedHash);
       return credentials.hash;
     });
+  }
+
+  async changePassword(user: User, password: string, expectedHash: string): Promise<string> {
+    const credentials = await hashPassword(password);
+    return this.change((draft) => {
+      const next = this.resetCredentials(draft, user, credentials, false, expectedHash);
+      return this.addSession(draft, next);
+    });
+  }
+
+  private resetCredentials(
+    draft: Data,
+    user: User,
+    credentials: Pick<User, 'salt' | 'hash'>,
+    temporary: boolean,
+    expectedHash?: string,
+  ) {
+    const next = this.draftUser(draft, user.id);
+    if (expectedHash !== undefined && next.hash !== expectedHash)
+      throw new AccountError(403, 'Текущий пароль неверный.');
+    Object.assign(next, credentials);
+    if (temporary) next.mustChangePassword = true;
+    else delete next.mustChangePassword;
+    draft.sessions = draft.sessions.filter((session) => session.userId !== user.id);
+    return next;
   }
 
   async update(
@@ -551,21 +570,25 @@ export class AccountStore {
   }
 
   async startSession(user: User, expectedHash = user.hash): Promise<string> {
-    const token = crypto.randomBytes(32).toString('hex');
     return this.change((draft) => {
       const next = draft.users.find((item) => item.id === user.id);
       if (!next || next.hash !== expectedHash)
         throw new AccountError(401, 'Неверный логин или пароль.');
-      const now = Date.now();
-      draft.sessions = draft.sessions.filter((session) => session.expiresAt > now);
-      draft.sessions.push({
-        tokenHash: sha256(token),
-        userId: user.id,
-        expiresAt: now + SESSION_TTL_MS,
-      });
-      next.lastActiveAt = now;
-      return token;
+      return this.addSession(draft, next);
     });
+  }
+
+  private addSession(draft: Data, user: User) {
+    const token = crypto.randomBytes(32).toString('hex');
+    const now = Date.now();
+    draft.sessions = draft.sessions.filter((session) => session.expiresAt > now);
+    draft.sessions.push({
+      tokenHash: sha256(token),
+      userId: user.id,
+      expiresAt: now + SESSION_TTL_MS,
+    });
+    user.lastActiveAt = now;
+    return token;
   }
 
   async endSession(token: string): Promise<void> {
@@ -577,15 +600,22 @@ export class AccountStore {
   }
 
   /** The user of a token. A live session is extended to two hours from this request. */
-  userForToken(token: string | undefined, now = Date.now()): User | undefined {
+  userForToken(
+    token: string | undefined,
+    now = Date.now(),
+    expectedUser?: string,
+  ): User | undefined {
     if (!token) return undefined;
     const hash = sha256(token);
     const session = this.data.sessions.find((item) => item.tokenHash === hash);
     if (!session) return undefined;
     if (session.expiresAt <= now) return undefined;
-    session.expiresAt = now + SESSION_TTL_MS;
     const user = this.findById(session.userId);
-    if (user && now - (user.lastActiveAt ?? 0) > ACTIVE_TOUCH_MS) user.lastActiveAt = now;
+    if (!user) return undefined;
+    if (expectedUser !== undefined && expectedUser !== user.id)
+      throw new AccountError(401, 'В этом браузере вошёл другой пользователь. Войдите заново.');
+    session.expiresAt = now + SESSION_TTL_MS;
+    if (now - (user.lastActiveAt ?? 0) > ACTIVE_TOUCH_MS) user.lastActiveAt = now;
     this.scheduleSave();
     return user;
   }
@@ -791,15 +821,16 @@ export function createAccountsRouter(
   router.use(paths, express.json({ limit: '32kb', strict: true }));
 
   // Only authentication changes the cookie. Activity extends the session on the server.
-  const currentUser = (req: express.Request) => store.userForToken(readCookie(req, SESSION_COOKIE));
+  const expectedUser = (req: express.Request) => {
+    const expected = req.headers[EXPECTED_USER_HEADER];
+    return typeof expected === 'string' && expected ? expected : undefined;
+  };
+  // One cookie per browser: a stale tab's expected identity is checked before any activity.
+  const currentUser = (req: express.Request) =>
+    store.userForToken(readCookie(req, SESSION_COOKIE), undefined, expectedUser(req));
   const requireUser = (req: express.Request): User => {
     const user = currentUser(req);
     if (!user) throw new AccountError(401, 'Нужно войти в аккаунт.');
-    // One cookie per browser: a page whose learner was replaced by a login in another tab says
-    // whose page it is, and nothing it did is written into the new account.
-    const expected = req.headers[EXPECTED_USER_HEADER];
-    if (typeof expected === 'string' && expected && expected !== user.id)
-      throw new AccountError(401, 'В этом браузере вошёл другой пользователь. Войдите заново.');
     return user;
   };
   const requireTeacher = (req: express.Request): User => {
@@ -872,9 +903,7 @@ export function createAccountsRouter(
     '/auth/logout',
     wrap(async (req, res) => {
       const token = readCookie(req, SESSION_COOKIE);
-      const user = currentUser(req);
-      if (user && req.headers[EXPECTED_USER_HEADER] !== user.id)
-        throw new AccountError(401, 'В этом браузере вошёл другой пользователь. Войдите заново.');
+      store.userForToken(token, undefined, expectedUser(req) ?? '');
       if (token) await store.endSession(token);
       setSessionCookie(req, res, '');
       res.json({ ok: true });
@@ -911,13 +940,12 @@ export function createAccountsRouter(
         keys.forEach((key) => limiter.hit(key));
         throw new AccountError(403, 'Текущий пароль неверный.');
       }
-      const hash = await store.setPassword(
+      const token = await store.changePassword(
         user,
         validatePassword(input.password),
-        false,
         credentials.hash,
       );
-      setSessionCookie(req, res, await store.startSession(user, hash));
+      setSessionCookie(req, res, token);
       res.json({ user: publicUser(user) });
     }),
   );

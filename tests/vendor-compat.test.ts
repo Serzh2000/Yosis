@@ -8,6 +8,24 @@ import * as compat from '../server/verilog-compat.mjs';
 
 const { compatibleProject, hasProtectedVerilog, reportRealParameters } = compat;
 
+test('only an unambiguous memory basename receives a root alias', () => {
+  const input = {
+    files: [
+      { name: 'a/init.hex', content: '0\n' },
+      { name: 'b/init.hex', content: '1\n' },
+      { name: 'b/firmware.mem', content: '2\n' },
+      { name: 'boot.hex', content: '3\n' },
+      { name: 'a/boot.hex', content: '4\n' },
+      { name: 'b/group.hex', content: '5\n' },
+      { name: 'group.hex/top.v', content: 'module top; endmodule' },
+    ],
+  };
+  assert.deepEqual(compatibleProject(input, () => {}).files, [
+    ...input.files,
+    { name: 'firmware.mem', content: '2\n' },
+  ]);
+});
+
 test('real parameters and their dependent expressions reach Yosys unchanged', () => {
   const source = `module top;
 parameter integer T = 1.2, B = -1.5;

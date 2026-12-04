@@ -247,8 +247,12 @@ export const BUS_PARTS: PartDef[] = [
     group: 'Микросхемы',
     shape: 'bus-adc',
     pins: [pin('CS', 'in'), pin('CLK', 'in'), pin('DIN', 'in'), pin('DOUT', 'out')],
+    analogPins: Array.from({ length: 8 }, (_, channel) => {
+      const id = `CH${channel}`;
+      return [id, id, 'analog-in'];
+    }),
     note: t(
-      'Десятибитный АЦП по SPI; на канале 0 стоит потенциометр, его положение задаёт ползунок. Ответ идёт со второго такта после номера канала.',
+      'Десятибитный АЦП по SPI. Подключите AO датчика к CH0–CH7. Если CH0 свободен, используется встроенный потенциометр.',
     ),
   }),
   bus('hcsr04', {

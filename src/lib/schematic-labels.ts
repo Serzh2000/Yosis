@@ -1,10 +1,27 @@
 import { t } from './i18n';
 import type { Bit } from '../../shared/types';
-import type { GraphEdge, GraphPort } from './netlist';
+import type { GraphEdge, GraphNode, GraphPort } from './netlist';
 
 export interface BusTapAnnotation {
   label: string;
   description: string;
+}
+
+export function getHighlightedGraphItems(
+  graph: { edges: GraphEdge[]; nodes: GraphNode[] },
+  highlightedBits?: number[],
+) {
+  const edges = new Set<string>();
+  const nodes = new Set<string>();
+  if (highlightedBits?.length) {
+    const selected = new Set(highlightedBits);
+    const overlaps = (bits: Bit[]) =>
+      bits.some((bit) => typeof bit === 'number' && selected.has(bit));
+    for (const edge of graph.edges) if (overlaps(edge.bits)) edges.add(edge.id);
+    for (const node of graph.nodes)
+      if (node.ports.some((port) => overlaps(port.bits))) nodes.add(node.id);
+  }
+  return { edges, nodes };
 }
 
 /** Yosys stores vectors LSB first, including vectors declared with ascending indices. */

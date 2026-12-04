@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { strFromU8, unzipSync } from 'fflate';
 import { SAYLINX_RBF_BYTES } from '../shared/saylinx-programming';
 import type { Project } from '../shared/types';
+import { programmingFixture } from '../tests/fixtures/gowin-bitstream';
 
 /** A fresh launch shows the projects window; tests that work in the editor close it first. */
 async function dismissProjects(page: Page) {
@@ -31,6 +32,118 @@ async function openProjects(page: Page) {
 async function openRealBoardTabs(page: Page) {
   const chip = page.getByRole('tab', { name: /^Кристалл/ });
   if (!(await chip.isVisible())) await page.locator('.sh-tab-group-toggle').click();
+}
+
+test('Tang clears the previous file while reading the newest bitstream', async ({ page }) => {
+  await page.addInitScript(() => {
+    const read = File.prototype.text;
+    File.prototype.text = function () {
+      if (this.name === 'A.fs') return read.call(this);
+      return new Promise((resolve) => {
+        window.addEventListener('read-' + this.name, () => resolve(read.call(this)), {
+          once: true,
+        });
+      });
+    };
+  });
+  await page.goto('/');
+  await dismissProjects(page);
+  await openRealBoardTabs(page);
+  await page.getByRole('tab', { name: 'Подключение', exact: true }).click();
+  const file = page.locator('input[accept=".fs"]');
+  const artifact = page.locator('.programming-artifact');
+  const select = (name: string) =>
+    file.setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(programmingFixture()) });
+  await select('A.fs');
+  await expect(artifact.locator('strong')).toHaveText('A.fs');
+  await select('B.fs');
+  await expect(artifact).toContainText('Проверяем битстрим');
+  await expect(artifact.locator('strong')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Загрузить в SRAM' })).toBeDisabled();
+  await select('C.fs');
+  await page.evaluate(() => window.dispatchEvent(new Event('read-C.fs')));
+  await expect(artifact.locator('strong')).toHaveText('C.fs');
+  await page.evaluate(() => window.dispatchEvent(new Event('read-B.fs')));
+  await expect(artifact.locator('strong')).toHaveText('C.fs');
+});
+
+for (const editOffline of [false, true]) {
+  test(
+    editOffline
+      ? 'studio saves offline edits separately after IndexedDB recovers'
+      : 'studio restores the saved selection after IndexedDB is temporarily unavailable',
+    async ({ page }) => {
+      await page.addInitScript(() => {
+        if (sessionStorage.getItem('saved-work-seeded')) return;
+        sessionStorage.setItem('saved-work-seeded', 'true');
+        localStorage.setItem(
+          'yosis.current.v1',
+          JSON.stringify({
+            name: 'saved-work',
+            top: 'top',
+            board: 'tangnano20k',
+            files: [
+              { name: 'top.v', content: 'module top(output led); assign led = 1; endmodule' },
+            ],
+          }),
+        );
+      });
+      await page.goto('/');
+      await expect.poll(() => new URL(page.url()).searchParams.get('project')).toBeTruthy();
+      const savedId = new URL(page.url()).searchParams.get('project');
+      await page.addInitScript(() => {
+        const open = indexedDB.open.bind(indexedDB);
+        let blocked = true;
+        window.addEventListener('restore-project-db', () => (blocked = false), { once: true });
+        indexedDB.open = (name, version) => {
+          if (blocked && name === 'yosis.projects.v2')
+            throw new DOMException('Temporary DB failure');
+          return open(name, version);
+        };
+      });
+      await page.goto('/');
+      await expect.poll(() => new URL(page.url()).searchParams.get('project')).not.toBe(savedId);
+      await expect(page.getByRole('tab', { name: /^Код/ })).toBeAttached();
+      const draftId = new URL(page.url()).searchParams.get('project');
+      if (editOffline) {
+        await dismissProjects(page);
+        await page.locator('.monaco-editor .view-lines').first().click();
+        await page.keyboard.press('Control+End');
+        await page.keyboard.insertText('\n// offline-edit');
+      }
+      await page.evaluate(() => window.dispatchEvent(new Event('restore-project-db')));
+      await expect
+        .poll(() => new URL(page.url()).searchParams.get('project'))
+        .toBe(editOffline ? draftId : savedId);
+      await expect
+        .poll(() =>
+          page.evaluate(
+            (id) =>
+              new Promise((resolve, reject) => {
+                const request = indexedDB.open('yosis.projects.v2', 2);
+                request.onerror = () => reject(request.error);
+                request.onsuccess = () => {
+                  const db = request.result;
+                  const tx = db.transaction(['meta', 'projects'], 'readonly');
+                  const selected = tx.objectStore('meta').get('current');
+                  const count = tx.objectStore('projects').count();
+                  const draft = id ? tx.objectStore('projects').get(id) : undefined;
+                  tx.oncomplete = () => {
+                    db.close();
+                    const hasEdit = draft?.result?.project.files.some(
+                      ({ content }: { content: string }) => content.includes('// offline-edit'),
+                    );
+                    resolve([selected.result, count.result, !!hasEdit]);
+                  };
+                  tx.onabort = () => reject(tx.error);
+                };
+              }),
+            draftId,
+          ),
+        )
+        .toEqual([savedId, editOffline ? 2 : 1, editOffline]);
+    },
+  );
 }
 
 test('create a Saylinx project and download its Quartus sources', async ({ page }) => {
@@ -109,6 +222,93 @@ test('Saylinx build availability recovers after a health error', async ({ page }
   await connection.click();
   await expect.poll(() => resumed).toBeGreaterThan(0);
   expect(submissions).toBe(1);
+});
+
+test('disconnecting the selected USB-Blaster clears Saylinx programming readiness', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const configuration = {
+      configurationValue: 1,
+      interfaces: [
+        {
+          interfaceNumber: 0,
+          alternates: [
+            {
+              alternateSetting: 0,
+              endpoints: [
+                { endpointNumber: 1, direction: 'in', type: 'bulk', packetSize: 64 },
+                { endpointNumber: 2, direction: 'out', type: 'bulk', packetSize: 64 },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const replies = [[0], [0xdd, 0x10, 0x0f, 0x02, 0xff, 0xff, 0xff], Array(7).fill(1), [1]];
+    let read = 0;
+    const device = {
+      vendorId: 0x09fb,
+      productId: 0x6001,
+      opened: false,
+      configuration,
+      configurations: [configuration],
+      open: async () => {
+        device.opened = true;
+        read = 0;
+      },
+      close: async () => {
+        device.opened = false;
+      },
+      claimInterface: async () => {},
+      releaseInterface: async () => {},
+      controlTransferOut: async () => ({ status: 'ok' }),
+      transferOut: async (_endpoint: number, data: Uint8Array) => ({
+        status: 'ok',
+        bytesWritten: data.length,
+      }),
+      transferIn: async () => ({
+        status: 'ok',
+        data: new DataView(Uint8Array.from([0x31, 0x60, ...replies[read++]]).buffer),
+      }),
+    };
+    const usb = Object.assign(new EventTarget(), { requestDevice: async () => device });
+    Object.defineProperty(navigator, 'usb', { value: usb });
+    window.addEventListener('disconnect-other', () =>
+      usb.dispatchEvent(Object.assign(new Event('disconnect'), { device: {} })),
+    );
+    window.addEventListener('disconnect-selected', () =>
+      usb.dispatchEvent(Object.assign(new Event('disconnect'), { device })),
+    );
+  });
+  const image = Buffer.alloc(SAYLINX_RBF_BYTES);
+  const sha256 = createHash('sha256').update(image).digest('hex');
+  await page.route('**/api/saylinx/health', (route) =>
+    route.fulfill({ json: { available: true } }),
+  );
+  await page.route('**/api/saylinx/builds', (route) =>
+    route.fulfill({ json: { id: 'built', status: 'success', stage: 'Готово', sha256 } }),
+  );
+  await page.route('**/api/saylinx/builds/built/artifacts/design.rbf', (route) =>
+    route.fulfill({ body: image }),
+  );
+  await page.goto('/');
+  const hub = page.getByRole('dialog', { name: 'Проекты' });
+  await hub.getByRole('button', { name: /^Saylinx Cyclone IV/ }).click();
+  await hub.getByRole('button', { name: 'Далее' }).click();
+  await hub.getByRole('button', { name: 'Создать проект' }).click();
+  await page.getByRole('tab', { name: 'Подключение', exact: true }).click();
+  await page.getByRole('button', { name: 'Собрать битстрим' }).click();
+  await page.getByRole('button', { name: 'Выбрать USB-Blaster' }).click();
+  const identity = page.getByText('USB-Blaster · JTAG ID 0x020F10DD');
+  const program = page.getByRole('button', { name: 'Загрузить в SRAM' });
+  await expect(identity).toBeVisible();
+  await expect(program).toBeEnabled();
+  await page.evaluate(() => window.dispatchEvent(new Event('disconnect-other')));
+  await expect(program).toBeEnabled();
+  await page.evaluate(() => window.dispatchEvent(new Event('disconnect-selected')));
+  await expect(identity).toHaveCount(0);
+  await expect(program).toBeDisabled();
 });
 
 test('Saylinx hashes after a pause and resumes the restored source when a busy build ends', async ({

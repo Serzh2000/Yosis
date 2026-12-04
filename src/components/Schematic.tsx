@@ -4,7 +4,11 @@ import ELK, { type ElkNode, type ElkPort } from 'elkjs/lib/elk-api.js';
 import elkWorkerUrl from 'elkjs/lib/elk-worker.min.js?url';
 import type { YosysCell, YosysNetlist } from '../../shared/types';
 import { buildGraph, resourceCategory, type GraphNode, type SourceLocation } from '../lib/netlist';
-import { friendlyCellName, getBusTapAnnotation } from '../lib/schematic-labels';
+import {
+  friendlyCellName,
+  getBusTapAnnotation,
+  getHighlightedGraphItems,
+} from '../lib/schematic-labels';
 import { getRtlSymbol, RtlSymbol } from './RtlSymbol';
 import './schematic.css';
 import { t } from '../lib/i18n';
@@ -150,6 +154,10 @@ export function Schematic({
   );
   const nodeMap = useMemo(() => new Map(graph.nodes.map((node) => [node.id, node])), [graph]);
   const edgeMap = useMemo(() => new Map(graph.edges.map((edge) => [edge.id, edge])), [graph]);
+  const highlighted = useMemo(
+    () => getHighlightedGraphItems(graph, highlightedBits),
+    [graph, highlightedBits],
+  );
   const portMap = useMemo(
     () =>
       new Map(graph.nodes.flatMap((node) => node.ports.map((port) => [port.id, port] as const))),
@@ -412,9 +420,7 @@ export function Schematic({
                 portMap.get(data.targetPort),
               );
               const highlight =
-                data.bits.some(
-                  (bit) => typeof bit === 'number' && highlightedBits?.includes(bit),
-                ) ||
+                highlighted.edges.has(data.id) ||
                 activeEdge === edge.id ||
                 data.source === selectedNodeId ||
                 data.target === selectedNodeId;
@@ -471,12 +477,7 @@ export function Schematic({
               if (!node) return null;
               const selected = node.cellName === selectedCell;
               const sourceHighlighted =
-                matchesSource(node.source, highlightedSource) ||
-                node.ports.some((port) =>
-                  port.bits.some(
-                    (bit) => typeof bit === 'number' && highlightedBits?.includes(bit),
-                  ),
-                );
+                matchesSource(node.source, highlightedSource) || highlighted.nodes.has(node.id);
               const navigableSource = node.source.find(
                 (item) => !canNavigateSource || canNavigateSource(item.file),
               );

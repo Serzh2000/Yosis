@@ -361,6 +361,7 @@ test('properties choose the pins and the behaviour a device is built with', () =
   const host = {
     cycle: () => 0,
     out: () => {},
+    after: () => () => {},
     high: () => 0,
   };
   const buzzer = (type: string) => createDevice(partById.get('buzzer')!, { type }, host);

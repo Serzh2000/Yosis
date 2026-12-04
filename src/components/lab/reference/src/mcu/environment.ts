@@ -63,7 +63,7 @@ export const toolInfo: Record<ToolKind, { name: string; radius: number; hint: st
   hand: {
     name: 'Рука',
     radius: 40,
-    hint: 'PIR, препятствие, касание и расстояние для HC-SR04 · ПКМ — повернуть',
+    hint: 'Имитирует движение, касание и преграду. Колесо мыши поворачивает ладонь.',
   },
   water: { name: 'Вода', radius: 35, hint: 'Влага, влажность воздуха и поток через расходомер' },
   shaker: {
@@ -237,7 +237,7 @@ export function toolStrength(kind: ToolKind, distance: number) {
  * HC-SR04 distance to a hand in cm, using the bench scale of 0.25 mm per cm. A module standing on
  * its edge looks along the table, a lying one looks up, so the same hand measures length or height.
  */
-function sonarDistance(
+export function sonarDistance(
   center: { x: number; z: number },
   turn: number,
   upright: boolean,

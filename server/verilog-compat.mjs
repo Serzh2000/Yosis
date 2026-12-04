@@ -236,16 +236,18 @@ export function compatibleProject(
     );
     return { ...file, content: text };
   });
-  // $readmemh("firmware.hex") names its file without a folder, and the vendor's tool looks
-  // for it next to the sources. Memory images kept in a folder are offered at the top as well.
-  const taken = new Set(files.map((file) => file.name));
-  for (const file of [...files]) {
+  // A root alias lets a source find an image in a different folder. If the basename
+  // is ambiguous, leave Yosys to resolve the path relative to the source file.
+  const rootNames = new Set(files.map((file) => file.name.split('/')[0]));
+  /** @type {Map<string, SourceFile | null>} */
+  const images = new Map();
+  for (const file of files) {
+    if (!/\.(hex|mem)$/.test(file.name)) continue;
     const short = file.name.slice(file.name.lastIndexOf('/') + 1);
-    if (/\.(hex|mem)$/.test(file.name) && short !== file.name && !taken.has(short)) {
-      taken.add(short);
-      files.push({ name: short, content: file.content });
-    }
+    images.set(short, images.has(short) ? null : file);
   }
+  for (const [short, file] of images)
+    if (file && !rootNames.has(short)) files.push({ name: short, content: file.content });
   return { ...project, files };
 }
 

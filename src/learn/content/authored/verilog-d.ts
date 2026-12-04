@@ -3,7 +3,7 @@ import { t } from '../../../lib/i18n';
 
 // Глава «Память и такт»: триггеры и регистры. Выход читается после фронта того такта, номер которого
 // указан в случае. Входы меняются в начале такта (stimuli) или в точное время (timedStimuli): фронты
-// clk стоят в моменты 5, 15, 25 … нс, а выход читается через 2,5 нс после фронта.
+// clk стоят в моменты 5, 15, 25 … нс. По умолчанию выход читается через 2,5 нс после фронта.
 
 const src = (...lines: string[]) => lines.join('\n') + '\n';
 const base = { clock: 'clk', periodNs: 10 } as const;
@@ -326,13 +326,16 @@ export const specs: VerilogLessonSpec[] = [
         ...base,
         cycles: 8,
         inputs: { reset: '1', d: '1' },
-        stimuli: [
-          { cycle: 1, inputs: { reset: '0' } },
-          { cycle: 2, inputs: { d: '0' } },
-          { cycle: 3, inputs: { d: '1' } },
-          { cycle: 4, inputs: { reset: '1' } },
-          { cycle: 5, inputs: { d: '0' } },
-          { cycle: 6, inputs: { reset: '0', d: '1' } },
+        stimuli: [],
+        timedStimuli: [
+          { timeNs: 10, inputs: { reset: '0' } },
+          { timeNs: 20, inputs: { d: '0' } },
+          { timeNs: 30, inputs: { d: '1' } },
+          { timeNs: 38, inputs: { reset: '1' } },
+          { timeNs: 39, inputs: { reset: '0' } },
+          { timeNs: 40, inputs: { reset: '1' } },
+          { timeNs: 50, inputs: { d: '0' } },
+          { timeNs: 60, inputs: { reset: '0', d: '1' } },
         ],
       },
       cases: [
@@ -345,6 +348,20 @@ export const specs: VerilogLessonSpec[] = [
         },
         { title: t('Запись 0'), cycle: 2, inputs: { reset: '0', d: '0' }, expected: '0' },
         { title: t('Запись 1'), cycle: 3, inputs: { reset: '0', d: '1' }, expected: '1' },
+        {
+          title: t('Короткий импульс сброса между фронтами'),
+          cycle: 3,
+          timeNs: 38.5,
+          inputs: { reset: '1', d: '1' },
+          expected: '0',
+        },
+        {
+          title: t('Сброс снят между фронтами: q остаётся 0'),
+          cycle: 3,
+          timeNs: 39.5,
+          inputs: { reset: '0', d: '1' },
+          expected: '0',
+        },
         {
           title: t('Сброс при d = 1 стирает единицу'),
           cycle: 4,
@@ -451,28 +468,31 @@ export const specs: VerilogLessonSpec[] = [
         inputs: { reset: '0', en: '1', d: '1' },
         stimuli: [],
         timedStimuli: [
-          { timeNs: 6, inputs: { reset: '1' } },
-          { timeNs: 6.5, inputs: { reset: '0' } },
+          { timeNs: 8, inputs: { reset: '1' } },
+          { timeNs: 9, inputs: { reset: '0' } },
           { timeNs: 11, inputs: { en: '0' } },
           { timeNs: 22, inputs: { reset: '1' } },
           { timeNs: 36, inputs: { reset: '0' } },
         ],
       },
       cases: [
+        { title: t('Запись 1'), cycle: 0, inputs: { reset: '0', en: '1', d: '1' }, expected: '1' },
         {
           title: t('Короткий импульс сброса между фронтами'),
           cycle: 0,
+          timeNs: 8.5,
           inputs: { reset: '1' },
+          expected: '0',
+        },
+        {
+          title: t('Сброс снят между фронтами: q остаётся 0'),
+          cycle: 0,
+          timeNs: 9.5,
+          inputs: { reset: '0' },
           expected: '0',
         },
         { title: t('Разрешение снято, 0 сохранён'), cycle: 1, inputs: { en: '0' }, expected: '0' },
         { title: t('Сброс держится через фронт'), cycle: 2, inputs: { reset: '1' }, expected: '0' },
-        {
-          title: t('Сброс снят между фронтами: q остаётся 0'),
-          cycle: 3,
-          inputs: { reset: '0' },
-          expected: '0',
-        },
         { title: t('Разрешение всё ещё снято'), cycle: 4, inputs: { en: '0' }, expected: '0' },
       ],
       hints: [

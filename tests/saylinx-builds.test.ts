@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { setImmediate, setTimeout } from 'node:timers/promises';
 import { markJob } from '../server/job-retention';
-import { allowsLocalQuartus, SaylinxBuildManager } from '../server/saylinx-builds';
+import { allowsLocalQuartus, quartusIdentity, SaylinxBuildManager } from '../server/saylinx-builds';
 import { SAYLINX_RBF_BYTES } from '../shared/saylinx-programming';
 import { assignSaylinxPin } from '../src/lib/saylinx-pins';
 import { readSaylinxConstraints, saylinxDemo } from '../src/lib/saylinx';
@@ -29,10 +29,13 @@ async function waitFor(check: () => Promise<boolean>) {
 class TestLocalBuilds extends SaylinxBuildManager {
   protected override readonly local = true;
   runs = 0;
+  identity = 'fixture-installation';
 
-  protected override async toolchain() {
-    return this.root;
+  protected override async installation() {
+    return { root: this.root, identity: this.identity };
   }
+
+  protected override async localToolchain() {}
 
   protected override async runTool(_record: unknown, tool: string, args: string[]) {
     this.runs++;
@@ -49,9 +52,11 @@ test('a failed toolchain probe cools down and Quartus can recover without a rest
   class RecoveringBuilds extends SaylinxBuildManager {
     protected override readonly local = true;
     probes = 0;
+    protected override async installation() {
+      return { root: this.root, identity: 'fixture-installation' };
+    }
     protected override async localToolchain() {
       if (++this.probes === 1) throw new Error('temporarily unavailable');
-      return this.root;
     }
   }
   const dir = await mkdtemp(path.join(tmpdir(), 'saylinx-probe-'));
@@ -70,6 +75,48 @@ test('a failed toolchain probe cools down and Quartus can recover without a rest
   assert.equal((await manager.health()).available, true);
   assert.equal((await manager.health()).available, true);
   assert.equal(manager.probes, 2);
+});
+
+test('a Quartus update or a changed device database invalidates a persisted build', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'saylinx-installation-'));
+  const bin = path.join(dir, 'bin64');
+  const family = path.join(dir, 'common', 'devinfo', 'cycloneive');
+  const version = path.join(dir, 'version.txt');
+  const database = path.join(family, 'part.ddb');
+  const manager = new TestLocalBuilds(path.join(dir, 'jobs'), true);
+  t.after(async () => {
+    await manager.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  await mkdir(bin, { recursive: true });
+  await mkdir(family, { recursive: true });
+  for (const tool of ['quartus_sh', 'quartus_map', 'quartus_fit', 'quartus_asm', 'quartus_cpf'])
+    await writeFile(path.join(bin, tool + '.exe'), 'compiler');
+  await writeFile(database, 'original device data');
+  await writeFile(version, 'Version=22.1.0.915');
+
+  const project = structuredClone(saylinxDemo);
+  project.files[0].content += '\n// cache identity test\n';
+  const request = async () => {
+    manager.identity = await quartusIdentity(dir, true);
+    return manager.create(project);
+  };
+  const initial = await request();
+  await waitFor(async () => (await manager.get(initial.id)).status === 'success');
+  assert.equal((await request()).projectHash, initial.projectHash);
+  assert.equal(manager.runs, 2);
+
+  await writeFile(version, 'Version=23.1.0.991');
+  const updated = await request();
+  await waitFor(async () => (await manager.get(updated.id)).status === 'success');
+  assert.notEqual(updated.projectHash, initial.projectHash);
+  assert.equal(manager.runs, 4);
+
+  await writeFile(database, 'updated device data and new timing');
+  const replaced = await request();
+  await waitFor(async () => (await manager.get(replaced.id)).status === 'success');
+  assert.notEqual(replaced.projectHash, updated.projectHash);
+  assert.equal(manager.runs, 6);
 });
 
 test('local Quartus requires a single-user loopback server', async (t) => {

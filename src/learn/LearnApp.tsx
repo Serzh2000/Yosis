@@ -123,7 +123,7 @@ function Lesson({ owner }: { owner: string | null }) {
   const onInsertApplied = useCallback((applied: NonNullable<typeof insert>) => {
     setInsert((pending) => (pending === applied ? null : pending));
   }, []);
-  const [results, setResults] = useState<Record<string, RunResult>>({});
+  const [results, setResults] = useState<Record<string, RunResult | null>>({});
 
   const doneRef = useRef(progress.done);
   doneRef.current = progress.done;
@@ -182,8 +182,11 @@ function Lesson({ owner }: { owner: string | null }) {
   }, [buildMet, page.id, taskDone]);
 
   const onResult = useCallback(
-    (result: RunResult) => {
-      setResults((all) => ({ ...all, [page.id]: result }));
+    (result: RunResult | null) => {
+      setResults((all) =>
+        (all[page.id] ?? null) === result ? all : { ...all, [page.id]: result },
+      );
+      if (!result) return;
       account.recordAttempt({
         bookId: book.id,
         pageId: page.id,
@@ -382,7 +385,7 @@ function DesignDesk({
   done: boolean;
   insert: { pageId: string; code: string } | null;
   onInsertApplied: (insert: { pageId: string; code: string }) => void;
-  onResult: (result: RunResult) => void;
+  onResult: (result: RunResult | null) => void;
 }) {
   const { status, user } = useAccount();
   const owner = user?.id ?? null;

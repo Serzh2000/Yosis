@@ -83,7 +83,7 @@ test('a teacher reset takes precedence over a password change using stale creden
   const token = await store.startSession(user);
   assert.equal(await checkPassword({ salt, hash }, 'secret1'), true);
   await store.setPassword(user, 'temporary2', true);
-  await assert.rejects(store.setPassword(user, 'another3', false, hash), { status: 403 });
+  await assert.rejects(store.changePassword(user, 'another3', hash), { status: 403 });
   assert.equal(store.userForToken(token), undefined);
   assert.equal(user.mustChangePassword, true);
   assert.equal(await checkPassword(user, 'temporary2'), true);
@@ -343,10 +343,12 @@ test('disk failure leaves the published password, session, accounts and progress
   mkdirSync(temp);
   try {
     await assert.rejects(store.setPassword(user, 'changed2', true));
+    await assert.rejects(store.changePassword(user, 'changed2', user.hash));
     await assert.rejects(store.endSession(token));
     await assert.rejects(store.createUser('student', 'Вера', 'vera', 'secret2'));
     await assert.rejects(store.credit(user, 'book', 'page', 'credit'));
     assert.equal(await checkPassword(user, 'secret1'), true);
+    assert.equal(await checkPassword(user, 'changed2'), false);
     assert.equal(store.userForToken(token)?.id, user.id);
     assert.equal(store.findByLogin('vera'), undefined);
     assert.deepEqual(user.books, {});

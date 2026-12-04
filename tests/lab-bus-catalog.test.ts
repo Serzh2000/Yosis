@@ -17,6 +17,7 @@ import { ms } from '../src/lib/lab/bus/base';
 const host: DeviceHost = {
   cycle: () => 0,
   out: () => undefined,
+  after: () => () => {},
   high: () => 0,
 };
 

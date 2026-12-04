@@ -2,6 +2,8 @@ import { BOARD_CLOCK_HZ, Device, type DeviceHost } from '../devices';
 
 /** The part of the laboratory that bidirectional pins need. */
 export interface BusHost extends DeviceHost {
+  /** An ADC input divided by its reference voltage. Undefined means the channel is unwired. */
+  analogInput?(device: Device, pin: string): number | undefined;
   /**
    * Drive an `io` pin of a device: 0 pulls the line low, 1 pushes it high, null lets go (the
    * line is pulled up). `at` schedules the change for a later cycle.

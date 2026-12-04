@@ -1,14 +1,19 @@
-import { lookOf, type PartKind } from './catalog';
+import { lookOf, partCatalog, type PartKind } from './catalog';
 import { HOLE_PITCH } from './breadboard';
 
 /** Position of a pin in two centred rows. The 595 breakout spans seven breadboard pitches. */
 export function splitPin(i: number, count: number, depth: number, kind: PartKind) {
-  const front = Math.ceil(count / 2);
+  const front = kind.startsWith('y:adc-mcp3008:') ? 6 : Math.ceil(count / 2);
   const back = i >= front;
   const n = back ? count - front : front;
   const k = back ? i - front : i;
-  const span = kind === 'shift595' ? 7 * HOLE_PITCH : depth - 5;
+  const span = lookOf(kind) === 'shift595' ? 7 * HOLE_PITCH : depth - 5;
   return { x: (k - (n - 1) / 2) * HOLE_PITCH, z: ((back ? -1 : 1) * span) / 2 };
+}
+
+/** An analog test pin faces up, so mounting keeps the existing digital leads in their holes. */
+export function hasAuxiliaryAnalogPin(kind: PartKind) {
+  return kind.startsWith('y:sensor-') && partCatalog[kind].pins.at(-1) === 'AO';
 }
 
 export const chipPackages: Partial<
@@ -16,6 +21,7 @@ export const chipPackages: Partial<
 > = {
   DS1307: { type: 'SO', sides: 2, pins: 8 },
   LM75: { type: 'SOIC', sides: 2, pins: 8 },
+  AT24C02: { type: 'SOIC', sides: 2, pins: 8 },
 };
 
 export interface ModuleProfile {
