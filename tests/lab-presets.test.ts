@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { resolveConnections } from '../src/components/lab/reference/bridge';
+import { resolveConnections, toProject } from '../src/components/lab/reference/bridge';
+import { breadboardStrip } from '../src/components/lab/reference/shared/breadboard';
+import { mountLinks } from '../src/components/lab/reference/shared/mount';
 import { LED_PINS } from '../src/lib/board-parts';
 import { examples } from '../src/lib/examples';
 import { partById, partPins } from '../src/lib/lab/catalog';
@@ -63,4 +65,28 @@ test('parts of a ready bench stand in a breadboard where they fit', () => {
   assert.ok(board, 'a breadboard');
   const oled = layout.parts.find((part) => part.def === 'oled-ssd1306')!;
   assert.equal(oled.mount?.on, board.uid);
+});
+
+test('the light sensor preset takes CH0 from the strip of its fourth header pin', () => {
+  const layout = examplePreset('adc-light')!;
+  const sensor = layout.parts.find((part) => part.def === 'sensor-light')!;
+  const adc = layout.parts.find((part) => part.def === 'adc-mcp3008')!;
+  const project = toProject(layout);
+  const board = project.parts.find((part) => part.id === sensor.mount?.on);
+  assert.ok(board, 'the light sensor mounts on a breadboard');
+  const leads = mountLinks(project).filter(([pin]) => pin.startsWith(`${sensor.uid}:`));
+  assert.deepEqual(
+    leads.map(([pin]) => pin.split(':')[1]),
+    ['OUT', 'VCC', 'GND', 'AO'],
+  );
+  const hole = leads[3][1];
+  const strip = breadboardStrip(board.value, hole.split(':')[1]).map((pin) => `${board.id}:${pin}`);
+  const net = [...resolveConnections(layout).nets.values()].find((pins) =>
+    pins.includes(`${adc.uid}:CH0`),
+  );
+  assert.ok(net?.includes(hole) && net.includes(`${sensor.uid}:AO`));
+  assert.ok(
+    layout.wires.some((wire) => strip.includes(wire.from) || strip.includes(wire.to)),
+    'a jumper carries the analog signal from the breadboard strip',
+  );
 });

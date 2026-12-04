@@ -4,15 +4,23 @@ import { LED_COLORS, partById, partPins, partSupplyPins } from './catalog';
 import type { Options } from './devices';
 import type { LabLayout, LabPart, LabWire, Turn } from './runtime';
 import { t } from '../../../shared/i18n';
-import { circuitPart, resolveConnections } from '../../components/lab/reference/bridge';
+import { analogSensors } from './analog-sensors';
+import { circuitPart, resolveConnections, toProject } from '../../components/lab/reference/bridge';
+import {
+  breadboardRows,
+  breadboardStrip,
+  parseHole,
+} from '../../components/lab/reference/shared/breadboard';
 import {
   hasSingleRowHeader,
   leadHoles,
   leadOffsets,
+  mountLinks,
 } from '../../components/lab/reference/shared/mount';
-import { freeSpot } from './layout-ops';
+import { dockedHoles } from '../../components/lab/reference/src/mcu/scene/layout';
+import { freeSpot, terminalOwner, terminalPin } from './layout-ops';
 
-export const LAB_LAYOUT_VERSION = 4;
+export const LAB_LAYOUT_VERSION = 5;
 
 const color = (name: string) => LED_COLORS.find((item) => item.label === t(name))!.value;
 const CAPS = { red: '#e5484d', green: '#30a46c', blue: '#3e63dd', yellow: '#f5c518' };
@@ -152,13 +160,13 @@ export function migrateLayout(raw: unknown): LabLayout | null {
     wires,
     ...(docked ? { dock: { on: dock.on as string, column: dock.column as number } } : {}),
   };
-  if (
+  const legacyMounts =
     value.version === undefined ||
     value.version === 1 ||
     value.version === 2 ||
-    value.version === 3
-  )
-    migrateMounts(layout, value.version);
+    value.version === 3;
+  if (legacyMounts) migrateMounts(layout, value.version);
+  if (!flat && (legacyMounts || value.version === 4)) migrateAnalogMounts(layout, legacyMounts);
   // A flat bench is set out again; one in the current format stays as it is.
   return flat ? withSupply(addMissing(layout)) : layout;
 }
@@ -193,6 +201,82 @@ function fitsSr595Better(a: ReturnType<typeof sr595Evidence>, b: ReturnType<type
   return b.power === 0 && b.required === 0 && (a.power > 0 || a.required > 0);
 }
 
+function preserveMountLinks(wires: LabWire[], ids: Set<string>, links: [string, string][]) {
+  for (const [from, to] of links) {
+    if (
+      wires.some(
+        (wire) => (wire.from === from && wire.to === to) || (wire.to === from && wire.from === to),
+      )
+    )
+      continue;
+    let id = `mount-${terminalOwner(from)}-${terminalPin(from)}`;
+    while (ids.has(id)) id += '-';
+    ids.add(id);
+    wires.push({ id, from, to });
+  }
+}
+
+/** AO used to be a separate socket, with only OUT, VCC and GND joined to breadboard strips. */
+function migrateAnalogMounts(layout: LabLayout, legacyMounts: boolean) {
+  const sensors = layout.parts.filter(({ def, mount }) => mount && analogSensors[def]);
+  if (!sensors.length) return;
+  const project = toProject(layout);
+  const boardValues = new Map(
+    project.parts.filter(({ kind }) => kind === 'breadboard').map(({ id, value }) => [id, value]),
+  );
+  const mountedSensors = new Set(sensors.map(({ uid }) => uid));
+  const contacts = new Map(
+    sensors.map((part) => {
+      const { on, hole } = part.mount!;
+      const value = boardValues.get(on);
+      const row = parseHole(hole)?.row;
+      const validRow = row && breadboardRows.includes(row) && (part.turn & 1) === 0;
+      const oldHoles =
+        value !== undefined && (validRow || legacyMounts)
+          ? leadHoles(circuitPart(part), hole, value, [0, 1, 2])
+          : null;
+      return [part.uid, (oldHoles ?? []).map((name) => `${on}:${name}`)];
+    }),
+  );
+  const wired = new Set(layout.wires.flatMap(({ from, to }) => [from, to]));
+  const occupied = new Set([
+    ...wired,
+    ...dockedHoles(project),
+    ...mountLinks(project).flatMap(([lead, hole]) =>
+      mountedSensors.has(terminalOwner(lead)) ? [] : [hole],
+    ),
+    ...[...contacts.values()].flat(),
+  ]);
+  const ids = new Set(layout.wires.map((wire) => wire.id));
+  for (const part of sensors) {
+    const { on, hole } = part.mount!;
+    const value = boardValues.get(on);
+    const old = contacts.get(part.uid)!;
+    const next = value === undefined ? null : leadHoles(circuitPart(part), hole, value);
+    if (
+      value !== undefined &&
+      next?.length === 4 &&
+      old.every((lead, i) => lead === `${on}:${next[i]}`) &&
+      old.length === 3 &&
+      !wired.has(`${part.uid}:AO`)
+    ) {
+      const strip = breadboardStrip(value, next[3]!).map((name) => `${on}:${name}`);
+      if (strip.length && strip.every((terminal) => !occupied.has(terminal))) {
+        occupied.add(`${on}:${next[3]}`);
+        continue;
+      }
+    }
+    preserveMountLinks(
+      layout.wires,
+      ids,
+      old.map((terminal, i) => [`${part.uid}:${['OUT', 'VCC', 'GND'][i]}`, terminal]),
+    );
+    delete part.mount;
+    const nearby = { ...layout, parts: layout.parts.filter((item) => item !== part) };
+    Object.assign(part, freeSpot(nearby, part.def, part.turn));
+  }
+}
+
 function migrateMounts(layout: LabLayout, version: unknown) {
   const unversioned = version === undefined;
   const { parts, wires } = layout;
@@ -201,6 +285,7 @@ function migrateMounts(layout: LabLayout, version: unknown) {
     parts.filter((part) => part.def === 'breadboard').map((part) => [part.uid, part]),
   );
   for (const part of parts) {
+    if (analogSensors[part.def]) continue;
     const seg = unversioned && part.def === 'seg1';
     const ring = version !== 2 && version !== 3 && part.def === 'ring';
     const dip = version !== 3 && part.def === 'dip' && !!part.mount;
@@ -256,21 +341,11 @@ function migrateMounts(layout: LabLayout, version: unknown) {
         seg && partSupplyPins(def, part.opts)[0][2] === 'vcc'
           ? [...oldHoles.slice(0, -2), oldHoles.at(-1)!]
           : oldHoles;
-      for (const [index, pin] of pins.entries()) {
-        const from = `${part.uid}:${pin}`;
-        const to = `${board.uid}:${holes[index]}`;
-        if (
-          wires.some(
-            (wire) =>
-              (wire.from === from && wire.to === to) || (wire.to === from && wire.from === to),
-          )
-        )
-          continue;
-        let id = `mount-${part.uid}-${pin}`;
-        while (ids.has(id)) id += '-';
-        ids.add(id);
-        wires.push({ id, from, to });
-      }
+      preserveMountLinks(
+        wires,
+        ids,
+        pins.map((pin, index) => [`${part.uid}:${pin}`, `${board.uid}:${holes[index]}`]),
+      );
       delete part.mount;
       Object.assign(part, freeSpot(layout, part.def));
     } else if (ring) {

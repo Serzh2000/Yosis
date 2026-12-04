@@ -12,7 +12,7 @@ import {
 } from './breadboard';
 import { lookOf, partCatalog, partPinNames, type PartKind } from './catalog';
 import type { CircuitPart, McuProject } from './mcu';
-import { canMount, hasAuxiliaryAnalogPin, moduleProfiles, splitPin } from './physical';
+import { canMount, moduleProfiles, splitPin } from './physical';
 
 export interface Mount {
   /** Id of the breadboard part. */
@@ -134,7 +134,7 @@ export function leadHoles(
   const singleRow = hasSingleRowHeader(part.kind);
   if (!legacyOffsets && (labDip || splitMountLooks.has(look) || singleRow)) {
     if (rowIndex < 0) return null;
-    const count = partCatalog[part.kind].pins.length - Number(hasAuxiliaryAnalogPin(part.kind));
+    const count = partCatalog[part.kind].pins.length;
     const depth = moduleProfiles[part.kind]?.size[1] ?? moduleProfiles[look]?.size[1] ?? 0;
     const pads = labDip
       ? leadOffsets(part.kind).map(([column, row]) => ({ x: column, z: row * 3 }))

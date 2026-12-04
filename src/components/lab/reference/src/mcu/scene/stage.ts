@@ -62,7 +62,7 @@ import { OutlineRenderer } from './outline';
 import { PinLabels, type LabelPin } from './pin-labels';
 import { physicalPinLabel } from './board-packages';
 import { badgeTexture, glowTexture, setMaxAnisotropy } from './textures';
-import { canMount, hasAuxiliaryAnalogPin } from '../../../shared/physical';
+import { canMount } from '../../../shared/physical';
 import { breadboardStrip } from '../../../shared/breadboard';
 import { buildWire, previewWire, type WireModel } from './wires';
 import { buildTool, type ToolModel } from './tools';
@@ -625,11 +625,9 @@ export class Stage {
       pitch = Math.max(Math.hypot(a.x - b.x, a.y - b.y), Math.hypot(a.x - c.x, a.y - c.y));
     const selectedPart = this.layouts.get(input.selected);
     const printedLeads =
-      pitch >= 20 && selectedPart?.mounted && hasAuxiliaryAnalogPin(selectedPart.part.kind);
+      pitch >= 20 && selectedPart?.mounted && selectedPart.part.kind.startsWith('y:sensor-');
     // At close zoom the printed names of seated leads can be read directly on the PCB.
-    const labels = printedLeads
-      ? pins.filter((pin) => pin.owner !== input.selected || pin.text === 'AO')
-      : pins;
+    const labels = printedLeads ? pins.filter((pin) => pin.owner !== input.selected) : pins;
     this.pinLabels.draw(
       pitch >= 13 ? labels : pitch >= 5 ? labels.filter((pin) => pin.owner === input.selected) : [],
       (p) => this.project(p),

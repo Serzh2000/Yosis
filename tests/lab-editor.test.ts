@@ -20,11 +20,14 @@ import {
   setPartProps,
   turnPart,
 } from '../src/lib/lab/layout-ops';
-import { LEGACY_PARTS, migrateLayout } from '../src/lib/lab/migrate';
+import { benchOverlaps } from '../src/lib/lab/footprints';
+import { LAB_LAYOUT_VERSION, LEGACY_PARTS, migrateLayout } from '../src/lib/lab/migrate';
 import { padTerminal } from '../src/lib/lab/pads';
 import type { LabLayout } from '../src/lib/lab/runtime';
 import { linkStatus } from '../src/lib/lab/wiring';
-import { resolveConnections } from '../src/components/lab/reference/bridge';
+import { resolveConnections, toProject } from '../src/components/lab/reference/bridge';
+import { mountLinks } from '../src/components/lab/reference/shared/mount';
+import { dockedHoles } from '../src/components/lab/reference/src/mcu/scene/layout';
 
 const empty: LabLayout = { parts: [], wires: [] };
 
@@ -166,6 +169,105 @@ test('old single-row breakouts move to explicit jumpers without losing their bre
     assert.equal(resolveConnections(layout).wires.find((wire) => wire.pin === pin)?.fpga, 75, def);
     assert.deepEqual(migrateLayout(layout), layout);
   }
+});
+
+function oldAnalogBench(
+  hole: string,
+  column: number,
+  turn: LabLayout['parts'][number]['turn'] = 0,
+): LabLayout {
+  const step = turn === 2 ? -1 : 1;
+  return {
+    version: 4,
+    parts: [
+      { uid: 'bb', def: 'breadboard', x: 700, y: 500, turn: 0, opts: {} },
+      {
+        uid: 'light',
+        def: 'sensor-light',
+        x: 700,
+        y: 500,
+        turn,
+        opts: { stimulus: 42 },
+        mount: { on: 'bb', hole },
+      },
+    ],
+    wires: [
+      { id: 'out', from: `bb:a${column}`, to: 'board:75' },
+      { id: 'vcc', from: `bb:a${column + step}`, to: 'board:3V3' },
+      { id: 'gnd', from: `bb:a${column + step * 2}`, to: 'board:GND' },
+    ],
+  };
+}
+
+test('a saved analog sensor keeps its mount when the fourth breadboard strip is free', () => {
+  for (const [hole, column, turn, ao] of [
+    ['e10', 10, 0, 'e13'],
+    ['a10', 10, 2, 'a7'],
+  ] as const) {
+    const saved = oldAnalogBench(hole, column, turn);
+    const layout = migrateLayout(saved)!;
+    assert.equal(layout.version, LAB_LAYOUT_VERSION);
+    assert.deepEqual(layout.parts, saved.parts);
+    assert.deepEqual(layout.wires, saved.wires);
+    assert.deepEqual(mountLinks(toProject(layout)).at(-1), ['light:AO', `bb:${ao}`]);
+    assert.deepEqual(migrateLayout(layout), layout);
+  }
+});
+
+test('legacy analog sensors unplug from the bench edge, an existing net, or a direct AO cable', () => {
+  const edge = oldAnalogBench('e28', 28);
+  edge.version = 3;
+  const occupied = oldAnalogBench('e10', 10);
+  occupied.wires.push({ id: 'other-strip', from: 'bb:b13', to: 'board:79' });
+  const direct = oldAnalogBench('e10', 10);
+  direct.parts.push({ uid: 'adc', def: 'adc-mcp3008', x: 2400, y: 500, turn: 0, opts: {} });
+  direct.wires.push({ id: 'adc-input', from: 'adc:CH0', to: 'light:AO', color: '#123456' });
+  for (const saved of [edge, occupied, direct]) {
+    const layout = migrateLayout(saved)!;
+    assert.equal(layout.parts[1].mount, undefined);
+    assert.deepEqual(layout.parts[1].opts, { stimulus: 42 });
+    assert.deepEqual(layout.wires.slice(0, saved.wires.length), saved.wires);
+    const column = Number(saved.parts[1].mount!.hole.slice(1));
+    const jumpers = layout.wires.slice(saved.wires.length);
+    assert.deepEqual(
+      jumpers.map(({ from, to }) => [from, to]),
+      [
+        ['light:OUT', `bb:e${column}`],
+        ['light:VCC', `bb:e${column + 1}`],
+        ['light:GND', `bb:e${column + 2}`],
+      ],
+    );
+    const connections = resolveConnections(layout);
+    assert.deepEqual(connections.shorts, []);
+    assert.equal(connections.wires.find(({ pin }) => pin === 'OUT')?.fpga, 75);
+    assert.deepEqual(benchOverlaps(layout), []);
+    assert.deepEqual(migrateLayout(layout), layout);
+  }
+});
+
+test('analog migration reserves strips already used by mounted parts and the docked board', () => {
+  const mounted = oldAnalogBench('e10', 10);
+  mounted.parts.push({
+    uid: 'led',
+    def: 'led',
+    x: 700,
+    y: 500,
+    turn: 0,
+    opts: {},
+    mount: { on: 'bb', hole: 'a13' },
+  });
+  assert.equal(migrateLayout(mounted)!.parts[1].mount, undefined);
+
+  const docked = oldAnalogBench('e2', 2);
+  docked.dock = { on: 'bb', column: 5 };
+  docked.wires = [];
+  assert.ok(dockedHoles(toProject(docked)).includes('bb:b5'));
+  const moved = migrateLayout(docked)!;
+  assert.equal(moved.parts[1].mount, undefined);
+  assert.deepEqual(
+    moved.wires.map(({ to }) => to),
+    ['bb:e2', 'bb:e3', 'bb:e4'],
+  );
 });
 
 test('a legacy digit keeps its signal wires and the rail selected by its polarity', () => {

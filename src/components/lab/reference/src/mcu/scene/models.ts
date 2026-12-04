@@ -3,13 +3,7 @@
 import * as THREE from 'three';
 import { boardPackages, physicalPinLabel, radioPackage } from './board-packages';
 import type { ModuleVariant } from '../../../shared/pin-layout';
-import {
-  cabledKinds,
-  chipPackages,
-  hasAuxiliaryAnalogPin,
-  pcbColor,
-  moduleProfiles,
-} from '../../../shared/physical';
+import { cabledKinds, chipPackages, pcbColor, moduleProfiles } from '../../../shared/physical';
 import {
   pcbGeometry,
   slottedDiskGeometry,
@@ -32,7 +26,6 @@ import {
   type McuBoardId,
 } from '../../../shared/mcu';
 import {
-  ANALOG_SOCKET_HEIGHT,
   HEADER,
   MALE_BASE,
   PCB,
@@ -166,16 +159,6 @@ export function headers(
   tip.castShadow = true;
   for (const geometry of [...bodies, ...tips]) geometry.dispose();
   group.add(body, tip);
-  return group;
-}
-
-function analogSocket({ x, z }: { x: number; z: number }, base: number) {
-  const group = new THREE.Group();
-  group.name = 'AO';
-  group.add(box(3, ANALOG_SOCKET_HEIGHT, 3, mat('#282d38', 0.55), x, base, z));
-  const socketTop = base + ANALOG_SOCKET_HEIGHT;
-  group.add(box(1.7, 0.02, 1.7, mat('#bd9a61', 0.45, 0.55), x, socketTop, z));
-  group.add(box(1.04, 0.02, 1.04, mat(palette.hole, 0.9), x, socketTop + 0.02, z));
   return group;
 }
 
@@ -3584,13 +3567,10 @@ export function buildPart(layout: PartLayout, carry = false): Model {
       upright ? { y: base + 2, z: pinRow - 1.2 - (layout.top + 12) } : { y: layout.top + 6, z: -2 },
     );
   }
-  const auxiliary = hasAuxiliaryAnalogPin(part.kind) ? localPins.at(-1) : undefined;
-  const headerPins = auxiliary ? localPins.slice(0, -1) : localPins;
   if (layout.mounted || carry) {
     // Floats over the breadboard on its own header pins, which hang long while it is carried.
     group.position.y = MOUNT_LIFT;
-    group.add(headers(headerPins, STANDOFF, 'down', carry ? 12 : 6));
-  } else if (lookOf(part.kind) !== 'ws2812ring') group.add(headers(headerPins, layout.top, 'male'));
-  if (auxiliary) group.add(analogSocket(auxiliary, layout.top));
+    group.add(headers(localPins, STANDOFF, 'down', carry ? 12 : 6));
+  } else if (lookOf(part.kind) !== 'ws2812ring') group.add(headers(localPins, layout.top, 'male'));
   return finish(build);
 }

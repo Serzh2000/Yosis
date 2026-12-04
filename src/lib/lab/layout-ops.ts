@@ -51,9 +51,9 @@ const SEARCH_GAP = 2.5;
  * First place for a new loose part where it stands on nothing: not on the board, not on a
  * breadboard, not on another part. The table is searched in rows, from its far corner.
  */
-export function freeSpot(layout: LabLayout, def: string) {
+export function freeSpot(layout: LabLayout, def: string, turn: Turn = 0) {
   const bodies = [...benchLayout(toProject(layout)).values()].flatMap(partRects);
-  const shape = partLayout(circuitPart({ uid: '', def, x: 0, y: 0, turn: 0, opts: {} }));
+  const shape = partLayout(circuitPart({ uid: '', def, x: 0, y: 0, turn, opts: {} }));
   const board = boardRect(layout);
   const left = Math.min(board.x0, ...bodies.map((body) => body.x0)) - 20,
     top = Math.min(board.z0, ...bodies.map((body) => body.z0)) - 60;
