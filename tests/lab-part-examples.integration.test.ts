@@ -152,6 +152,7 @@ test('HC-SR04 parking waits for a reading and warns continuously at close range'
   assert.equal(lab.devices.get('p2')!.view.frequency, 0);
   part.act('distance', 6);
   run(2_000_000);
+  run(20_000);
   assert.equal(leds(), 3, 'the recorded echo lights both proximity LEDs');
   assert.equal(lab.devices.get('p2')!.view.frequency, 2700);
 });
@@ -160,6 +161,7 @@ test('the IR code example shows the low six bits of a decoded remote command', a
   const { part, leds, run } = await start('ir-code');
   part.act('press', '2');
   run(2_000_000);
+  run(20_000);
   assert.equal(leds(), 0x18, 'button 2 sends command 0x18');
 });
 
