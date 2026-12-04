@@ -1,6 +1,7 @@
 import type { ExampleLesson } from './example-curriculum';
 import type { Example } from './examples';
 import { CLK, LEDS, labExample, type LabPin } from './examples-lab-kit';
+import { analogSensors } from './lab/analog-sensors';
 import { UART_TX_V } from './lab/bus/verilog-cores';
 import { t } from './i18n';
 
@@ -1434,7 +1435,7 @@ ${press('right', 'joy[3]')}
   },
 ];
 
-// ---------- Датчики: одна и та же пара схем подходит каждому цифровому модулю ----------
+// ---------- Датчики: примеры с цифровым выходом OUT ----------
 const SENSORS: [id: string, name: string, hit: string, event: string][] = [
   ['pir', t('Датчик движения'), t('есть движение'), t('проходов')],
   ['reed', t('Геркон'), t('магнит рядом'), t('открываний двери')],
@@ -1467,19 +1468,26 @@ const SENSORS: [id: string, name: string, hit: string, event: string][] = [
   ['soil', t('Датчик влажности почвы'), t('влажно'), t('поливов')],
   ['uv', t('УФ-датчик GUVA-S12SD'), t('есть УФ'), t('вспышек УФ')],
 ];
-for (const [id, name, hit, event] of SENSORS)
+for (const [id, name, hit, event] of SENSORS) {
+  const def = `sensor-${id}`;
+  const analog = analogSensors[def];
+  const output = analog
+    ? 'OUT: 1 выше середины диапазона. Аналоговое напряжение можно измерить на AO.'
+    : `OUT: 1, когда «${hit}».`;
+  const controls = analog
+    ? t(
+        'Меняйте показание в панели датчика. OUT срабатывает выше середины диапазона. AO можно измерить через АЦП.',
+      )
+    : t('Меняйте состояние в панели датчика.');
   recipes.push(
     {
       id: `lab-${id}-alarm`,
-      def: `sensor-${id}`,
+      def,
       title: t('{name}: сигнал с памятью', { name }),
       about: t(`Срабатывание запоминается, пока его не сбросят кнопкой S1.`),
-      intro: [
-        `${name} выдаёт 1, когда «${hit}». Срабатывание может быть коротким, поэтому`,
-        'триггер запоминает его: LED1 горит до сброса кнопкой S1. LED0 показывает датчик сейчас.',
-      ],
+      intro: [output, 'LED0 повторяет OUT. LED1 запоминает тревогу до сброса кнопкой S1.'],
       use: ['clk', 's1', 'leds'],
-      links: [['OUT', 'sense', 'in', `Выход датчика: 1, когда «${hit}»`]],
+      links: [['OUT', 'sense', 'in', output]],
       body: `  reg [1:0] sense_sync = 0;      // датчик не привязан к такту — синхронизируем
   always @(posedge clk) sense_sync <= {sense_sync[0], sense};
   reg alarm = 0;
@@ -1491,27 +1499,22 @@ for (const [id, name, hit, event] of SENSORS)
       objective: t('Запомнить срабатывание детали «{name}» в триггере до ручного сброса.', {
         name,
       }),
-      observe: t(
-        'LED0 горит, пока «{hit}»; LED1 остаётся гореть и после этого, пока не нажата S1.',
-        {
-          hit,
-        },
-      ),
+      observe: `${controls} ${t('LED0 повторяет OUT. LED1 горит до сброса кнопкой S1.')}`,
       experiment: t(
         'Сделайте автоматический сброс через несколько секунд. Включите зуммер по тревоге.',
       ),
     },
     {
       id: `lab-${id}-count`,
-      def: `sensor-${id}`,
+      def,
       title: t('{name}: счётчик срабатываний', { name }),
       about: t(`Схема считает, сколько раз сработал датчик.`),
       intro: [
-        `Считаем события: каждое новое срабатывание («${hit}») прибавляет единицу.`,
+        output,
         'Считается фронт сигнала, поэтому долгое срабатывание — всё равно одно событие.',
       ],
       use: ['clk', 's1', 'leds'],
-      links: [['OUT', 'sense', 'in', `Выход датчика: 1, когда «${hit}»`]],
+      links: [['OUT', 'sense', 'in', output]],
       body: `${press('sense')}
   reg [5:0] count = 0;
   always @(posedge clk)
@@ -1520,14 +1523,13 @@ for (const [id, name, hit, event] of SENSORS)
   assign led_n = ~count;`,
       topic: 'state',
       objective: t('Подсчитать число {event} по фронтам сигнала детали «{name}».', { event, name }),
-      observe: t(
-        `Число на светодиодах растёт на единицу за каждое новое срабатывание; S1 обнуляет его.`,
-      ),
+      observe: `${controls} ${t('Число на светодиодах растёт на единицу за каждое новое срабатывание; S1 обнуляет его.')}`,
       experiment: t(
         'Считайте и начало, и конец срабатывания. Остановите счёт на десяти и зажгите все светодиоды.',
       ),
     },
   );
+}
 
 const pwmSteps = (signal: string) => `${press('s1')}
   reg [1:0] step = 2'd1;

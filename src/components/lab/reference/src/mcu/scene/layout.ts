@@ -59,6 +59,7 @@ export const PCB = 1.6;
 export const STANDOFF = 2;
 export const HEADER = 8.5;
 export const MALE_BASE = 2.5;
+export const ANALOG_SOCKET_HEIGHT = 1.4;
 /** A part never moves closer than this to the table edge, in project units. */
 const LIMIT = { x: 2200, y: 1400 };
 
@@ -371,7 +372,8 @@ export function partLayout(part: CircuitPart, center = partCenter(part), bare = 
   }
   const look = lookOf(part.kind);
   const adapter = !bare && benchAdapterKinds.has(look) && !(look === 'dip' && part.kind !== look);
-  const rowPins = pins.length - Number(hasAuxiliaryAnalogPin(part.kind));
+  const analog = hasAuxiliaryAnalogPin(part.kind);
+  const rowPins = pins.length - Number(analog);
   const top = STANDOFF + PCB,
     y = top + MALE_BASE,
     ends = partCatalog[part.kind].layout === 'ends';
@@ -418,6 +420,17 @@ export function partLayout(part: CircuitPart, center = partCenter(part), bare = 
         : undefined,
     pins: pins.map((pin, i) => {
       if (tactile) return physicalPins[i]!;
+      if (analog && i === rowPins) {
+        // Leave room around the socket for a jumper and keep it off the breadboard header row.
+        const at = turnOffset(width / 2 - 4, depth / 2 - 4, turn);
+        return {
+          terminal: partTerminal(part.id, pin),
+          label: pin,
+          x: center.x + at.x,
+          y: top + ANALOG_SOCKET_HEIGHT,
+          z: center.z + at.z,
+        };
+      }
       const local =
         adapter && lookOf(part.kind) !== 'resistor'
           ? { x: (i - (pins.length - 1) / 2) * PITCH, z: depth / 2 - 2.5 }

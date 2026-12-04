@@ -5,10 +5,14 @@ import { LabManager } from '../server/lab';
 import { examples } from '../src/lib/examples';
 import { labExamples } from '../src/lib/examples-lab';
 import { busMoreExamples } from '../src/lib/examples-lab-bus2';
-import { partExamples } from '../src/lib/examples-lab-parts';
+import { partBenches, partExamples } from '../src/lib/examples-lab-parts';
+import { analogSensors } from '../src/lib/lab/analog-sensors';
 import { PARTS } from '../src/lib/lab/catalog';
 import { examplePreset } from '../src/lib/lab/presets';
 import { BOARD_BUTTONS, BOARD_LEDS, LabRuntime } from '../src/lib/lab/runtime';
+import { effectiveSensorOpts, placeSensorTool } from '../src/lib/lab/sensor-stimuli';
+import { benchLayout } from '../src/components/lab/reference/src/mcu/scene/layout';
+import { toProject } from '../src/components/lab/reference/bridge';
 
 const manager = new LabManager();
 after(() => manager.close());
@@ -33,7 +37,7 @@ async function start(id: string) {
   const button = (pin: number, on: boolean) =>
     lab.devices.get(BOARD_BUTTONS)!.act('set', { pin, on });
   const run = (cycles: number) => lab.advance(cycles, Infinity);
-  return { lab, part, leds, button, run };
+  return { lab, layout, part, leds, button, run };
 }
 
 test('every part of the laboratory has at least two examples with a ready bench', () => {
@@ -51,10 +55,44 @@ test('every part of the laboratory has at least two examples with a ready bench'
   assert.equal(new Set(labExamples.map((example) => example.id)).size, labExamples.length);
 });
 
+const readsSensorOut = (id: string) =>
+  partBenches[id]?.some((part) => part.def.startsWith('sensor-')) === true &&
+  (id.endsWith('-alarm') || id.endsWith('-count'));
+
 test('every part example synthesises for the bench and all its wires carry signals', async () => {
   for (const example of [...partExamples, ...busMoreExamples]) {
+    if (readsSensorOut(example.id)) continue;
     const { run } = await start(example.id);
     run(50_000);
+  }
+});
+
+test('all sensor OUT examples preserve alarm state and count only rising edges', async () => {
+  for (const example of partExamples.filter((example) => readsSensorOut(example.id))) {
+    const { part, leds, button, run } = await start(example.id);
+
+    const model = analogSensors[part.def.id];
+    const activate = (active: boolean) => {
+      if (model) part.act('stimulus', active ? model.max : model.min);
+      else part.act('set', { pin: 0, on: active });
+      run(10);
+    };
+    activate(false);
+    button(0, true);
+    run(10);
+    assert.equal(leds(), 0, `${example.id}: S1 clears it while idle`);
+    button(0, false);
+    run(10);
+
+    const alarm = example.id.endsWith('-alarm');
+    activate(true);
+    assert.equal(leds(), alarm ? 3 : 1, `${example.id}: first activation`);
+    run(10);
+    assert.equal(leds(), alarm ? 3 : 1, `${example.id}: no extra event while held`);
+    activate(false);
+    assert.equal(leds(), alarm ? 2 : 1, `${example.id}: deactivation preserves memory`);
+    activate(true);
+    assert.equal(leds(), alarm ? 3 : 2, `${example.id}: second activation`);
   }
 });
 
@@ -89,6 +127,40 @@ test('the second examples of the protocol parts do what they say', async () => {
     run(3_000_000);
     assert.equal(leds(), 0b100001, 'a good answer and humidity over the limit');
   }
+});
+
+test('the light sensor reaches the FPGA through the preset MCP3008 channel over SPI', async () => {
+  const { lab, layout, leds, run } = await start('adc-light');
+  const light = layout.parts.find((item) => item.def === 'sensor-light')!;
+  const part = lab.devices.get(light.uid)!;
+  const placement = benchLayout(toProject(layout)).get(light.uid)!;
+  run(200_000);
+  assert.equal(leds(), 16, '25% light reaches CH0 through the preset connections');
+  const flashlight = placeSensorTool('flashlight', light.def, placement);
+  part.opts = effectiveSensorOpts(light, placement, [flashlight]);
+  run(200_000);
+  assert.equal(leds(), 63, 'the flashlight increases AO and the SPI reading');
+  part.opts = light.opts;
+  run(200_000);
+  assert.equal(leds(), 16, 'removing the flashlight restores the manual reading');
+});
+
+test('HC-SR04 parking waits for a reading and warns continuously at close range', async () => {
+  const { lab, part, leds, run } = await start('hcsr04-parking');
+  run(50_000);
+  assert.equal(leds(), 0, 'no proximity LEDs before the first echo');
+  assert.equal(lab.devices.get('p2')!.view.frequency, 0);
+  part.act('distance', 6);
+  run(2_000_000);
+  assert.equal(leds(), 3, 'the recorded echo lights both proximity LEDs');
+  assert.equal(lab.devices.get('p2')!.view.frequency, 2700);
+});
+
+test('the IR code example shows the low six bits of a decoded remote command', async () => {
+  const { part, leds, run } = await start('ir-code');
+  part.act('press', '2');
+  run(2_000_000);
+  assert.equal(leds(), 0x18, 'button 2 sends command 0x18');
 });
 
 test('lights, indicators and instruments show what their designs drive', async () => {

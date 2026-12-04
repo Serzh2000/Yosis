@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { BusDevice, BusHost } from '../src/lib/lab/bus/base';
-import { Ds1307 } from '../src/lib/lab/bus/i2c-devices';
+import { Ds1307, Lm75 } from '../src/lib/lab/bus/i2c-devices';
 import { LcdI2c } from '../src/lib/lab/bus/lcd';
 import { Max7219, Mcp3008, Tm1637 } from '../src/lib/lab/bus/serial-devices';
 import { Ssd1306 } from '../src/lib/lab/bus/ssd1306';
-import { HcSr04 } from '../src/lib/lab/bus/sensors';
+import { Dht11, HcSr04 } from '../src/lib/lab/bus/sensors';
 import { partById } from '../src/lib/lab/catalog';
 import { createDevice, type DeviceHost } from '../src/lib/lab/devices';
 import type { LabProbe } from '../src/lib/lab/engine';
@@ -21,6 +21,47 @@ test('HC-SR04 accepts exactly 10 us at 27 MHz and rejects shorter triggers', () 
     sensor.pinChanged(0, 0, 20 + width);
     assert.equal(sensor.measurements, width === 270 ? 1 : 0);
   }
+});
+
+test('HC-SR04 ignores an unpaired fall and closes ECHO even with a damaged saved reading', () => {
+  const echo: [0 | 1, number | undefined][] = [];
+  const sensor = new HcSr04(
+    partById.get('hc-sr04')!,
+    { distance: 'invalid' },
+    {
+      ...host,
+      out: (_device, _pin, level, cycle) => echo.push([level, cycle]),
+    },
+  );
+  sensor.pinChanged(0, 0, 300);
+  assert.equal(sensor.measurements, 0);
+  sensor.pinChanged(0, 1, 310);
+  sensor.pinChanged(0, 0, 580);
+  assert.deepEqual(echo, [
+    [1, 580 + 200 * 27],
+    [0, 580 + (200 + 50 * 58) * 27],
+  ]);
+  assert.equal(sensor.measurements, 1);
+});
+
+test('DHT11 uses a valid default reading when saved sensor values are damaged', () => {
+  const sensor = new Dht11(partById.get('dht11')!, { temp: 'invalid', humidity: null }, host);
+  sensor.pinChanged(0, 0, 0);
+  sensor.pinChanged(0, 1, 486_000);
+  sensor.frame(486_000, 0);
+  assert.deepEqual(sensor.view.frame, [45, 0, 24, 0, 69]);
+});
+
+test('LM75 latches both temperature bytes while the environment changes during a read', () => {
+  const sensor = new Lm75(partById.get('lm75')!, { temp: 25 }, host);
+  sensor.begin();
+  assert.equal(sensor.read(), 25);
+  sensor.opts = { temp: 26.5 };
+  assert.equal(sensor.read(), 0);
+  assert.deepEqual([sensor.read(), sensor.read()], [26, 128]);
+  sensor.opts = { temp: -0.5 };
+  sensor.begin();
+  assert.deepEqual([sensor.read(), sensor.read()], [255, 128]);
 });
 
 test('SSD1306 accepts a command split across I²C transactions and renders controller modes', () => {

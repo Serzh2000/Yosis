@@ -44,7 +44,7 @@ Yosys, nextpnr, Project Apicula and Icarus Verilog.
 ## Two languages, phone and desktop
 
 - **English and Russian.** The switch (`RU` / `EN`) is in the header; without a saved choice
-  the language follows the browser. The whole interface, the courses, all 275 examples and the
+  the language follows the browser. The whole interface, the courses, all 276 examples and the
   server messages are translated. Source code, `.cst` files and the comments inside project
   files stay as written. How it works: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - **Mobile.** Below 768 px the left menu becomes a bottom tab bar, the library and properties of
@@ -96,7 +96,7 @@ agree.
 
 ## Examples
 
-The library has **275 ready projects** with comments in the code, pin assignments and a lesson:
+The library has **276 ready projects** with comments in the code, pin assignments and a lesson:
 the goal, what to watch and what to try changing.
 
 - 108 designs from the first logic function to a teaching processor: adders, counters, state

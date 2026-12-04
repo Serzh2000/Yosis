@@ -13,7 +13,7 @@ import {
   program,
   type LabPin,
 } from './examples-lab-kit';
-import type { BenchPart } from './examples-lab-parts';
+import type { PresetPart } from './lab/presets';
 import { I2C_MASTER_V, LCD4_V } from './lab/bus/verilog';
 import {
   DHT11_READ_V,
@@ -487,11 +487,11 @@ module top #(
 endmodule
 `;
 
-const adcSource = `// АЦП MCP3008: число с потенциометра на светодиодах.
+const adcSource = (input: string) => `${input}
 //
 // АЦП превращает напряжение в десятибитное число 0…1023. Схема всё время повторяет измерение
-// канала 0 и показывает шесть старших бит результата на светодиодах платы: крутите ползунок
-// и читайте двоичное число. Полная шкала 3,3 В — это 63 на шести битах.
+// канала 0 и показывает шесть старших бит результата на светодиодах платы.
+// Полная шкала 3,3 В — это 63 на шести битах.
 module top (
     input  wire clk,
     output wire adc_cs,
@@ -538,6 +538,8 @@ module top (
   wire [8:0] distance_cm;
   wire measured;
   hcsr04 sensor (.clk(clk), .trig(trig), .echo(echo), .distance_cm(distance_cm), .done(measured));
+  reg has_distance = 0;
+  always @(posedge clk) if (measured) has_distance <= 1;
 
   // Период гудков: 2^14 тактов на каждый сантиметр (на 100 см — около 60 мс).
   reg [22:0] timer = 0;
@@ -545,8 +547,8 @@ module top (
   always @(posedge clk) timer <= (timer >= period) ? 23'd0 : timer + 1'b1;
   wire near = distance_cm < 9'd10;
   wire far = distance_cm > 9'd150;
-  assign beep = !far && (near || timer < {1'b0, period[22:1]});   // гудок — половина периода
-  assign led_n = {4'b1111, ~near, ~(distance_cm < 9'd30)};
+  assign beep = has_distance && !far && (near || timer < {1'b0, period[22:1]});
+  assign led_n = {4'b1111, ~(has_distance && near), ~(has_distance && distance_cm < 9'd30)};
 endmodule
 `;
 
@@ -743,7 +745,22 @@ export const busMoreExamples: Example[] = [
     'adc-binary',
     t('АЦП MCP3008: число на светодиодах'),
     `${t('Шесть старших бит измерения показаны в двоичном виде.')} ${BENCH}`,
-    [top(adcSource), { name: 'mcp3008_read.v', content: MCP3008_READ_V }],
+    [
+      top(adcSource('// АЦП MCP3008: меняйте положение встроенного потенциометра на канале 0.')),
+      { name: 'mcp3008_read.v', content: MCP3008_READ_V },
+    ],
+    [CLK, ...ADC_PINS, ...LEDS()],
+  ),
+  labExample(
+    'adc-light',
+    t('Датчик освещённости: напряжение через АЦП MCP3008'),
+    t(
+      'На стенде: AO датчика подключён к CH0 АЦП. Запустите схему и измените освещённость вручную или поднесите Фонарик. Светодиоды покажут шесть старших бит измерения.',
+    ),
+    [
+      top(adcSource('// Датчик освещённости: подключите AO к CH0 АЦП и меняйте освещённость.')),
+      { name: 'mcp3008_read.v', content: MCP3008_READ_V },
+    ],
     [CLK, ...ADC_PINS, ...LEDS()],
   ),
   labExample(
@@ -790,7 +807,7 @@ export const busMoreExamples: Example[] = [
 ];
 
 const i2c = { SDA: 75, SCL: 80 };
-export const busMoreBenches: Record<string, BenchPart[]> = {
+export const busMoreBenches: Record<string, PresetPart[]> = {
   'oled-checker': [{ def: 'oled-ssd1306', x: 330, pins: i2c }],
   'lcd-i2c-cursor': [{ def: 'lcd-i2c', x: 330, pins: i2c }],
   'lcd-direct-marquee': [
@@ -812,6 +829,14 @@ export const busMoreBenches: Record<string, BenchPart[]> = {
       opts: { value: 640 },
       pins: { CS: 75, CLK: 80, DIN: 42, DOUT: 41 },
     },
+  ],
+  'adc-light': [
+    {
+      def: 'adc-mcp3008',
+      x: 220,
+      pins: { CS: 75, CLK: 80, DIN: 42, DOUT: 41, CH0: 'light' },
+    },
+    { def: 'sensor-light', x: 520, opts: { stimulus: 25 }, pins: { AO: 'light' } },
   ],
   'hcsr04-parking': [
     { def: 'hc-sr04', x: 220, opts: { distance: 60 }, pins: { TRIG: 75, ECHO: 80 } },
@@ -916,7 +941,18 @@ export const busMoreLessons: Record<string, Lesson> = {
     t('Прочитать АЦП по SPI и показать результат двоичным числом.'),
     ['adc-pwm'],
     t('Ползунок потенциометра меняет число на светодиодах от 0 до 63.'),
-    t('Покажите младшие шесть бит и объясните, почему они «дрожат» сильнее. Прочитайте канал 1.'),
+    t(
+      'Покажите младшие шесть бит. Затем прочитайте канал 1 и подключите к нему аналоговый датчик.',
+    ),
+  ),
+  'adc-light': lesson(
+    'interfaces',
+    t('Измерить напряжение с AO датчика и получить числовой результат по SPI.'),
+    ['adc-binary'],
+    t(
+      'При освещённости 25 % светодиоды показывают 16, при 100 % — 63. Уберите Фонарик, чтобы вернуть ручное значение.',
+    ),
+    t('Подключите AO другого датчика к CH0 и сравните его показания.'),
   ),
   'hcsr04-parking': lesson(
     'interfaces',

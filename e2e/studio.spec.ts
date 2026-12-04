@@ -582,7 +582,7 @@ for (const width of [1024, 1366]) {
     expect(grid?.height).toBeGreaterThan(768 / 2);
     await expect(dialog.getByRole('button', { name: 'Выбрать этот пример' })).toBeInViewport();
     await dialog.getByRole('button', { name: /^Все уровни/ }).click();
-    await expect(dialog.locator('.example-card')).toHaveCount(275);
+    await expect(dialog.locator('.example-card')).toHaveCount(276);
     await dialog.getByRole('button', { name: 'К выбору начала', exact: true }).click();
     await expect(dialog.getByRole('button', { name: /^Из логических элементов/ })).toBeVisible();
     await page.keyboard.press('Shift+Tab');

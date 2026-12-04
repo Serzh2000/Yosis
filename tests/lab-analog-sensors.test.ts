@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { LabDesign, LabPort } from '../shared/lab';
 import type { Project } from '../shared/types';
 import { partById, partPins } from '../src/lib/lab/catalog';
+import { replugWire } from '../src/lib/lab/layout-ops';
 import { LabRuntime, type LabLayout, type LabPart } from '../src/lib/lab/runtime';
 import { withSupply } from '../src/lib/lab/supply';
 
@@ -149,4 +150,23 @@ test('legacy ADC potentiometer works on an unwired channel and ignores unpowered
   assert.equal(invalid.wireState('ao-fpga'), 'analog');
   assert.equal(invalid.analogVoltage('adc:CH0'), undefined);
   assert.equal(readAdc(invalid, 0), 0);
+});
+
+test('replugging a sensor restores the CH0 potentiometer and moves its signal to the new channel', () => {
+  const layout = makeBench();
+  layout.wires.push(wire('analog', 'light:AO', 'adc:CH0'));
+  const setup = new LabRuntime(design, project, layout);
+  assert.equal(readAdc(setup, 0), 1023);
+
+  const moved = replugWire(layout, 'analog', 'to', 'adc:CH7');
+  const rerouted = new LabRuntime(design, project, moved);
+  assert.equal(readAdc(rerouted, 0), 718);
+  assert.equal(readAdc(rerouted, 7), 1023);
+
+  moved.parts.push(part('rain', 'sensor-rain'));
+  moved.wires.push(wire('conflict', 'rain:AO', 'adc:CH7'));
+  const shorted = new LabRuntime(design, project, withSupply(moved));
+  assert.equal(shorted.wireState('analog'), 'analog');
+  assert.equal(shorted.wireState('conflict'), 'analog');
+  assert.equal(readAdc(shorted, 7), 0);
 });

@@ -15,8 +15,8 @@ export interface WireModel {
 function housing(at: Vec3, color: string) {
   const group = new THREE.Group();
   group.position.set(at.x, at.y, at.z);
-  group.add(box(2.45, HOUSING - 2.4, 2.45, mat('#24272f', 0.5)));
-  group.add(box(2.6, 2.4, 2.6, mat(color, 0.42), 0, HOUSING - 2.4));
+  group.add(box(2.2, HOUSING - 2.4, 2.2, mat('#24272f', 0.5)));
+  group.add(box(2.3, 2.4, 2.3, mat(color, 0.42), 0, HOUSING - 2.4));
   return group;
 }
 /** Tube along the jumper arch with a Dupont housing at each end. */

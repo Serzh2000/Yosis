@@ -32,6 +32,7 @@ import {
   type McuBoardId,
 } from '../../../shared/mcu';
 import {
+  ANALOG_SOCKET_HEIGHT,
   HEADER,
   MALE_BASE,
   PCB,
@@ -165,6 +166,16 @@ export function headers(
   tip.castShadow = true;
   for (const geometry of [...bodies, ...tips]) geometry.dispose();
   group.add(body, tip);
+  return group;
+}
+
+function analogSocket({ x, z }: { x: number; z: number }, base: number) {
+  const group = new THREE.Group();
+  group.name = 'AO';
+  group.add(box(3, ANALOG_SOCKET_HEIGHT, 3, mat('#282d38', 0.55), x, base, z));
+  const socketTop = base + ANALOG_SOCKET_HEIGHT;
+  group.add(box(1.7, 0.02, 1.7, mat('#bd9a61', 0.45, 0.55), x, socketTop, z));
+  group.add(box(1.04, 0.02, 1.04, mat(palette.hole, 0.9), x, socketTop + 0.02, z));
   return group;
 }
 
@@ -3486,6 +3497,10 @@ export function buildPart(layout: PartLayout, carry = false): Model {
     return finish(build);
   }
   const profile = moduleProfiles[part.kind];
+  const isSoil = lookOf(part.kind) === 'soil';
+  // The narrow soil PCB overlaps the roots of the two probes at z = -1.
+  const slabDepth = isSoil ? layout.depth / 2 + 2 : layout.depth;
+  const slabZ = (layout.depth - slabDepth) / 2;
   // A module only has the indicators and mounting holes belonging to that package.
   const holes = (profile?.holes ?? []).filter(
     ([x, z]) =>
@@ -3499,7 +3514,7 @@ export function buildPart(layout: PartLayout, carry = false): Model {
   );
   const pads = localPins.map((pin, i) => ({
     x: pin.x + layout.width / 2,
-    z: pin.z + layout.depth / 2,
+    z: pin.z - slabZ + slabDepth / 2,
     label: lookOf(part.kind) === 'resistor' ? undefined : partPinNames(part)[i],
     // Printed towards the middle of the board, away from the edge the header sits on.
     labelSide: (pin.z > 0 ? -1 : 1) as -1 | 1,
@@ -3525,30 +3540,28 @@ export function buildPart(layout: PartLayout, carry = false): Model {
         weight: 600,
       }
     : null;
-  const texture = paintPcb(layout.width, layout.depth, {
-    base: pcbColor(lookOf(part.kind)),
+  const texture = paintPcb(layout.width, slabDepth, {
+    base: isSoil ? '#246749' : pcbColor(lookOf(part.kind)),
     trace: 'rgba(160,180,220,.28)',
     seed: [...lookOf(part.kind)].reduce((sum, char) => sum + char.charCodeAt(0), 0),
-    shadows: build.shadows,
+    shadows: isSoil
+      ? build.shadows.map((area) => ({ ...area, z: area.z - 2 * slabZ }))
+      : build.shadows,
     pads,
     labels: marking ? [marking] : [],
   });
-  if (lookOf(part.kind) === 'soil') {
-    texture.dispose();
-    holder.add(box(18, PCB, 12, mat('#246749'), 0, STANDOFF, 7));
-  } else
-    holder.add(
-      pcbSlab(
-        layout.width,
-        layout.depth,
-        texture,
-        palette.pcbEdge,
-        false,
-        lookOf(part.kind) === 'ws2812ring',
-        holes,
-      ),
-    );
-  if (lookOf(part.kind) !== 'ws2812ring' && lookOf(part.kind) !== 'soil')
+  const slab = pcbSlab(
+    layout.width,
+    slabDepth,
+    texture,
+    palette.pcbEdge,
+    false,
+    lookOf(part.kind) === 'ws2812ring',
+    holes,
+  );
+  slab.position.z = slabZ;
+  holder.add(slab);
+  if (lookOf(part.kind) !== 'ws2812ring' && !isSoil)
     mountingRims(holder, layout.width, layout.depth, layout.top + 0.02, holes);
   const pinRow = localPins[0]?.z ?? layout.depth / 2;
   if (upright) {
@@ -3571,16 +3584,13 @@ export function buildPart(layout: PartLayout, carry = false): Model {
       upright ? { y: base + 2, z: pinRow - 1.2 - (layout.top + 12) } : { y: layout.top + 6, z: -2 },
     );
   }
+  const auxiliary = hasAuxiliaryAnalogPin(part.kind) ? localPins.at(-1) : undefined;
+  const headerPins = auxiliary ? localPins.slice(0, -1) : localPins;
   if (layout.mounted || carry) {
     // Floats over the breadboard on its own header pins, which hang long while it is carried.
     group.position.y = MOUNT_LIFT;
-    const auxiliary = hasAuxiliaryAnalogPin(part.kind) ? localPins.at(-1) : undefined;
-    group.add(
-      headers(auxiliary ? localPins.slice(0, -1) : localPins, STANDOFF, 'down', carry ? 12 : 6),
-    );
-    if (auxiliary) group.add(headers([auxiliary], layout.top, 'male'));
-  } else {
-    if (lookOf(part.kind) !== 'ws2812ring') group.add(headers(localPins, layout.top, 'male'));
-  }
+    group.add(headers(headerPins, STANDOFF, 'down', carry ? 12 : 6));
+  } else if (lookOf(part.kind) !== 'ws2812ring') group.add(headers(headerPins, layout.top, 'male'));
+  if (auxiliary) group.add(analogSocket(auxiliary, layout.top));
   return finish(build);
 }

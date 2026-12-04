@@ -136,6 +136,18 @@ export const examples: Record<string, string> = {
     'The potentiometer slider changes the number on the LEDs from 0 to 63.',
   'Покажите младшие шесть бит и объясните, почему они «дрожат» сильнее. Прочитайте канал 1.':
     'Show the lower six bits and explain why they "jitter" more. Read channel 1.',
+  'Покажите младшие шесть бит. Затем прочитайте канал 1 и подключите к нему аналоговый датчик.':
+    'Show the lower six bits. Then read channel 1 and connect an analog sensor to it.',
+  'Датчик освещённости: напряжение через АЦП MCP3008':
+    'Light sensor: voltage through an MCP3008 ADC',
+  'На стенде: AO датчика подключён к CH0 АЦП. Запустите схему и измените освещённость вручную или поднесите Фонарик. Светодиоды покажут шесть старших бит измерения.':
+    'On the bench: the sensor AO is connected to ADC CH0. Run the design and set the light level manually or bring the flashlight close. The LEDs show the top six bits of the measurement.',
+  'Измерить напряжение с AO датчика и получить числовой результат по SPI.':
+    'Measure voltage at the sensor AO and read it as a number over SPI.',
+  'При освещённости 25 % светодиоды показывают 16, при 100 % — 63. Уберите Фонарик, чтобы вернуть ручное значение.':
+    'At 25% light, the LEDs show 16. At 100%, they show 63. Remove the flashlight to return to the manual setting.',
+  'Подключите AO другого датчика к CH0 и сравните его показания.':
+    'Connect another sensor’s AO to CH0 and compare the readings.',
   'Превратить измеренное расстояние в частоту гудков парковочного датчика.':
     'Turn the measured distance into the beep rate of a parking sensor.',
   'С уменьшением расстояния гудки учащаются, ближе 10 см звук непрерывный; дальше 150 см тишина.':
@@ -743,6 +755,11 @@ export const examples: Record<string, string> = {
     'The trigger event is remembered until it is reset with button S1.',
   'Запомнить срабатывание детали «{name}» в триггере до ручного сброса.':
     'Remember the trigger event of the "{name}" part in a flip-flop until a manual reset.',
+  'Меняйте показание в панели датчика. OUT срабатывает выше середины диапазона. AO можно измерить через АЦП.':
+    'Change the reading in the sensor panel. OUT goes high above the midpoint of the range. Connect AO to an ADC to measure the voltage.',
+  'Меняйте состояние в панели датчика.': 'Change the state in the sensor panel.',
+  'LED0 повторяет OUT. LED1 горит до сброса кнопкой S1.':
+    'LED0 follows OUT. LED1 stays on until you press S1 to reset it.',
   'LED0 горит, пока «{hit}»; LED1 остаётся гореть и после этого, пока не нажата S1.':
     'LED0 is lit while "{hit}"; LED1 stays lit afterwards until S1 is pressed.',
   'Сделайте автоматический сброс через несколько секунд. Включите зуммер по тревоге.':

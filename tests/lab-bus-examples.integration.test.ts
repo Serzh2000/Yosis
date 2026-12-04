@@ -62,7 +62,7 @@ const shown = (device: Device) =>
     .join('');
 
 test('the example library has the protocol examples, each with a ready bench and a lesson', () => {
-  assert.equal(labExamples.length, 167);
+  assert.equal(labExamples.length, 168);
   for (const example of labExamples) {
     assert.ok(examples.includes(example), example.id);
     assert.ok(examplePreset(example.id), `${example.id}: bench`);
@@ -208,6 +208,9 @@ test('WS2812 rainbow: eight dim colours that move along the strip', async () => 
 test('HC-SR04 on the TM1637: the design shows the distance set on the part', async () => {
   const { lab, device, leds } = await start('hcsr04-display');
   const display = device('p2');
+  lab.advance(100_000, Infinity);
+  assert.equal(shown(display), '    ', 'the display waits for the first echo');
+  assert.ok(leds().every((level) => level < 0.1));
   until(lab, () => shown(display) === '  60', 6_000_000, 'the distance 60 showing');
   // 60 cm: the proximity scale lights LED0..LED3.
   assert.ok(leds()[0] > 0.9 && leds()[3] > 0.9 && leds()[4] < 0.1, leds().join(' '));

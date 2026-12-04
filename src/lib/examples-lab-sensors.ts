@@ -224,7 +224,7 @@ const hcsr04Source = () => `// Дальномер HC-SR04 на индикато�
 // на echo: 58 мкс на каждый сантиметр. Расстояние в сантиметрах разбивается на сотни, десятки
 // и единицы и выводится на четырёхразрядный индикатор (первый разряд пустой).
 // Светодиоды — шкала близости: чем ближе предмет, тем больше их горит (0 — горит).
-// Расстояние задаёт ползунок на детали. ВАЖНО: echo у настоящего HC-SR04 выдаёт 5 В, а вход
+// Меняйте расстояние в панели датчика или направьте Руку в луч. На настоящем HC-SR04 echo выдаёт 5 В, а вход
 // FPGA рассчитан на 3,3 В — между ними нужен делитель из двух резисторов.
 module top (
     input  wire clk,
@@ -237,23 +237,26 @@ module top (
   wire [8:0] distance_cm;
   wire measured;
   hcsr04 sensor (.clk(clk), .trig(trig), .echo(echo), .distance_cm(distance_cm), .done(measured));
+  reg has_distance = 0;
+  always @(posedge clk) if (measured) has_distance <= 1;
 
   // Раскладываем расстояние на цифры; 15 (0xF) гасит разряд, чтобы не было нулей слева.
-  wire [3:0] hundreds = distance_cm / 100;
-  wire [3:0] tens = (distance_cm / 10) % 10;
-  wire [3:0] ones = distance_cm % 10;
+  wire [3:0] hundreds = distance_cm / 9'd100;
+  wire [8:0] below_hundred = distance_cm - hundreds * 9'd100;
+  wire [3:0] tens = below_hundred / 9'd10;
+  wire [3:0] ones = below_hundred - tens * 9'd10;
   wire [3:0] shown_hundreds = hundreds == 0 ? 4'hF : hundreds;
   wire [3:0] shown_tens = (hundreds == 0 && tens == 0) ? 4'hF : tens;
 
   tm1637_show show (
-    .clk(clk), .digits({4'hF, shown_hundreds, shown_tens, ones}), .colon(1'b0),
+    .clk(clk), .digits(has_distance ? {4'hF, shown_hundreds, shown_tens, ones} : 16'hFFFF), .colon(1'b0),
     .dio(tm_dio), .tclk(tm_clk)
   );
 
-  assign led_n = {
+  assign led_n = has_distance ? {
     ~(distance_cm < 25), ~(distance_cm < 50), ~(distance_cm < 75),
     ~(distance_cm < 100), ~(distance_cm < 125), ~(distance_cm < 150)
-  };
+  } : 6'b111111;
 endmodule
 `;
 

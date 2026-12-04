@@ -38,3 +38,23 @@ test('manual sensor settings survive temporary tools and can be undone', async (
   await expect(card.getByText('С воздействием: 90 %')).toBeVisible();
   await expect(humidity).toHaveValue('64');
 });
+
+test('the light sensor and MCP3008 example opens as a runnable bench', async ({ page }) => {
+  await page.goto('/');
+  const projects = page.getByRole('dialog', { name: 'Проекты' });
+  await projects.getByRole('button', { name: /^На основе примера/ }).click();
+  await projects.getByRole('button', { name: /^Все уровни/ }).click();
+  const exampleTitle = 'Датчик освещённости: напряжение через АЦП MCP3008';
+  await projects.getByLabel('Найти пример').fill(exampleTitle);
+  await projects.getByRole('button', { name: new RegExp(exampleTitle) }).click();
+  await projects.getByRole('button', { name: 'Выбрать этот пример' }).click();
+  await projects.getByRole('button', { name: 'Далее', exact: true }).click();
+  await projects.getByRole('button', { name: 'Создать проект', exact: true }).click();
+  await page.getByRole('tab', { name: 'Лаборатория', exact: true }).click();
+  const lab = page.getByRole('region', { name: 'Лаборатория' }).last();
+  await expect(lab.getByRole('status').filter({ hasText: 'Время на плате' })).toBeVisible({
+    timeout: 60000,
+  });
+  await expect(lab.getByRole('alert')).toHaveCount(0);
+  await expect(lab.getByRole('application', { name: /Монтажный стол/ })).toBeVisible();
+});

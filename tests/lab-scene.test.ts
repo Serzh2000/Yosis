@@ -5,12 +5,17 @@ import { disposeBoardMarks } from '../src/components/lab/reference/src/mcu/scene
 import { circuitPart, resolveConnections, toProject } from '../src/components/lab/reference/bridge';
 import { liveOf } from '../src/components/lab/reference/live';
 import {
+  ANALOG_SOCKET_HEIGHT,
+  MOUNT_LIFT,
+  PITCH,
   boardLayout,
   benchLayout,
   dockedHoles,
   dockShift,
   partLayout,
   terminalSpots,
+  turnOffset,
+  wireSeat,
 } from '../src/components/lab/reference/src/mcu/scene/layout';
 import { canMount, moduleProfiles } from '../src/components/lab/reference/shared/physical';
 import { leadHoles, mountLinks } from '../src/components/lab/reference/shared/mount';
@@ -18,6 +23,7 @@ import { partCatalog } from '../src/components/lab/reference/shared/catalog';
 import { buildPart } from '../src/components/lab/reference/src/mcu/scene/models';
 import { segmentScreen } from '../src/components/lab/reference/src/mcu/scene/textures';
 import { addPart } from '../src/lib/lab/layout-ops';
+import { analogSensors } from '../src/lib/lab/analog-sensors';
 import { migrateLayout } from '../src/lib/lab/migrate';
 import { boardRect, meets, overlaps, rectOf } from '../src/lib/lab/footprints';
 import { BOARD_CLOCK_HZ } from '../src/lib/lab/devices';
@@ -495,24 +501,73 @@ test('ADC silkscreen uses MCP3008 and retains its SPI pins', () => {
   assert.notEqual(pins[0]!.z, pins.at(-1)!.z);
 });
 
-test('a mounted analog sensor retains its legacy holes and has a separate AO contact', () => {
+test('each analog sensor keeps its plugged leads and puts AO on a separate low socket', () => {
   const board = part('breadboard', { columns: 63 }, 'bb');
-  const sensor = { ...part('sensor-light'), mount: { on: 'bb', hole: 'e61' } };
-  const project = toProject({ parts: [board, sensor], wires: [] });
-  assert.deepEqual(mountLinks(project), [
-    ['sensor-light:OUT', 'bb:e61'],
-    ['sensor-light:VCC', 'bb:e62'],
-    ['sensor-light:GND', 'bb:e63'],
-  ]);
-  const mounted = benchLayout(project).get(sensor.uid)!;
-  assert.ok(mounted.mounted);
-  assert.deepEqual(
-    mounted.contacts?.map((pin) => pin.label),
-    ['OUT', 'VCC', 'GND'],
+  const directions = [
+    { turn: 0, holes: ['e61', 'e62', 'e63'] },
+    { turn: 2, holes: ['e3', 'e2', 'e1'] },
+  ] as const;
+  for (const def of Object.keys(analogSensors)) {
+    for (const { turn, holes } of directions) {
+      const sensor = { ...part(def), turn, mount: { on: 'bb', hole: holes[0] } };
+      const project = toProject({ parts: [board, sensor], wires: [] });
+      const digital = ['OUT', 'VCC', 'GND'];
+      assert.deepEqual(
+        mountLinks(project),
+        digital.map((pin, i) => [`${def}:${pin}`, `bb:${holes[i]}`]),
+        `${def} turn ${turn}`,
+      );
+      const layouts = benchLayout(project);
+      const placed = layouts.get(sensor.uid)!;
+      assert.ok(placed.mounted);
+      assert.deepEqual(
+        placed.contacts?.map((pin) => pin.label),
+        digital,
+      );
+      const spots = terminalSpots(project, layouts);
+      const ao = spots.get(`${def}:AO`)!;
+      const ground = spots.get(`${def}:GND`)!;
+      assert.ok(Math.hypot(ao.x - ground.x, ao.z - ground.z) > PITCH);
+      assert.ok(Math.abs(ao.y - (placed.top + MOUNT_LIFT + ANALOG_SOCKET_HEIGHT)) < 1e-6);
+      assert.equal(wireSeat(ao).y, ao.y);
+    }
+    for (const turn of [0, 1, 2, 3] as const) {
+      const loose = partLayout(circuitPart({ ...part(def), turn }));
+      const looseAo = loose.pins.at(-1)!;
+      const offset = turnOffset(loose.width / 2 - 4, loose.depth / 2 - 4, turn);
+      assert.equal(looseAo.label, 'AO');
+      assert.equal(looseAo.y, loose.top + ANALOG_SOCKET_HEIGHT);
+      assert.equal(looseAo.x, loose.center.x + offset.x);
+      assert.equal(looseAo.z, loose.center.z + offset.z);
+    }
+  }
+});
+
+test('the mounted KY-028 wire seats on the rendered AO socket', (t) => {
+  const context = new Proxy(
+    { measureText: () => ({ width: 1 }), createLinearGradient: () => ({ addColorStop() {} }) },
+    { get: (target, key) => Reflect.get(target, key) ?? (() => {}) },
   );
-  const spots = terminalSpots(project);
-  const ao = spots.get('sensor-light:AO');
-  assert.ok(ao && ao.y > spots.get('sensor-light:GND')!.y);
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ getContext: () => context }) },
+  });
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'));
+  const board = part('breadboard', { columns: 63 }, 'bb');
+  const sensor = { ...part('sensor-heat'), turn: 2 as const, mount: { on: 'bb', hole: 'e39' } };
+  const project = toProject({ parts: [board, sensor], wires: [] });
+  const layout = benchLayout(project).get(sensor.uid)!;
+  assert.ok(layout.mounted);
+  const model = buildPart(layout);
+  t.after(() => model.dispose());
+  model.group.updateMatrixWorld(true);
+  const socket = model.group.getObjectByName('AO')!;
+  const body = new THREE.Box3().setFromObject(socket.children[0]!);
+  const seat = wireSeat(layout.pins.find((pin) => pin.label === 'AO')!);
+  const center = body.getCenter(new THREE.Vector3());
+  assert.ok(Math.abs(center.x - seat.x) < 1e-6);
+  assert.ok(Math.abs(center.z - seat.z) < 1e-6);
+  assert.ok(Math.abs(body.max.y - seat.y) < 1e-6);
 });
 
 test('the EEPROM board and the chip on it are both marked AT24C02', (t) => {

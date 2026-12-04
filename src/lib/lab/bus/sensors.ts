@@ -1,15 +1,21 @@
 import { BusDevice, option, ms, us } from './base';
 import { t } from '../../../../shared/i18n';
 
+function reading(value: unknown, fallback: number, min: number, max: number) {
+  const numeric = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
+  return Number.isFinite(numeric) ? Math.max(min, Math.min(max, numeric)) : fallback;
+}
+
 /**
  * HC-SR04 ultrasonic ranger. A TRIG pulse of at least 10 us makes it send a burst; ECHO then
  * stays high for the round trip, 58 us per centimetre. Pin order: TRIG, ECHO.
  */
 export class HcSr04 extends BusDevice {
-  private rose = 0;
+  private rose: number | null = null;
   private busyUntil = 0;
   measurements = 0;
   protected reset() {
+    this.rose = this.probes[0]?.level ? this.now : null;
     this.host.out(this, 1, 0);
   }
   protected edge(_pin: number, level: 0 | 1, cycle: number) {
@@ -17,21 +23,25 @@ export class HcSr04 extends BusDevice {
       this.rose = cycle;
       return;
     }
-    if (cycle - this.rose < us(10) || cycle < this.busyUntil) return;
-    const distance = Math.max(2, Math.min(400, option(this.opts, 'distance', 50)));
+    const rose = this.rose;
+    this.rose = null;
+    if (rose === null || cycle - rose < us(10) || cycle < this.busyUntil) return;
     const begin = cycle + us(200);
-    const end = begin + us(distance * 58);
+    const end = begin + us(this.distance(this.opts.distance) * 58);
     this.host.out(this, 1, 1, begin);
     this.host.out(this, 1, 0, end);
     this.busyUntil = end;
     this.measurements++;
   }
+  private distance(value: unknown) {
+    return reading(value, 50, 2, 400);
+  }
   act(name: string, value?: unknown) {
-    if (name === 'distance') this.opts.distance = Math.max(2, Math.min(400, Number(value)));
+    if (name === 'distance') this.opts.distance = this.distance(value);
   }
   protected update() {
     this.view = {
-      distance: option(this.opts, 'distance', 50),
+      distance: this.distance(this.opts.distance),
       echoing: this.now < this.busyUntil,
       measurements: this.measurements,
     };
@@ -42,6 +52,8 @@ export class HcSr04 extends BusDevice {
 const DHT_LOW = 50;
 const DHT_ZERO = 27;
 const DHT_ONE = 70;
+const dhtTemperature = (value: unknown) => reading(value, 24, 0, 50);
+const dhtHumidity = (value: unknown) => reading(value, 45, 20, 90);
 
 /**
  * DHT11 temperature and humidity sensor on one wire. The host pulls the line low for at least
@@ -66,8 +78,8 @@ export class Dht11 extends BusDevice {
     if (fell !== null && cycle - fell >= ms(18)) this.respond(cycle);
   }
   private respond(cycle: number) {
-    const humidity = Math.max(20, Math.min(90, Math.round(option(this.opts, 'humidity', 45))));
-    const temp = Math.max(0, Math.min(50, Math.round(option(this.opts, 'temp', 24))));
+    const humidity = Math.round(dhtHumidity(this.opts.humidity));
+    const temp = Math.round(dhtTemperature(this.opts.temp));
     const bytes = [humidity, 0, temp, 0, (humidity + temp) & 0xff];
     this.lastFrame = bytes;
     let at = cycle + us(30);
@@ -88,13 +100,13 @@ export class Dht11 extends BusDevice {
     this.responses++;
   }
   act(name: string, value?: unknown) {
-    if (name === 'temp') this.opts.temp = Math.max(0, Math.min(50, Number(value)));
-    else if (name === 'humidity') this.opts.humidity = Math.max(20, Math.min(90, Number(value)));
+    if (name === 'temp') this.opts.temp = dhtTemperature(value);
+    else if (name === 'humidity') this.opts.humidity = dhtHumidity(value);
   }
   protected update() {
     this.view = {
-      temp: option(this.opts, 'temp', 24),
-      humidity: option(this.opts, 'humidity', 45),
+      temp: dhtTemperature(this.opts.temp),
+      humidity: dhtHumidity(this.opts.humidity),
       responses: this.responses,
       frame: this.lastFrame,
     };

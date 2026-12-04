@@ -29,8 +29,8 @@ export interface PresetPart {
   /** Left edge on the bench; the part stands above the board with its pins towards it. */
   x: number;
   opts?: Options;
-  /** Part pin -> FPGA pin number. */
-  pins: Record<string, number>;
+  /** Part pin -> FPGA pin number or a named connection between parts. */
+  pins: Record<string, number | string>;
 }
 
 const i2c = { SDA: 75, SCL: 80 };
@@ -163,7 +163,7 @@ export function buildBench(list: PresetPart[]): LabLayout {
     wires.push({ id: `w${wires.length + 1}-${newUid()}`, from, to });
   const bench = () => ({ parts, wires, dock });
   // First all the parts are put down, then the jumpers are laid knowing where every body is.
-  const placed: { uid: string; item: PresetPart; mounted: boolean }[] = [];
+  const placed: { part: LabPart; item: PresetPart }[] = [];
   for (const [index, item] of list.entries()) {
     if (!partById.get(item.def)) continue;
     const uid = `p${index + 1}`;
@@ -176,7 +176,7 @@ export function buildBench(list: PresetPart[]): LabLayout {
     };
     const mount = clearMount(bench(), part);
     parts.push(mount ? { ...part, mount } : part);
-    placed.push({ uid, item, mounted: Boolean(mount) });
+    placed.push({ part, item });
   }
   const project = toProject(bench()),
     layouts = benchLayout(project),
@@ -188,28 +188,28 @@ export function buildBench(list: PresetPart[]): LabLayout {
   const links = mountLinks({ parts: parts.map(circuitPart) });
   for (const [, hole] of links) taken.add(hole.slice(hole.indexOf(':') + 1));
   // The first plug of every signal goes to its pad; the others join the first one's strip.
-  const nets = new Map<number | '5V', string>();
+  const nets = new Map<number | string, string>();
+  let lastFiveVolt: string | undefined;
   let supplied = false;
   const rail = (kind: 'P' | 'N', column: number) => {
     const point = railHole(board, layouts, cover, kind, column, taken);
     if (point) taken.add(point);
     return point;
   };
-  for (const { uid, item, mounted } of placed) {
+  for (const { part, item } of placed) {
+    const { uid } = part;
     const def = partById.get(item.def)!;
     const supplyPins = partSupplyPins(def, item.opts ?? {});
-    const own = links.filter(([name]) => name.startsWith(`${uid}:`));
-    const pins = mounted
-      ? [
-          ...new Map(
-            own.map(([lead, at]) => [lead.slice(uid.length + 1), at.slice(at.indexOf(':') + 1)]),
-          ),
-        ].map(([pin, hole]) => ({ pin, hole }))
-      : partPinsOf(parts.find((part) => part.uid === uid)!).map((pin) => ({ pin, hole: '' }));
-    for (const { pin, hole } of pins) {
+    const mountedPins = new Map(
+      links
+        .filter(([name]) => name.startsWith(`${uid}:`))
+        .map(([lead, at]) => [lead.slice(uid.length + 1), at.slice(at.indexOf(':') + 1)]),
+    );
+    for (const pin of partPinsOf(part)) {
+      const hole = mountedPins.get(pin);
       const power = supplyPins.find(([name]) => name === pin)?.[2];
-      const fpga = item.pins[pin];
-      if (!power && fpga === undefined) continue;
+      const net = item.pins[pin];
+      if (!power && net === undefined) continue;
       const column = hole ? parseHole(hole)!.column : 3;
       // Where this wire starts: the strip of the pin in the breadboard, or the pin itself.
       let from = `${uid}:${pin}`;
@@ -221,10 +221,10 @@ export function buildBench(list: PresetPart[]): LabLayout {
       }
       if (power) {
         if (power === 'vcc' && preferredSupply(item.def) === '5V') {
-          const first = nets.get('5V') ?? padHole(dock, '5V');
+          const first = lastFiveVolt ?? padHole(dock, '5V');
           if (!first) return buildLoose(list);
           wire(from, first);
-          nets.set('5V', from);
+          lastFiveVolt = from;
           continue;
         }
         const point = rail(power === 'vcc' ? 'P' : 'N', column);
@@ -233,13 +233,15 @@ export function buildBench(list: PresetPart[]): LabLayout {
         supplied = true;
         continue;
       }
-      const first = nets.get(fpga!);
-      if (first === undefined) {
-        const pad = padHole(dock, String(fpga));
+      if (net === undefined) continue;
+      const first = nets.get(net);
+      if (first !== undefined) wire(from, first);
+      else if (typeof net === 'number') {
+        const pad = padHole(dock, String(net));
         if (!pad) continue;
         wire(from, pad);
-        nets.set(fpga!, from);
-      } else wire(from, first);
+        nets.set(net, from);
+      } else nets.set(net, from);
     }
   }
   if (supplied) {
@@ -260,7 +262,7 @@ function buildLoose(list: PresetPart[]): LabLayout {
     dock = base.dock!;
   const parts: LabPart[] = [...base.parts],
     wires: LabWire[] = [];
-  const nets = new Map<number, string>();
+  const nets = new Map<number | string, string>();
   const supplies = new Map<string, string>();
   for (const [index, item] of list.entries()) {
     const def = partById.get(item.def);
@@ -273,14 +275,16 @@ function buildLoose(list: PresetPart[]): LabLayout {
       turn: 0,
       opts: { ...item.opts },
     });
-    for (const [pin, fpga] of Object.entries(item.pins)) {
-      const first = nets.get(fpga),
-        pad = padHole(dock, String(fpga));
-      if (first) wires.push({ id: `${uid}-${pin}`, from: `${uid}:${pin}`, to: first });
-      else if (pad) {
-        wires.push({ id: `${uid}-${pin}`, from: `${uid}:${pin}`, to: pad });
-        nets.set(fpga, `${uid}:${pin}`);
-      }
+    for (const [pin, net] of Object.entries(item.pins)) {
+      const from = `${uid}:${pin}`;
+      const first = nets.get(net);
+      if (first) wires.push({ id: `${uid}-${pin}`, from, to: first });
+      else if (typeof net === 'number') {
+        const pad = padHole(dock, String(net));
+        if (!pad) continue;
+        wires.push({ id: `${uid}-${pin}`, from, to: pad });
+        nets.set(net, from);
+      } else nets.set(net, from);
     }
     for (const [pin, , polarity] of partSupplyPins(def, item.opts ?? {})) {
       const name = polarity === 'vcc' ? preferredSupply(item.def) : 'GND';

@@ -12,6 +12,7 @@ export class Lm75 extends I2cDevice {
   private byteIndex = 0;
   private config = 0;
   private limits = [0x4b00, 0x5000];
+  private readWord = 0;
   private address7 = option(this.opts, 'address', 0x48);
   address(address: number) {
     return address === this.address7;
@@ -52,10 +53,10 @@ export class Lm75 extends I2cDevice {
     return true;
   }
   read() {
-    const value = this.register();
     const high = this.pointer === 1 ? true : this.byteIndex % 2 === 0;
+    if (high) this.readWord = this.register();
     this.byteIndex++;
-    return high ? value >> 8 : value & 0xff;
+    return high ? this.readWord >> 8 : this.readWord & 0xff;
   }
   act(name: string, value?: unknown) {
     if (name === 'temp') this.opts.temp = Math.max(-25, Math.min(100, Number(value)));

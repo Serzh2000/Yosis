@@ -62,7 +62,7 @@ import { OutlineRenderer } from './outline';
 import { PinLabels, type LabelPin } from './pin-labels';
 import { physicalPinLabel } from './board-packages';
 import { badgeTexture, glowTexture, setMaxAnisotropy } from './textures';
-import { canMount } from '../../../shared/physical';
+import { canMount, hasAuxiliaryAnalogPin } from '../../../shared/physical';
 import { breadboardStrip } from '../../../shared/breadboard';
 import { buildWire, previewWire, type WireModel } from './wires';
 import { buildTool, type ToolModel } from './tools';
@@ -623,8 +623,15 @@ export class Stage {
       b = this.project({ x: LEAD_PITCH, y: 0, z: 0 }),
       c = this.project({ x: 0, y: 0, z: LEAD_PITCH }),
       pitch = Math.max(Math.hypot(a.x - b.x, a.y - b.y), Math.hypot(a.x - c.x, a.y - c.y));
+    const selectedPart = this.layouts.get(input.selected);
+    const printedLeads =
+      pitch >= 20 && selectedPart?.mounted && hasAuxiliaryAnalogPin(selectedPart.part.kind);
+    // At close zoom the printed names of seated leads can be read directly on the PCB.
+    const labels = printedLeads
+      ? pins.filter((pin) => pin.owner !== input.selected || pin.text === 'AO')
+      : pins;
     this.pinLabels.draw(
-      pitch >= 13 ? pins : pitch >= 5 ? pins.filter((pin) => pin.owner === input.selected) : [],
+      pitch >= 13 ? labels : pitch >= 5 ? labels.filter((pin) => pin.owner === input.selected) : [],
       (p) => this.project(p),
       { width: this.width, height: this.height },
       this.dark,
@@ -1481,7 +1488,6 @@ export class Stage {
         geometry: new THREE.PlaneGeometry(2.1, 2.1).rotateX(-Math.PI / 2),
         material: new THREE.MeshBasicMaterial({
           transparent: true,
-          depthTest: false,
           depthWrite: false,
         }),
       }),
