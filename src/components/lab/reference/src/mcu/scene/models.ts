@@ -2171,12 +2171,9 @@ const kitDetail: Partial<Record<string, Detail>> = {
     trimmer(b, 8, -3);
   },
   rain: (b) => {
-    add(
-      b,
-      box(b.width - 6, 0.6, b.depth - 8, mat('#2c2f3a', 0.6), 0, b.top, -2),
-      b.width - 6,
-      b.depth - 8,
-    );
+    // Leave the silk pin names visible between the sensing plate and the header.
+    const depth = b.depth - 11;
+    add(b, box(b.width - 6, 0.6, depth, mat('#2c2f3a', 0.6), 0, b.top, -3.5), b.width - 6, depth);
     for (let i = 0; i < 6; i++)
       b.group.add(
         box(
