@@ -117,18 +117,6 @@ export function ExamplesDialog({
           </h2>
           <p>{t('От первого вентиля до обработки сигналов и своего процессора')}</p>
         </div>
-        <div className="examples-lang" role="group" aria-label={t('Язык описания схем')}>
-          <button type="button" aria-pressed={hdl === 'verilog'} onClick={() => setHdl('verilog')}>
-            Verilog
-          </button>
-          <button
-            type="button"
-            aria-pressed={hdl === 'systemverilog'}
-            onClick={() => setHdl('systemverilog')}
-          >
-            SystemVerilog
-          </button>
-        </div>
         <button
           type="button"
           className={embedded ? 'button subtle' : 'icon-button'}
@@ -198,6 +186,18 @@ export function ExamplesDialog({
             ))}
           </select>
         </label>
+        <div className="examples-lang" role="group" aria-label={t('Язык описания схем')}>
+          <button type="button" aria-pressed={hdl === 'verilog'} onClick={() => setHdl('verilog')}>
+            Verilog
+          </button>
+          <button
+            type="button"
+            aria-pressed={hdl === 'systemverilog'}
+            onClick={() => setHdl('systemverilog')}
+          >
+            SystemVerilog
+          </button>
+        </div>
       </div>
       <div className="examples-results">
         <span>
