@@ -166,8 +166,7 @@ test('learning panel renders its introductory playground and locked route withou
   assert.match(markup, /Что у нас в руках/);
   assert.match(markup, /Привет!/);
   assert.match(markup, /Словарь/);
-  assert.match(markup, /С наставником/);
-  assert.match(markup, /Свободные задания/);
+  assert.doesNotMatch(markup, /Свободные задания/);
   assert.match(markup, /Маршрут обучения/);
   const picker = markup.match(/<select aria-label="Выбрать урок"[\s\S]*?<\/select>/)?.[0];
   assert.ok(picker, 'compact screens retain a route selector');

@@ -22,25 +22,6 @@
   align-items: center;
   gap: 14px;
 }
-.learning-mode {
-  display: flex;
-  gap: 3px;
-  padding: 3px;
-  background: var(--canvas);
-  border: 1px solid var(--border);
-  border-radius: 7px;
-}
-.learning-mode button {
-  padding: 6px 11px;
-  font-size: 12px;
-  background: transparent;
-  border-radius: 4px;
-  color: var(--muted);
-}
-.learning-mode button[aria-pressed='true'] {
-  color: var(--text);
-  background: var(--accent-soft);
-}
 .learning-storage-note {
   padding: 8px 22px;
   font-size: 12px;
@@ -859,10 +840,6 @@
   }
   .learning-heading {
     padding: 10px 16px;
-  }
-  .learning-mode button {
-    padding: 6px 8px;
-    font-size: 12px;
   }
   .learning-journey {
     gap: 10px;

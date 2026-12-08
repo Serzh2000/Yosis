@@ -54,7 +54,6 @@ import { checkLessonTrace, type LessonVerdict } from '../lib/lessons';
 import { sha256Text } from '../lib/programming-client';
 import { runSimulation } from '../lib/simulation-client';
 import { parseVcd, type VcdTrace } from '../lib/vcd';
-import { LessonsPanel } from './LessonsPanel';
 import { WaveformViewer } from './WaveformViewer';
 import { GlossaryButton, GlossaryDialog, GlossaryText } from './GlossaryText';
 import { countLabel, t } from '../lib/i18n';
@@ -185,7 +184,6 @@ export function LearningPanel({
   lessonId: requestedLesson,
   onLessonChange,
 }: Props) {
-  const [mode, setMode] = useState<'course' | 'practice'>('course');
   const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [progress, setProgress] = useState<CourseProgress>(() =>
     parseCourseProgress(stored(STORAGE_KEYS.learningCourse)),
@@ -379,14 +377,6 @@ export function LearningPanel({
       <header className="learning-heading">
         <div className="learning-heading-tools">
           <GlossaryButton onClick={() => setGlossaryOpen(true)} />
-          <div className="learning-mode" aria-label={t('Режим обучения')}>
-            <button aria-pressed={mode === 'course'} onClick={() => setMode('course')}>
-              {t('С наставником')}
-            </button>
-            <button aria-pressed={mode === 'practice'} onClick={() => setMode('practice')}>
-              {t('Свободные задания')}
-            </button>
-          </div>
         </div>
       </header>
       {glossaryOpen && <GlossaryDialog onClose={() => setGlossaryOpen(false)} />}
@@ -395,598 +385,575 @@ export function LearningPanel({
           {storageError}
         </div>
       )}
-      {mode === 'practice' ? (
-        <LessonsPanel
-          project={project}
-          onLoadProject={onLoadProject}
-          onOpenEditor={() =>
-            onExplore('code', {
-              title: t('Самостоятельная практика'),
-              tip: t('Исправь заготовку задания, затем вернись в обучение и проверь устройство.'),
-            })
-          }
-        />
-      ) : (
-        <div className="learning-layout">
-          <aside className="learning-route">
-            <div className="learning-route-summary">
-              <span>{t('Твой маршрут')}</span>
-              <strong>
-                {completedCount}
-                <small> / {countLabel(guidedLessons.length, ['урок', 'урока', 'уроков'])}</small>
-              </strong>
-              <progress
-                max={guidedLessons.length}
-                value={completedCount}
-                aria-label={t('Пройденные уроки')}
-              />
-            </div>
-            <label className="learning-route-picker">
-              <span>{t('Текущий урок')}</span>
-              <select
-                aria-label={t('Выбрать урок')}
-                value={lesson.id}
-                disabled={!ready}
-                onChange={(event) =>
-                  setProgress((current) => selectCourseLesson(current, event.target.value))
-                }
-              >
-                {levels.map((level) => (
-                  <optgroup key={level.id} label={level.title}>
-                    {route
-                      .filter((item) => item.levelId === level.id)
-                      .map((item) => (
-                        <option
-                          key={item.id}
-                          value={item.id}
-                          disabled={!isCourseLessonUnlocked(progress, item.id)}
-                        >
-                          {getCourseLessonState(progress, item.id).completed ? '✓ ' : ''}
-                          {item.title}
-                        </option>
-                      ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-            <nav aria-label={t('Маршрут обучения')}>
+      <div className="learning-layout">
+        <aside className="learning-route">
+          <div className="learning-route-summary">
+            <span>{t('Твой маршрут')}</span>
+            <strong>
+              {completedCount}
+              <small> / {countLabel(guidedLessons.length, ['урок', 'урока', 'уроков'])}</small>
+            </strong>
+            <progress
+              max={guidedLessons.length}
+              value={completedCount}
+              aria-label={t('Пройденные уроки')}
+            />
+          </div>
+          <label className="learning-route-picker">
+            <span>{t('Текущий урок')}</span>
+            <select
+              aria-label={t('Выбрать урок')}
+              value={lesson.id}
+              disabled={!ready}
+              onChange={(event) =>
+                setProgress((current) => selectCourseLesson(current, event.target.value))
+              }
+            >
               {levels.map((level) => (
-                <div className="learning-level" key={level.id}>
-                  <h3>{level.title}</h3>
+                <optgroup key={level.id} label={level.title}>
                   {route
                     .filter((item) => item.levelId === level.id)
-                    .map((item) => {
-                      const done = getCourseLessonState(progress, item.id).completed;
-                      const unlocked = isCourseLessonUnlocked(progress, item.id);
-                      return (
-                        <button
-                          key={item.id}
-                          className={item.id === lesson.id ? 'active' : ''}
-                          disabled={!ready || !unlocked}
-                          aria-current={item.id === lesson.id ? 'step' : undefined}
-                          title={
-                            unlocked
-                              ? item.summary
-                              : t('Заверши предыдущий урок, чтобы открыть этот')
-                          }
-                          onClick={() =>
-                            setProgress((current) => selectCourseLesson(current, item.id))
-                          }
-                        >
-                          <span className={done ? 'done' : ''}>
-                            {done ? (
-                              <Check size={13} />
-                            ) : unlocked ? (
-                              <i />
-                            ) : (
-                              <LockKeyhole size={12} />
-                            )}
-                          </span>
-                          <div>
-                            {item.title}
-                            <small>{t('{n} мин', { n: item.minutes })}</small>
-                          </div>
-                          {item.id === lesson.id && <ChevronRight size={13} />}
-                        </button>
-                      );
-                    })}
-                </div>
+                    .map((item) => (
+                      <option
+                        key={item.id}
+                        value={item.id}
+                        disabled={!isCourseLessonUnlocked(progress, item.id)}
+                      >
+                        {getCourseLessonState(progress, item.id).completed ? '✓ ' : ''}
+                        {item.title}
+                      </option>
+                    ))}
+                </optgroup>
               ))}
-            </nav>
-            <p className="learning-route-note">
-              <BookOpen size={14} />
-              {t('Прогресс и код остаются в этом браузере. Ошибка — повод исследовать схему.')}
-            </p>
-          </aside>
-          <main className="learning-main" ref={mainRef}>
-            <div className="learning-lesson-content">
-              <div className="learning-lesson-meta">
-                <span>{levels.find((level) => level.id === lesson.levelId)?.title}</span>
-                <span>
-                  {t('{minutes} мин · шаг {step} из {total}', {
-                    minutes: lesson.minutes,
-                    step: stepIndex + 1,
-                    total: lesson.steps.length,
+            </select>
+          </label>
+          <nav aria-label={t('Маршрут обучения')}>
+            {levels.map((level) => (
+              <div className="learning-level" key={level.id}>
+                <h3>{level.title}</h3>
+                {route
+                  .filter((item) => item.levelId === level.id)
+                  .map((item) => {
+                    const done = getCourseLessonState(progress, item.id).completed;
+                    const unlocked = isCourseLessonUnlocked(progress, item.id);
+                    return (
+                      <button
+                        key={item.id}
+                        className={item.id === lesson.id ? 'active' : ''}
+                        disabled={!ready || !unlocked}
+                        aria-current={item.id === lesson.id ? 'step' : undefined}
+                        title={
+                          unlocked ? item.summary : t('Заверши предыдущий урок, чтобы открыть этот')
+                        }
+                        onClick={() =>
+                          setProgress((current) => selectCourseLesson(current, item.id))
+                        }
+                      >
+                        <span className={done ? 'done' : ''}>
+                          {done ? (
+                            <Check size={13} />
+                          ) : unlocked ? (
+                            <i />
+                          ) : (
+                            <LockKeyhole size={12} />
+                          )}
+                        </span>
+                        <div>
+                          {item.title}
+                          <small>{t('{n} мин', { n: item.minutes })}</small>
+                        </div>
+                        {item.id === lesson.id && <ChevronRight size={13} />}
+                      </button>
+                    );
                   })}
-                </span>
               </div>
-              <div
-                className="learning-step-dots"
-                aria-label={t('Шаг {step} из {total}', {
+            ))}
+          </nav>
+          <p className="learning-route-note">
+            <BookOpen size={14} />
+            {t('Прогресс и код остаются в этом браузере. Ошибка — повод исследовать схему.')}
+          </p>
+        </aside>
+        <main className="learning-main" ref={mainRef}>
+          <div className="learning-lesson-content">
+            <div className="learning-lesson-meta">
+              <span>{levels.find((level) => level.id === lesson.levelId)?.title}</span>
+              <span>
+                {t('{minutes} мин · шаг {step} из {total}', {
+                  minutes: lesson.minutes,
                   step: stepIndex + 1,
                   total: lesson.steps.length,
                 })}
-              >
-                {lesson.steps.map((item, index) => (
-                  <i key={item.id} className={index <= stepIndex ? 'reached' : ''} />
-                ))}
-              </div>
-              {state.completed && !reviewing ? (
-                <section className="learning-complete" role="status">
-                  <span className="learning-complete-icon">
-                    <Flag size={31} />
-                  </span>
-                  <span>{t('Урок завершён')}</span>
-                  <h1>{lesson.title}</h1>
-                  <p>
-                    {lesson.summary}{' '}
-                    {lesson.exercise
-                      ? t('Ты описал устройство и проверил его поведение на входных сценариях.')
-                      : t('Теперь понятно, где писать код, смотреть схему и проверять сигналы.')}
-                  </p>
-                  <div>
+              </span>
+            </div>
+            <div
+              className="learning-step-dots"
+              aria-label={t('Шаг {step} из {total}', {
+                step: stepIndex + 1,
+                total: lesson.steps.length,
+              })}
+            >
+              {lesson.steps.map((item, index) => (
+                <i key={item.id} className={index <= stepIndex ? 'reached' : ''} />
+              ))}
+            </div>
+            {state.completed && !reviewing ? (
+              <section className="learning-complete" role="status">
+                <span className="learning-complete-icon">
+                  <Flag size={31} />
+                </span>
+                <span>{t('Урок завершён')}</span>
+                <h1>{lesson.title}</h1>
+                <p>
+                  {lesson.summary}{' '}
+                  {lesson.exercise
+                    ? t('Ты описал устройство и проверил его поведение на входных сценариях.')
+                    : t('Теперь понятно, где писать код, смотреть схему и проверять сигналы.')}
+                </p>
+                <div>
+                  {nextLesson && (
                     <button
                       className="button primary"
                       onClick={() =>
-                        nextLesson
-                          ? setProgress((current) => selectCourseLesson(current, nextLesson.id))
-                          : setMode('practice')
+                        setProgress((current) => selectCourseLesson(current, nextLesson.id))
                       }
                     >
-                      {nextLesson
-                        ? t('Дальше: {title}', { title: nextLesson.title })
-                        : t('К самостоятельной практике')}
+                      {t('Дальше: {title}', { title: nextLesson.title })}
                       <ArrowRight size={15} />
                     </button>
-                    <button
-                      className="button subtle"
-                      onClick={() => {
-                        setReviewing(true);
-                        setProgress((current) => previousCourseStep(current));
-                      }}
-                    >
-                      {t('Повторить материал')}
-                    </button>
-                  </div>
-                  {!nextLesson && (
-                    <div className="learning-roadmap">
-                      <h3>{t('Основа пройдена. Что дальше')}</h3>
-                      <p>
-                        {t(
-                          'Следующие модули курса ещё готовятся. Уже сейчас можно исследовать эти темы в библиотеке примеров.',
-                        )}
-                      </p>
-                      {courseRoadmap.map((item) => (
-                        <div key={item.title}>
-                          <BookOpen size={16} />
-                          <span>
-                            <strong>{item.title}</strong>
-                            <small>{item.description}</small>
-                          </span>
-                        </div>
-                      ))}
-                    </div>
                   )}
-                </section>
-              ) : (
-                <>
-                  <div className="learning-step-title">
-                    <span>
-                      {step.kind === 'welcome'
-                        ? t('Знакомство')
-                        : step.kind === 'quiz'
-                          ? t('Предскажи результат')
-                          : step.kind === 'practice'
-                            ? t('Лаборатория')
-                            : t('Разберёмся вместе')}
-                    </span>
-                    <h1>{step.title}</h1>
-                    <p>
-                      <GlossaryText key={step.id} text={step.text} />
-                    </p>
-                  </div>
-                  {step.kind === 'welcome' && (
-                    <>
-                      {onStartMission && (
-                        <div className="learning-mission-callout">
-                          <div>
-                            <strong>{t('Попробуй в настоящей IDE')}</strong>
-                            <p>
-                              {t(
-                                'Подключи кнопку к LED: наставник проведёт по редактору, схеме, проверке и плате.',
-                              )}
-                            </p>
-                          </div>
-                          <button
-                            className="button primary learning-mission-cta"
-                            disabled={projectBusy}
-                            onClick={onStartMission}
-                          >
-                            <Flag size={16} />
-                            {t('Первая миссия')}
-                            <ArrowRight size={14} />
-                          </button>
-                        </div>
-                      )}
-                      <LogicPlayground />
-                      <div className="learning-journey">
-                        <span>
-                          <Code2 size={18} />
-                          {t('Код')}
-                        </span>
-                        <ArrowRight size={14} />
-                        <span>
-                          <GitBranch size={18} />
-                          {t('Схема')}
-                        </span>
-                        <ArrowRight size={14} />
-                        <span>
-                          <Waves size={18} />
-                          {t('Проверка')}
-                        </span>
-                        <ArrowRight size={14} />
-                        <span>
-                          <CircuitBoard size={18} />
-                          {t('Устройство')}
-                        </span>
-                      </div>
-                    </>
-                  )}
-                  {step.code && (
-                    <pre className="learning-example-code">
-                      <code>{step.code}</code>
-                    </pre>
-                  )}
-                  {step.kind === 'explain' && step.workspace && (
-                    <button
-                      className="learning-text-button"
-                      onClick={() => explore(step.workspace!)}
-                    >
-                      <BookOpen size={14} />
-                      {t('Посмотреть {label}', { label: workspaceLabels[step.workspace] })}
-                      <ArrowRight size={13} />
-                    </button>
-                  )}
-                  {step.quiz && (
-                    <section className="learning-question">
-                      <h2>
-                        <GlossaryText key={step.id} text={step.quiz.question} />
-                      </h2>
-                      <div>
-                        {shuffledOptions(step.quiz.options, `${lesson.id}/${step.id}`).map(
-                          (option, index) => (
-                            <button
-                              key={option.id}
-                              disabled={!ready}
-                              aria-pressed={quizOption?.id === option.id}
-                              className={
-                                quizOption?.id === option.id
-                                  ? quizOption.id === step.quiz!.correctOptionId
-                                    ? 'correct'
-                                    : 'chosen'
-                                  : ''
-                              }
-                              onClick={() =>
-                                setProgress(
-                                  (current) =>
-                                    answerCourseQuiz(current, lesson.id, step.id, option.id)
-                                      .progress,
-                                )
-                              }
-                            >
-                              <span>
-                                {quizOption?.id === option.id &&
-                                option.id === step.quiz!.correctOptionId ? (
-                                  <Check size={14} />
-                                ) : (
-                                  String.fromCharCode(65 + index)
-                                )}
-                              </span>
-                              {option.label}
-                            </button>
-                          ),
-                        )}
-                      </div>
-                      {quizOption && (
-                        <p
-                          className={`learning-feedback ${quizOption.id === step.quiz.correctOptionId ? 'success' : ''}`}
-                          role="status"
-                        >
-                          <Lightbulb size={17} />
-                          <span>{quizOption.feedback}</span>
-                        </p>
-                      )}
-                    </section>
-                  )}
-                  {step.kind === 'practice' && lab && lesson.exercise && (
-                    <section className="learning-laboratory">
-                      <div className="learning-objective">
-                        <Flag size={17} />
-                        <p>{lesson.exercise.objective}</p>
-                      </div>
-                      <div className="learning-editor-heading">
-                        <code>{lab.files[0].name}</code>
-                        <span>{t('Verilog · твой черновик')}</span>
-                        <button disabled={projectBusy} onClick={() => explore('code', true)}>
-                          <Code2 size={13} />
-                          {t('Открыть в IDE')}
-                        </button>
-                      </div>
-                      <div className="learning-editor">
-                        <pre aria-hidden="true">
-                          {code
-                            .split('\n')
-                            .map((_, index) => index + 1)
-                            .join('\n')}
-                        </pre>
-                        <textarea
-                          aria-label={t('Код урока {title}', { title: lesson.title })}
-                          value={code}
-                          spellCheck={false}
-                          maxLength={100_000}
-                          onChange={(event) => editCode(event.target.value)}
-                          onKeyDown={(event) => {
-                            if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              if (available && ready) void verify();
-                            }
-                          }}
-                        />
-                      </div>
-                      {externalCode !== undefined && externalCode !== code && (
-                        <div className="learning-import-code">
-                          <span>{t('Код в IDE отличается от черновика урока.')}</span>
-                          <button onClick={() => editCode(externalCode)}>
-                            {t('Взять код из IDE')}
-                          </button>
-                        </div>
-                      )}
-                      <div className="learning-lab-actions">
-                        <button
-                          className="button primary"
-                          disabled={busy || !ready || !available}
-                          onClick={() => void verify()}
-                        >
-                          {busy ? <LoaderCircle className="spin" size={15} /> : <Play size={15} />}{' '}
-                          {busy ? t('Проверяем схему…') : t('Проверить устройство')}
-                        </button>
-                        {busy ? (
-                          <button
-                            className="button subtle"
-                            onClick={() => {
-                              controller.current?.abort();
-                              generation.current++;
-                              setBusy(false);
-                            }}
-                          >
-                            <Square size={13} />
-                            {t('Отменить')}
-                          </button>
-                        ) : (
-                          <span>
-                            {available
-                              ? t('Настоящая RTL симуляция · Ctrl ↵')
-                              : t('Сервис симуляции недоступен')}
-                          </span>
-                        )}
-                        <button
-                          className="learning-text-button"
-                          disabled={state.hintsShown >= lesson.hints.length}
-                          onClick={() => setProgress((current) => revealCourseHint(current))}
-                        >
-                          <Lightbulb size={14} />
-                          {state.hintsShown ? t('Ещё подсказка') : t('Нужна подсказка')}
-                          <small>
-                            {state.hintsShown}/{lesson.hints.length}
-                          </small>
-                        </button>
-                      </div>
-                      {state.hintsShown > 0 && (
-                        <ol className="learning-hints">
-                          {lesson.hints.slice(0, state.hintsShown).map((hint) => (
-                            <li key={hint}>{hint}</li>
-                          ))}
-                        </ol>
-                      )}
-                      {busy && (
-                        <p className="learning-run-stage" role="status">
-                          {simulation?.stage ?? t('Подготовка проверки')}
-                        </p>
-                      )}
-                      {error && (
-                        <div className="learning-error" role="alert">
-                          <strong>{explainLearningFailure(error)}</strong>
-                          <pre>{error}</pre>
-                        </div>
-                      )}
-                      {verdicts && (
-                        <div
-                          className={`learning-feedback ${verdicts.every((item) => item.passed) ? 'success' : ''}`}
-                          role="status"
-                        >
-                          {verdicts.every((item) => item.passed) ? (
-                            <CheckCircle2 size={18} />
-                          ) : (
-                            <Lightbulb size={18} />
-                          )}
-                          <span>{explainLearningVerdicts(verdicts, lesson.exercise.output)}</span>
-                        </div>
-                      )}
-                      {!verdicts && state.exercise && (
-                        <p className="learning-feedback success">
-                          <CheckCircle2 size={18} />
-                          <span>
-                            {t(
-                              'Этот код уже прошёл проверку. Можно завершить урок или запустить проверку снова.',
-                            )}
-                          </span>
-                        </p>
-                      )}
-                      <details className="learning-cases" open={!!verdicts}>
-                        <summary>
-                          {t('Что проверяем · сценариев: {n}', { n: lesson.exercise.cases.length })}
-                          {verdicts &&
-                            t(' · успешно: {n}', {
-                              n: verdicts.filter((item) => item.passed).length,
-                            })}
-                        </summary>
-                        <div>
-                          <table>
-                            <thead>
-                              <tr>
-                                <th>{t('Ситуация')}</th>
-                                <th>{t('Входы')}</th>
-                                <th>{t('Ожидается')}</th>
-                                {verdicts && <th>{t('Твой выход')}</th>}
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {lesson.exercise.cases.map((item, index) => (
-                                <tr
-                                  key={index}
-                                  className={
-                                    verdicts?.[index]
-                                      ? verdicts[index].passed
-                                        ? 'passed'
-                                        : 'failed'
-                                      : ''
-                                  }
-                                >
-                                  <td>{item.title}</td>
-                                  <td>
-                                    <code>
-                                      {Object.entries(item.inputs)
-                                        .map(([name, value]) => `${name}=${value}`)
-                                        .join(' · ')}
-                                    </code>
-                                  </td>
-                                  <td>
-                                    <code>{item.expected}</code>
-                                  </td>
-                                  {verdicts && (
-                                    <td>
-                                      <code>{verdicts[index]?.actual ?? '—'}</code>
-                                      {verdicts[index]?.passed ? ' ✓' : ' ×'}
-                                    </td>
-                                  )}
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </details>
-                      {trace && (
-                        <div className="learning-wave-section">
-                          <button
-                            className="learning-text-button"
-                            aria-expanded={showWaves}
-                            onClick={() => setShowWaves(!showWaves)}
-                          >
-                            <Waves size={15} />
-                            {showWaves
-                              ? t('Скрыть диаграммы')
-                              : t('Исследовать временные диаграммы')}
-                          </button>
-                          {showWaves && (
-                            <>
-                              <p>
-                                {t('Каждая строка — сигнал. Время идёт слева направо.')}{' '}
-                                {lesson.exercise.config.clock
-                                  ? t(
-                                      'Сравни фронты clk и изменения выхода; между фронтами регистр хранит значение.',
-                                    )
-                                  : t(
-                                      'Сравни изменения входов и выхода: комбинационная схема реагирует на входы без тактов.',
-                                    )}
-                              </p>
-                              <div className="learning-wave-view">
-                                <WaveformViewer trace={trace} />
-                              </div>
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </section>
-                  )}
-                  <footer className="learning-step-footer">
-                    <button
-                      className="button subtle"
-                      disabled={stepIndex === 0 || busy || !ready}
-                      onClick={() => setProgress((current) => previousCourseStep(current))}
-                    >
-                      <ArrowLeft size={14} />
-                      {t('Назад')}
-                    </button>
-                    <span>
-                      {step.kind === 'quiz' && !canAdvance
-                        ? t('Сначала выбери верный ответ')
-                        : step.kind === 'practice' && !canAdvance
-                          ? t('Заверши проверку устройства')
-                          : t('Можно двигаться дальше')}
-                    </span>
-                    <button
-                      className="button primary"
-                      disabled={!canAdvance}
-                      onClick={() => {
-                        setProgress((current) => advanceCourseStep(current));
-                        if (stepIndex === lesson.steps.length - 1) setReviewing(false);
-                      }}
-                    >
-                      {stepIndex === lesson.steps.length - 1
-                        ? t('Завершить урок')
-                        : step.kind === 'welcome'
-                          ? t('Продолжить вводный урок')
-                          : t('Дальше')}
-                      <ArrowRight size={14} />
-                    </button>
-                  </footer>
-                </>
-              )}
-              <div className="learning-reset">
-                <button
-                  className="learning-text-button"
-                  onClick={() => setResetConfirm(!resetConfirm)}
-                  aria-expanded={resetConfirm}
-                >
-                  <RotateCcw size={12} />
-                  {t('Начать урок заново')}
-                </button>
-                {resetConfirm && (
-                  <div>
+                  <button
+                    className="button subtle"
+                    onClick={() => {
+                      setReviewing(true);
+                      setProgress((current) => previousCourseStep(current));
+                    }}
+                  >
+                    {t('Повторить материал')}
+                  </button>
+                </div>
+                {!nextLesson && (
+                  <div className="learning-roadmap">
+                    <h3>{t('Основа пройдена. Что дальше')}</h3>
                     <p>
                       {t(
-                        'Прогресс этого и следующих уроков сбросится. Твои черновики кода сохранятся.',
+                        'Следующие модули курса ещё готовятся. Уже сейчас можно исследовать эти темы в библиотеке примеров.',
                       )}
                     </p>
-                    <button
-                      className="button subtle"
-                      onClick={() => {
-                        generation.current++;
-                        controller.current?.abort();
-                        setProgress((current) => resetCourseLesson(current, lesson.id));
-                        setResetConfirm(false);
-                      }}
-                    >
-                      {t('Сбросить прогресс')}
-                    </button>
+                    {courseRoadmap.map((item) => (
+                      <div key={item.title}>
+                        <BookOpen size={16} />
+                        <span>
+                          <strong>{item.title}</strong>
+                          <small>{item.description}</small>
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 )}
-              </div>
+              </section>
+            ) : (
+              <>
+                <div className="learning-step-title">
+                  <span>
+                    {step.kind === 'welcome'
+                      ? t('Знакомство')
+                      : step.kind === 'quiz'
+                        ? t('Предскажи результат')
+                        : step.kind === 'practice'
+                          ? t('Лаборатория')
+                          : t('Разберёмся вместе')}
+                  </span>
+                  <h1>{step.title}</h1>
+                  <p>
+                    <GlossaryText key={step.id} text={step.text} />
+                  </p>
+                </div>
+                {step.kind === 'welcome' && (
+                  <>
+                    {onStartMission && (
+                      <div className="learning-mission-callout">
+                        <div>
+                          <strong>{t('Попробуй в настоящей IDE')}</strong>
+                          <p>
+                            {t(
+                              'Подключи кнопку к LED: наставник проведёт по редактору, схеме, проверке и плате.',
+                            )}
+                          </p>
+                        </div>
+                        <button
+                          className="button primary learning-mission-cta"
+                          disabled={projectBusy}
+                          onClick={onStartMission}
+                        >
+                          <Flag size={16} />
+                          {t('Первая миссия')}
+                          <ArrowRight size={14} />
+                        </button>
+                      </div>
+                    )}
+                    <LogicPlayground />
+                    <div className="learning-journey">
+                      <span>
+                        <Code2 size={18} />
+                        {t('Код')}
+                      </span>
+                      <ArrowRight size={14} />
+                      <span>
+                        <GitBranch size={18} />
+                        {t('Схема')}
+                      </span>
+                      <ArrowRight size={14} />
+                      <span>
+                        <Waves size={18} />
+                        {t('Проверка')}
+                      </span>
+                      <ArrowRight size={14} />
+                      <span>
+                        <CircuitBoard size={18} />
+                        {t('Устройство')}
+                      </span>
+                    </div>
+                  </>
+                )}
+                {step.code && (
+                  <pre className="learning-example-code">
+                    <code>{step.code}</code>
+                  </pre>
+                )}
+                {step.kind === 'explain' && step.workspace && (
+                  <button className="learning-text-button" onClick={() => explore(step.workspace!)}>
+                    <BookOpen size={14} />
+                    {t('Посмотреть {label}', { label: workspaceLabels[step.workspace] })}
+                    <ArrowRight size={13} />
+                  </button>
+                )}
+                {step.quiz && (
+                  <section className="learning-question">
+                    <h2>
+                      <GlossaryText key={step.id} text={step.quiz.question} />
+                    </h2>
+                    <div>
+                      {shuffledOptions(step.quiz.options, `${lesson.id}/${step.id}`).map(
+                        (option, index) => (
+                          <button
+                            key={option.id}
+                            disabled={!ready}
+                            aria-pressed={quizOption?.id === option.id}
+                            className={
+                              quizOption?.id === option.id
+                                ? quizOption.id === step.quiz!.correctOptionId
+                                  ? 'correct'
+                                  : 'chosen'
+                                : ''
+                            }
+                            onClick={() =>
+                              setProgress(
+                                (current) =>
+                                  answerCourseQuiz(current, lesson.id, step.id, option.id).progress,
+                              )
+                            }
+                          >
+                            <span>
+                              {quizOption?.id === option.id &&
+                              option.id === step.quiz!.correctOptionId ? (
+                                <Check size={14} />
+                              ) : (
+                                String.fromCharCode(65 + index)
+                              )}
+                            </span>
+                            {option.label}
+                          </button>
+                        ),
+                      )}
+                    </div>
+                    {quizOption && (
+                      <p
+                        className={`learning-feedback ${quizOption.id === step.quiz.correctOptionId ? 'success' : ''}`}
+                        role="status"
+                      >
+                        <Lightbulb size={17} />
+                        <span>{quizOption.feedback}</span>
+                      </p>
+                    )}
+                  </section>
+                )}
+                {step.kind === 'practice' && lab && lesson.exercise && (
+                  <section className="learning-laboratory">
+                    <div className="learning-objective">
+                      <Flag size={17} />
+                      <p>{lesson.exercise.objective}</p>
+                    </div>
+                    <div className="learning-editor-heading">
+                      <code>{lab.files[0].name}</code>
+                      <span>{t('Verilog · твой черновик')}</span>
+                      <button disabled={projectBusy} onClick={() => explore('code', true)}>
+                        <Code2 size={13} />
+                        {t('Открыть в IDE')}
+                      </button>
+                    </div>
+                    <div className="learning-editor">
+                      <pre aria-hidden="true">
+                        {code
+                          .split('\n')
+                          .map((_, index) => index + 1)
+                          .join('\n')}
+                      </pre>
+                      <textarea
+                        aria-label={t('Код урока {title}', { title: lesson.title })}
+                        value={code}
+                        spellCheck={false}
+                        maxLength={100_000}
+                        onChange={(event) => editCode(event.target.value)}
+                        onKeyDown={(event) => {
+                          if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            if (available && ready) void verify();
+                          }
+                        }}
+                      />
+                    </div>
+                    {externalCode !== undefined && externalCode !== code && (
+                      <div className="learning-import-code">
+                        <span>{t('Код в IDE отличается от черновика урока.')}</span>
+                        <button onClick={() => editCode(externalCode)}>
+                          {t('Взять код из IDE')}
+                        </button>
+                      </div>
+                    )}
+                    <div className="learning-lab-actions">
+                      <button
+                        className="button primary"
+                        disabled={busy || !ready || !available}
+                        onClick={() => void verify()}
+                      >
+                        {busy ? <LoaderCircle className="spin" size={15} /> : <Play size={15} />}{' '}
+                        {busy ? t('Проверяем схему…') : t('Проверить устройство')}
+                      </button>
+                      {busy ? (
+                        <button
+                          className="button subtle"
+                          onClick={() => {
+                            controller.current?.abort();
+                            generation.current++;
+                            setBusy(false);
+                          }}
+                        >
+                          <Square size={13} />
+                          {t('Отменить')}
+                        </button>
+                      ) : (
+                        <span>
+                          {available
+                            ? t('Настоящая RTL симуляция · Ctrl ↵')
+                            : t('Сервис симуляции недоступен')}
+                        </span>
+                      )}
+                      <button
+                        className="learning-text-button"
+                        disabled={state.hintsShown >= lesson.hints.length}
+                        onClick={() => setProgress((current) => revealCourseHint(current))}
+                      >
+                        <Lightbulb size={14} />
+                        {state.hintsShown ? t('Ещё подсказка') : t('Нужна подсказка')}
+                        <small>
+                          {state.hintsShown}/{lesson.hints.length}
+                        </small>
+                      </button>
+                    </div>
+                    {state.hintsShown > 0 && (
+                      <ol className="learning-hints">
+                        {lesson.hints.slice(0, state.hintsShown).map((hint) => (
+                          <li key={hint}>{hint}</li>
+                        ))}
+                      </ol>
+                    )}
+                    {busy && (
+                      <p className="learning-run-stage" role="status">
+                        {simulation?.stage ?? t('Подготовка проверки')}
+                      </p>
+                    )}
+                    {error && (
+                      <div className="learning-error" role="alert">
+                        <strong>{explainLearningFailure(error)}</strong>
+                        <pre>{error}</pre>
+                      </div>
+                    )}
+                    {verdicts && (
+                      <div
+                        className={`learning-feedback ${verdicts.every((item) => item.passed) ? 'success' : ''}`}
+                        role="status"
+                      >
+                        {verdicts.every((item) => item.passed) ? (
+                          <CheckCircle2 size={18} />
+                        ) : (
+                          <Lightbulb size={18} />
+                        )}
+                        <span>{explainLearningVerdicts(verdicts, lesson.exercise.output)}</span>
+                      </div>
+                    )}
+                    {!verdicts && state.exercise && (
+                      <p className="learning-feedback success">
+                        <CheckCircle2 size={18} />
+                        <span>
+                          {t(
+                            'Этот код уже прошёл проверку. Можно завершить урок или запустить проверку снова.',
+                          )}
+                        </span>
+                      </p>
+                    )}
+                    <details className="learning-cases" open={!!verdicts}>
+                      <summary>
+                        {t('Что проверяем · сценариев: {n}', { n: lesson.exercise.cases.length })}
+                        {verdicts &&
+                          t(' · успешно: {n}', {
+                            n: verdicts.filter((item) => item.passed).length,
+                          })}
+                      </summary>
+                      <div>
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>{t('Ситуация')}</th>
+                              <th>{t('Входы')}</th>
+                              <th>{t('Ожидается')}</th>
+                              {verdicts && <th>{t('Твой выход')}</th>}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {lesson.exercise.cases.map((item, index) => (
+                              <tr
+                                key={index}
+                                className={
+                                  verdicts?.[index]
+                                    ? verdicts[index].passed
+                                      ? 'passed'
+                                      : 'failed'
+                                    : ''
+                                }
+                              >
+                                <td>{item.title}</td>
+                                <td>
+                                  <code>
+                                    {Object.entries(item.inputs)
+                                      .map(([name, value]) => `${name}=${value}`)
+                                      .join(' · ')}
+                                  </code>
+                                </td>
+                                <td>
+                                  <code>{item.expected}</code>
+                                </td>
+                                {verdicts && (
+                                  <td>
+                                    <code>{verdicts[index]?.actual ?? '—'}</code>
+                                    {verdicts[index]?.passed ? ' ✓' : ' ×'}
+                                  </td>
+                                )}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </details>
+                    {trace && (
+                      <div className="learning-wave-section">
+                        <button
+                          className="learning-text-button"
+                          aria-expanded={showWaves}
+                          onClick={() => setShowWaves(!showWaves)}
+                        >
+                          <Waves size={15} />
+                          {showWaves ? t('Скрыть диаграммы') : t('Исследовать временные диаграммы')}
+                        </button>
+                        {showWaves && (
+                          <>
+                            <p>
+                              {t('Каждая строка — сигнал. Время идёт слева направо.')}{' '}
+                              {lesson.exercise.config.clock
+                                ? t(
+                                    'Сравни фронты clk и изменения выхода; между фронтами регистр хранит значение.',
+                                  )
+                                : t(
+                                    'Сравни изменения входов и выхода: комбинационная схема реагирует на входы без тактов.',
+                                  )}
+                            </p>
+                            <div className="learning-wave-view">
+                              <WaveformViewer trace={trace} />
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </section>
+                )}
+                <footer className="learning-step-footer">
+                  <button
+                    className="button subtle"
+                    disabled={stepIndex === 0 || busy || !ready}
+                    onClick={() => setProgress((current) => previousCourseStep(current))}
+                  >
+                    <ArrowLeft size={14} />
+                    {t('Назад')}
+                  </button>
+                  <span>
+                    {step.kind === 'quiz' && !canAdvance
+                      ? t('Сначала выбери верный ответ')
+                      : step.kind === 'practice' && !canAdvance
+                        ? t('Заверши проверку устройства')
+                        : t('Можно двигаться дальше')}
+                  </span>
+                  <button
+                    className="button primary"
+                    disabled={!canAdvance}
+                    onClick={() => {
+                      setProgress((current) => advanceCourseStep(current));
+                      if (stepIndex === lesson.steps.length - 1) setReviewing(false);
+                    }}
+                  >
+                    {stepIndex === lesson.steps.length - 1
+                      ? t('Завершить урок')
+                      : step.kind === 'welcome'
+                        ? t('Продолжить вводный урок')
+                        : t('Дальше')}
+                    <ArrowRight size={14} />
+                  </button>
+                </footer>
+              </>
+            )}
+            <div className="learning-reset">
+              <button
+                className="learning-text-button"
+                onClick={() => setResetConfirm(!resetConfirm)}
+                aria-expanded={resetConfirm}
+              >
+                <RotateCcw size={12} />
+                {t('Начать урок заново')}
+              </button>
+              {resetConfirm && (
+                <div>
+                  <p>
+                    {t(
+                      'Прогресс этого и следующих уроков сбросится. Твои черновики кода сохранятся.',
+                    )}
+                  </p>
+                  <button
+                    className="button subtle"
+                    onClick={() => {
+                      generation.current++;
+                      controller.current?.abort();
+                      setProgress((current) => resetCourseLesson(current, lesson.id));
+                      setResetConfirm(false);
+                    }}
+                  >
+                    {t('Сбросить прогресс')}
+                  </button>
+                </div>
+              )}
             </div>
-          </main>
-        </div>
-      )}
+          </div>
+        </main>
+      </div>
     </div>
   );
 }
