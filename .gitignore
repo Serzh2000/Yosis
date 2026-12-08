@@ -43,3 +43,7 @@ hardware/**/timing.json
 
 # Session journals of the Impeccable live mode; only local tooling state.
 .impeccable/live/
+
+# Служебные папки инструментов и мусор от них
+.zcode/
+build/

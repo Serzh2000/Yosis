@@ -1,0 +1,9 @@
+# Одни и те же окончания строк на Windows и в CI: в репозитории и в рабочей копии LF.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
+*.bin binary
+*.gz binary
+*.zip binary
