@@ -135,6 +135,59 @@ export function classSummary(students: StudentSummary[], now: number) {
   };
 }
 
+/** A lesson where the class has trouble: how many learners stopped, skipped it or left it half-done. */
+export interface WeakLesson {
+  column: LessonColumn;
+  /** Learners who started the lesson and have not finished it. */
+  unfinished: number;
+  /** Learners whose last stop is on a page of the lesson. */
+  stuck: number;
+  /** Learners who skipped a page of the lesson. */
+  skipped: number;
+  score: number;
+}
+
+/**
+ * The lessons that need the teacher's attention first. Only what the account already keeps is
+ * counted (where a learner stopped, skipped pages, started-but-not-done lessons); a wrong quiz
+ * answer or a hint is not recorded, so it cannot appear here.
+ */
+export function weakLessons(
+  students: StudentSummary[],
+  book: BookDef,
+  columns = lessonColumns(book),
+  limit = 5,
+): WeakLesson[] {
+  const lessonOf = new Map<string, LessonDef>();
+  for (const { page, lesson } of flattenBook(book)) if (lesson) lessonOf.set(page.id, lesson);
+  const found = new Map<LessonDef, WeakLesson>(
+    columns.map((column) => [
+      column.lesson,
+      { column, unfinished: 0, stuck: 0, skipped: 0, score: 0 },
+    ]),
+  );
+  for (const student of students) {
+    const states = lessonStates(student, book, columns);
+    columns.forEach((column, at) => {
+      if (states[at] === 'started') found.get(column.lesson)!.unfinished++;
+    });
+    const stuckAt =
+      student.stuck?.bookId === book.id ? lessonOf.get(student.stuck.pageId) : undefined;
+    if (stuckAt) found.get(stuckAt)!.stuck++;
+    const skippedIn = new Set<LessonDef>();
+    for (const id of student.skipped[book.id] ?? []) {
+      const lesson = lessonOf.get(id);
+      if (lesson) skippedIn.add(lesson);
+    }
+    for (const lesson of skippedIn) found.get(lesson)!.skipped++;
+  }
+  return [...found.values()]
+    .map((item) => ({ ...item, score: item.stuck * 3 + item.skipped * 2 + item.unfinished }))
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score || a.column.no - b.column.no)
+    .slice(0, limit);
+}
+
 /** Локаль для дат: русская по умолчанию, английская в английском интерфейсе. */
 export const dateLocale = () => (language() === 'en' ? 'en-GB' : 'ru-RU');
 

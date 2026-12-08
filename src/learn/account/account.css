@@ -613,3 +613,19 @@ span.cell {
     transition: none !important;
   }
 }
+.acct-weak {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding-left: 22px;
+}
+.acct-weak li span {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+.acct-weak-book {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}

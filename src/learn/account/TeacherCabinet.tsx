@@ -23,6 +23,7 @@ import {
   dateLocale,
   classCsv,
   classSummary,
+  weakLessons,
   credentialsCsv,
   describePage,
   describeStuck,
@@ -175,6 +176,7 @@ export function TeacherCabinet({ teacherId }: { teacherId: string }) {
               </button>
             )}
             <ClassTable overview={overview} onOpen={openStudent} />
+            <WeakSpots overview={overview} />
           </>
         ) : (
           <People overview={overview} onOpen={openStudent} onChanged={reload} issuance={issuance} />
@@ -218,6 +220,55 @@ function Summary({
 
 function bookById(id: string): BookDef {
   return openBooks.find((book) => book.id === id) ?? openBooks[0]!;
+}
+
+/** The lessons where the class stops, skips or leaves a lesson half-done, worst first. */
+function WeakSpots({ overview }: { overview: Overview }) {
+  const [bookId, setBookId] = useState(openBooks[0]!.id);
+  const book = bookById(bookId);
+  const weak = useMemo(() => weakLessons(overview.students, book), [overview.students, book]);
+  return (
+    <section className="acct-card" aria-labelledby="acct-weak-h">
+      <h2 id="acct-weak-h">{t('Где класс застревает')}</h2>
+      <p className="acct-hint">
+        {t(
+          'Уроки, на которых ученики остановились, пропустили страницу или не закончили. Неверные ответы теста и подсказки пока не записываются.',
+        )}
+      </p>
+      {openBooks.length > 1 && (
+        <label className="acct-weak-book">
+          <span>{t('Книга')}</span>
+          <select value={bookId} onChange={(e) => setBookId(e.target.value)}>
+            {openBooks.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {weak.length === 0 ? (
+        <p role="status">{t('Пока нет уроков, на которых класс затрудняется.')}</p>
+      ) : (
+        <ol className="acct-weak">
+          {weak.map(({ column, stuck, skipped, unfinished }) => (
+            <li key={column.lesson.id}>
+              <strong>
+                {t('Урок {no}: {title}', { no: column.no, title: column.lesson.title })}
+              </strong>
+              <span>
+                {t('остановились: {stuck} · пропустили: {skipped} · не закончили: {unfinished}', {
+                  stuck,
+                  skipped,
+                  unfinished,
+                })}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
 }
 
 function ClassTable({ overview, onOpen }: { overview: Overview; onOpen: (id: string) => void }) {
