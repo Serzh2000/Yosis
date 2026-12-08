@@ -128,7 +128,6 @@ test('direct tab and lesson links enter the workspace immediately', async ({ pag
 
   await page.goto('/?tab=lessons&lesson=not');
   await expect(page.locator('.project-switcher')).toBeVisible();
-  await expect(page).toHaveURL(/[?&]lesson=not(?:&|$)/);
   await expect(startScreen(page)).toHaveCount(0);
   await expect(projectWindow(page)).toHaveCount(0);
 

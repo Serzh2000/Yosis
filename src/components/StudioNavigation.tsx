@@ -47,7 +47,6 @@ const tabIcons: Record<WorkTab, LucideIcon> = {
 export const workspaceTabs: { id: WorkTab; label: string; icon: LucideIcon; caption: string }[] =
   studioTabs.map((item) => ({ ...item, icon: tabIcons[item.id] }));
 const groups: { label: string; tabs: WorkTab[]; collapsible?: boolean }[] = [
-  { label: t('Узнать'), tabs: ['lessons'] },
   { label: t('Создать'), tabs: ['code', 'design', 'constraints'] },
   { label: t('Проверить'), tabs: ['rtl', 'simulation', 'virtual'] },
   // Everything up to the Лаборатория works without a board; these are for the real one.
@@ -113,7 +112,10 @@ export function StudioNavigation({
     </a>
   );
   const availableTabs = workspaceTabs.filter(
-    (item) => boardSupportsTab(board, item.id) && (item.id !== 'design' || schematicAvailable),
+    (item) =>
+      item.id !== 'lessons' &&
+      boardSupportsTab(board, item.id) &&
+      (item.id !== 'design' || schematicAvailable),
   );
   const hasTab = (group: (typeof groups)[number], id: WorkTab) => group.tabs.includes(id);
   // A group that is folded away still shows the tab that is open in it.

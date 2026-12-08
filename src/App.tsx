@@ -297,7 +297,7 @@ function Studio({
   const serverLabel = server.session ? t('Синхронизация') : t('Войти');
   function restoreCourse() {
     setLearningSession((value) => value + 1);
-    setWorkTab('lessons');
+    setWorkTab('code');
   }
   const editor: EditorBindings = {
     project,
@@ -409,7 +409,7 @@ function Studio({
         onRestoreFile={files.restoreDeletedFile}
         onCloseDeletedFile={files.clearDeletedFile}
         learningGuide={learningGuide}
-        onBackToLesson={() => setWorkTab('lessons')}
+        onBackToLesson={() => setWorkTab('code')}
         onHideGuide={() => setLearningGuide(null)}
       />
       <div

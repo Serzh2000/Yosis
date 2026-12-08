@@ -637,7 +637,7 @@ test('editor checks changed Verilog before a full synthesis', async ({ page }) =
 for (const width of [1024, 1366]) {
   test(`navigation and dialogs stay usable at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 768 });
-    await page.goto('/?tab=lessons');
+    await page.goto('/?tab=code');
     // The file panel is hidden on most tabs, but the tab bar must not shift when switching.
     const firstTab = page.getByRole('tab', { name: /^Код/ });
     const before = await firstTab.boundingBox();

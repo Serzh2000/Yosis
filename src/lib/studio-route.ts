@@ -22,7 +22,11 @@ export function readStudioRoute(url: string): {
   const project = parsed.searchParams.get('project');
   const lesson = parsed.searchParams.get('lesson');
   return {
-    tab: workTabs.includes(candidate as WorkTab) ? (candidate as WorkTab) : 'code',
+    // «Уроки в студии» скрыты: учебник живёт на отдельной странице /learn.
+    tab:
+      workTabs.includes(candidate as WorkTab) && candidate !== 'lessons'
+        ? (candidate as WorkTab)
+        : 'code',
     projectId:
       project && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(project)
         ? project
