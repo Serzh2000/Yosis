@@ -545,4 +545,10 @@ export const learn: Record<string, string> = {
     'Progress in this and the following lessons will be reset. Your code drafts will be kept.',
   'Сбросить прогресс': 'Reset progress',
   'Язык описания схем': 'Hardware description language',
+  'Где класс застревает': 'Where the class gets stuck',
+  'Уроки, на которых ученики остановились, пропустили страницу или не закончили. Неверные ответы теста и подсказки пока не записываются.':
+    'Lessons where learners stopped, skipped a page or did not finish. Wrong quiz answers and hints are not recorded yet.',
+  'Пока нет уроков, на которых класс затрудняется.': 'No lessons where the class struggles yet.',
+  'остановились: {stuck} · пропустили: {skipped} · не закончили: {unfinished}':
+    'stopped: {stuck} · skipped: {skipped} · not finished: {unfinished}',
 };
