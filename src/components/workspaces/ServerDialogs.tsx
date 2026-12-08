@@ -8,6 +8,47 @@ import { t } from '../../lib/i18n';
 
 type Session = ReturnType<typeof useServerSession>;
 
+interface ServerSyncProps {
+  server: Pick<Session, 'session' | 'logout'>;
+  project: Project;
+  busy: boolean;
+  onCourseRestore: () => void;
+  openProject: (project: Project) => Promise<void>;
+}
+
+export function ServerSyncSurface({
+  server,
+  project,
+  busy,
+  onCourseRestore,
+  openProject,
+  onClose,
+  embedded = false,
+  onBusyChange,
+}: ServerSyncProps & {
+  onClose: () => void;
+  embedded?: boolean;
+  onBusyChange?: (busy: boolean) => void;
+}) {
+  if (!server.session) return null;
+  const { session, logout } = server;
+  return (
+    <Suspense fallback={<p role="status">{t('Загрузка…')}</p>}>
+      <ServerSyncDialog
+        embedded={embedded}
+        project={project}
+        user={session.guest ? t('Гость этого браузера') : session.user}
+        canLogout={!session.local && !session.guest && !busy}
+        onClose={onClose}
+        onLogout={logout}
+        onCourseRestore={onCourseRestore}
+        onOpenCopy={(next) => openProject(identifyProject(next, true))}
+        onBusyChange={onBusyChange}
+      />
+    </Suspense>
+  );
+}
+
 /** Вход на сервер и окно синхронизации проектов и прогресса курса. */
 export function ServerDialogs({
   loginOpen,
@@ -20,19 +61,15 @@ export function ServerDialogs({
   onLoggedIn,
   onCourseRestore,
   openProject,
-}: {
+}: ServerSyncProps & {
   loginOpen: boolean;
   syncOpen: boolean;
   server: Pick<Session, 'session' | 'login' | 'logout'>;
-  project: Project;
-  busy: boolean;
   onCloseLogin: () => void;
   onCloseSync: () => void;
   onLoggedIn: () => Promise<unknown>;
-  onCourseRestore: () => void;
-  openProject: (project: Project) => Promise<void>;
 }) {
-  const { session, login, logout } = server;
+  const { login } = server;
   return (
     <>
       {loginOpen && (
@@ -44,18 +81,15 @@ export function ServerDialogs({
           }}
         />
       )}
-      {syncOpen && session && (
-        <Suspense fallback={null}>
-          <ServerSyncDialog
-            project={project}
-            user={session.guest ? t('Гость этого браузера') : session.user}
-            canLogout={!session.local && !session.guest && !busy}
-            onClose={onCloseSync}
-            onLogout={logout}
-            onCourseRestore={onCourseRestore}
-            onOpenCopy={(next) => openProject(identifyProject(next, true))}
-          />
-        </Suspense>
+      {syncOpen && (
+        <ServerSyncSurface
+          server={server}
+          project={project}
+          busy={busy}
+          onClose={onCloseSync}
+          onCourseRestore={onCourseRestore}
+          openProject={openProject}
+        />
       )}
     </>
   );

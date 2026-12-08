@@ -89,7 +89,7 @@ import { localStore, STORAGE_KEYS } from '../lib/storage';
 import { CircuitPalette, BLOCK_DRAG_TYPE } from './CircuitPalette';
 import { CircuitProperties } from './CircuitProperties';
 import './circuit-editor.css';
-import { t } from '../lib/i18n';
+import { bitsLabel, countLabel, t } from '../lib/i18n';
 import { stripSchemaPrefix } from '../../shared/circuit-util';
 
 type Selection = { nodes: string[]; wires: string[] };
@@ -249,7 +249,7 @@ const NodeView = memo(function NodeView({
             key={pin.name}
             role="button"
             tabIndex={0}
-            aria-label={`${node.name}.${pin.name}: ${pin.direction === 'input' ? t('вход') : t('выход')}, ${t('{width} бит', { width: pin.width })}${pin.hint ? `, ${pin.hint}` : ''}${badPins.includes(pin.name) ? t(', не соединён') : ''}`}
+            aria-label={`${node.name}.${pin.name}: ${pin.direction === 'input' ? t('вход') : t('выход')}, ${bitsLabel(pin.width)}${pin.hint ? `, ${pin.hint}` : ''}${badPins.includes(pin.name) ? t(', не соединён') : ''}`}
             aria-pressed={pendingPin === pin.name}
             data-pin={key}
             className={`circuit-terminal ${pin.direction} ${connected ? 'connected' : ''} ${badPins.includes(pin.name) ? 'problem' : ''} ${state ? `target-${state}` : ''} ${pendingPin === pin.name ? 'pending' : ''}`}
@@ -717,7 +717,7 @@ export function CircuitEditor({
           pin: wire.from.pin,
           v3: nodesById.get(wire.to.node)?.name ?? '',
           pin2: wire.to.pin,
-          width,
+          width: bitsLabel(width),
         }),
         related: related.has(wire.id),
       };
@@ -1580,11 +1580,8 @@ export function CircuitEditor({
       <div className="circuit-instruction">
         <span role="status">{status}</span>
         <small>
-          {source.name} ·{' '}
-          {t('{nodes} элементов · {wires} проводов', {
-            nodes: doc.nodes.length,
-            wires: doc.wires.length,
-          })}
+          {source.name} · {countLabel(doc.nodes.length, ['элемент', 'элемента', 'элементов'])} ·{' '}
+          {countLabel(doc.wires.length, ['провод', 'провода', 'проводов'])}
         </small>
       </div>
       {(message || parsed.error || previewError || notice) && (
@@ -1856,10 +1853,11 @@ export function CircuitEditor({
             )}
             <span className="canvas-hint">
               {t(
-                t(
-                  '{nodes} элементов · {wires} проводов · рамка — выделение · колесо — масштаб · пробел + мышь — сдвиг',
-                ),
-                { nodes: doc.nodes.length, wires: doc.wires.length },
+                '{nodes} · {wires} · рамка — выделение · колесо — масштаб · пробел + мышь — сдвиг',
+                {
+                  nodes: countLabel(doc.nodes.length, ['элемент', 'элемента', 'элементов']),
+                  wires: countLabel(doc.wires.length, ['провод', 'провода', 'проводов']),
+                },
               )}
             </span>
           </div>
@@ -1937,7 +1935,7 @@ export function CircuitEditor({
                       return (
                         <label key={node.id} className="prop-field">
                           <span>
-                            {node.name} ({t('{width} бит', { width })})
+                            {node.name} ({bitsLabel(width)})
                           </span>
                           <input
                             type="number"

@@ -23,6 +23,8 @@ export function learningExample(
   source: string,
   pins: ExamplePin[],
   category: ExampleCategory = 'logic',
+  // The examples on SystemVerilog keep their source in a .sv file: the server reads it as such.
+  fileName = 'top.v',
 ): Example {
   const cst =
     `// Tang Nano 20K, GW2AR-LV18QN88C8/I7, семейство GW2A-18C.
@@ -51,7 +53,7 @@ ${signal === 'clk' ? 'CLOCK_LOC "clk" BUFG;\n' : ''}`,
       top: 'top',
       board: 'tangnano20k',
       files: [
-        { name: 'top.v', content: source },
+        { name: fileName, content: source },
         { name: 'board.cst', content: cst },
       ],
     },

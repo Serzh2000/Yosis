@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import type { SimulationConfig, SimulationCheck, YosysPort } from '../../shared/types';
-import { t } from '../lib/i18n';
+import { bitsLabel, t } from '../lib/i18n';
 
 export function SimulationChecks({
   expectations,
@@ -71,7 +71,7 @@ export function SimulationChecks({
                   )}
                   {names.map((name) => (
                     <option key={name} value={name}>
-                      {name} · {t('{count} бит', { count: ports[name].bits.length })}
+                      {name} · {bitsLabel(ports[name].bits.length)}
                     </option>
                   ))}
                 </select>

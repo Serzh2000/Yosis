@@ -1,0 +1,139 @@
+.pin-package .pin-chip-body {
+  fill: var(--panel);
+  stroke: var(--border);
+  stroke-width: 2.5px;
+}
+
+.pin-package .pin-one-mark {
+  fill: var(--text-soft);
+}
+
+.pin-package .pin-chip-title {
+  fill: var(--text);
+  font: 650 24px var(--font-ui);
+}
+
+.pin-package .pin-chip-subtitle {
+  fill: var(--text-soft);
+  font: 14px var(--font-mono);
+}
+
+.pin-package .package-pin {
+  --bank-color: #a8bfbd;
+  --pad-fill: var(--bank-color);
+  --pad-edge: var(--panel);
+  outline: none;
+}
+
+.pin-package .package-pin:not([aria-disabled='true']) {
+  cursor: pointer;
+}
+
+.pin-package .bank-2 {
+  --bank-color: #b2b8cf;
+}
+.pin-package .bank-3 {
+  --bank-color: #c5b79f;
+}
+.pin-package :is(.bank-4, .bank-5) {
+  --bank-color: #b3bea0;
+}
+.pin-package :is(.bank-6, .bank-7) {
+  --bank-color: #c4b3c2;
+}
+
+.pin-package .package-pin.unavailable {
+  --pad-fill: var(--border);
+  --pad-edge: var(--muted);
+}
+
+.pin-package .package-pin.assigned:not(.unavailable) {
+  --pad-fill: var(--accent);
+  --pad-edge: var(--accent);
+}
+
+.pin-package .package-pin.faded:not(:hover, :focus-visible) {
+  opacity: 0.25;
+}
+
+.pin-package .package-pin .pin-hit {
+  fill: transparent;
+  stroke: none;
+}
+
+.pin-package .package-pin .pin-pad {
+  fill: var(--pad-fill);
+  stroke: var(--pad-edge);
+  stroke-width: 1;
+}
+
+.pin-package .package-pin.unmatched:not(.chosen, .unavailable) .pin-pad {
+  fill: var(--accent-soft);
+  stroke: var(--accent-strong);
+}
+
+.pin-package .package-pin.unmatched .pin-pad {
+  stroke-dasharray: 3 2;
+}
+
+.pin-package .package-pin.unmatched:not(.chosen) .pin-pad-dot {
+  fill: var(--accent-strong);
+}
+
+.pin-package .pin-pad-number {
+  fill: var(--text-soft);
+  font: 500 14px var(--font-mono);
+}
+
+.pin-package .pin-pad-note {
+  fill: var(--text-soft);
+  font: 500 13px var(--font-ui);
+}
+
+.pin-package .pin-pad-part {
+  fill: var(--text);
+}
+
+.pin-package .pin-pad-dot {
+  fill: var(--accent-text);
+  pointer-events: none;
+}
+
+.pin-package .package-pin.unavailable .pin-pad-dot {
+  fill: var(--text-soft);
+}
+
+.pin-package .package-pin:is(.linked, .chosen, :focus-visible) .pin-pad {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.pin-package .package-pin:is(.chosen, :hover, :focus-visible) .pin-pad-number {
+  fill: var(--text);
+  font-weight: 700;
+}
+
+.pin-package .package-pin:hover .pin-pad {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.pin-package .package-pin.chosen .pin-pad {
+  stroke: var(--text);
+  stroke-width: 3;
+}
+
+.pin-package .package-pin.chosen:not(.unavailable) .pin-pad {
+  fill: var(--accent);
+}
+
+.pin-package .package-pin.draft:not(.unavailable) .pin-pad {
+  fill: var(--panel);
+  stroke: var(--accent-strong);
+  stroke-dasharray: 5 2;
+  stroke-width: 3;
+}
+
+.pin-package .package-pin.draft .pin-pad-dot {
+  fill: var(--accent-strong);
+}

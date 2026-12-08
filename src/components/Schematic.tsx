@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Focus, Maximize2, Minus, Plus } from 'lucide-react';
-import ELK, { type ElkNode, type ElkPort } from 'elkjs/lib/elk-api.js';
+import ELK, { type ELK as ElkEngine, type ElkNode, type ElkPort } from 'elkjs/lib/elk-api.js';
 import elkWorkerUrl from 'elkjs/lib/elk-worker.min.js?url';
 import type { YosysCell, YosysNetlist } from '../../shared/types';
 import { buildGraph, resourceCategory, type GraphNode, type SourceLocation } from '../lib/netlist';
@@ -11,7 +11,7 @@ import {
 } from '../lib/schematic-labels';
 import { getRtlSymbol, RtlSymbol } from './RtlSymbol';
 import './schematic.css';
-import { t } from '../lib/i18n';
+import { bitsLabel, countLabel, t } from '../lib/i18n';
 
 export interface SchematicProps {
   netlist: YosysNetlist;
@@ -32,6 +32,55 @@ interface View {
 }
 const MAX_CELLS = 180;
 const clampScale = (scale: number) => Math.max(0.04, Math.min(3, scale));
+
+/**
+ * The one ELK worker of the page. Its engine is a heavy script: a worker started for a single
+ * layout answers in 150–190 ms, a warm one in about a millisecond. It is let go after a spell
+ * in which nobody lays out a schematic.
+ */
+const ELK_IDLE_MS = 30_000;
+type LayoutErrorListener = (message: string) => void;
+let elk: ElkEngine | undefined;
+let elkUsers = 0;
+let elkIdle: number | undefined;
+const elkListeners = new Set<LayoutErrorListener>();
+
+/** Borrows the worker for one layout; the returned function gives it back. */
+function keepElk(onError: LayoutErrorListener) {
+  window.clearTimeout(elkIdle);
+  elkIdle = undefined;
+  elkUsers++;
+  elkListeners.add(onError);
+  if (!elk) {
+    const engine = new ELK({
+      workerFactory: () => {
+        // ELK's worker is a classic script. Loading its API separately avoids a nested worker
+        // and keeps the bundled GWT engine off the browser's main thread.
+        const worker = new Worker(elkWorkerUrl);
+        worker.onerror = (event) => {
+          // Whatever this worker was asked is lost; the next layout starts a fresh one.
+          engine.terminateWorker();
+          if (elk === engine) elk = undefined;
+          for (const listener of elkListeners)
+            listener(event.message || t('Не удалось построить схему'));
+        };
+        return worker;
+      },
+    });
+    elk = engine;
+  }
+  return {
+    elk,
+    release() {
+      if (--elkUsers) return;
+      elkIdle = window.setTimeout(() => {
+        elkIdle = undefined;
+        elk?.terminateWorker();
+        elk = undefined;
+      }, ELK_IDLE_MS);
+    },
+  };
+}
 
 function displayName(name: string, max = 23): string {
   return name.length > max ? `${name.slice(0, max - 1)}…` : name;
@@ -179,44 +228,49 @@ export function Schematic({
     setError(null);
     setActiveEdge(null);
     let disposed = false;
-    // ELK's worker is a classic script. Loading its API separately avoids a nested worker
-    // and keeps the bundled GWT engine off the browser's main thread.
-    const worker = new Worker(elkWorkerUrl);
-    worker.onerror = (event) => setError(event.message || t('Не удалось построить схему'));
-    const elk = new ELK({ workerFactory: () => worker });
-    void elk
-      .layout({
-        id: 'root',
-        layoutOptions: {
-          'elk.algorithm': 'layered',
-          'elk.direction': 'RIGHT',
-          'elk.edgeRouting': 'ORTHOGONAL',
-          'elk.layered.spacing.nodeNodeBetweenLayers': '90',
-          'elk.spacing.nodeNode': '35',
-          'elk.spacing.edgeNode': '20',
-          'elk.padding': '[top=35,left=35,bottom=35,right=35]',
-        },
-        children: graph.nodes.map((node) =>
-          makeElkNode(
-            node,
-            node.cellName ? netlist.modules[moduleName]?.cells[node.cellName] : undefined,
-          ),
+    const { elk: engine, release } = keepElk((message) => {
+      if (!disposed) setError(message);
+    });
+    const graphToLayOut: ElkNode = {
+      id: 'root',
+      layoutOptions: {
+        'elk.algorithm': 'layered',
+        'elk.direction': 'RIGHT',
+        'elk.edgeRouting': 'ORTHOGONAL',
+        'elk.layered.spacing.nodeNodeBetweenLayers': '90',
+        'elk.spacing.nodeNode': '35',
+        'elk.spacing.edgeNode': '20',
+        'elk.padding': '[top=35,left=35,bottom=35,right=35]',
+      },
+      children: graph.nodes.map((node) =>
+        makeElkNode(
+          node,
+          node.cellName ? netlist.modules[moduleName]?.cells[node.cellName] : undefined,
         ),
-        edges: graph.edges.map((edge) => ({
-          id: edge.id,
-          sources: [edge.sourcePort],
-          targets: [edge.targetPort],
-        })),
-      })
-      .then((result) => {
-        if (!disposed) setLayout(result);
-      })
-      .catch((reason) => {
-        if (!disposed) setError(reason instanceof Error ? reason.message : String(reason));
-      });
+      ),
+      edges: graph.edges.map((edge) => ({
+        id: edge.id,
+        sources: [edge.sourcePort],
+        targets: [edge.targetPort],
+      })),
+    };
+    // Posted once the effect has settled. The worker takes layouts in turn, and one nobody
+    // waits for any more (React's development run of every effect twice, a module switched away
+    // in the same tick) must not stand in front of the real one.
+    queueMicrotask(() => {
+      if (disposed) return;
+      void engine
+        .layout(graphToLayOut)
+        .then((result) => {
+          if (!disposed) setLayout(result);
+        })
+        .catch((reason) => {
+          if (!disposed) setError(reason instanceof Error ? reason.message : String(reason));
+        });
+    });
     return () => {
       disposed = true;
-      elk.terminateWorker();
+      release();
     };
   }, [graph, netlist, moduleName]);
 
@@ -312,10 +366,8 @@ export function Schematic({
         <div className="schematic-summary">
           <span>{moduleName}</span>
           <small>
-            {t('{cells} элементов · {edges} связей', {
-              cells: graph.totalCells,
-              edges: graph.edges.length,
-            })}
+            {countLabel(graph.totalCells, ['элемент', 'элемента', 'элементов'])} ·{' '}
+            {countLabel(graph.edges.length, ['связь', 'связи', 'связей'])}
           </small>
         </div>
         <div className="schematic-tools">
@@ -433,9 +485,8 @@ export function Schematic({
                   onClick={() => setActiveEdge(edge.id)}
                 >
                   <title>
-                    {tap?.description ??
-                      `${data.label || t('Связь')} · ${t('{count} бит', { count: data.width })}`}{' '}
-                    · ID: {data.bits.join(', ')}
+                    {tap?.description ?? `${data.label || t('Связь')} · ${bitsLabel(data.width)}`} ·
+                    ID: {data.bits.join(', ')}
                   </title>
                   {edge.sections?.map((section, index) => {
                     const points = [
@@ -599,7 +650,7 @@ export function Schematic({
                               <circle cx={x} cy={y} r={3} className="schematic-port" />
                             )}
                             <title>
-                              {data.name}: {t('{count} бит', { count: data.bits.length })}
+                              {data.name}: {bitsLabel(data.bits.length)}
                               {data.bits.length > 1
                                 ? ` · ${t('ветви с индексами подключают отдельные разряды шины')}`
                                 : ''}
@@ -630,7 +681,7 @@ export function Schematic({
         <div className="schematic-edge-info" title={activeTap?.description}>
           <strong>{activeTap?.label ?? (active.label || t('Связь'))}</strong>
           <span>
-            {t('{count} бит', { count: active.width })}
+            {bitsLabel(active.width)}
             {activeTap ? ` · ${t('разряды шины')}` : ''} · ID: {active.bits.slice(0, 12).join(', ')}
             {active.bits.length > 12 ? '…' : ''}
           </span>

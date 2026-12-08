@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -27,7 +27,6 @@ import {
   advanceCourseStep,
   answerCourseQuiz,
   canAdvanceCourseStep,
-  courseLevels,
   courseRoadmap,
   createCourseProgress,
   getCourseLessonState,
@@ -43,6 +42,8 @@ import {
   selectCourseLesson,
 } from '../lib/learning-course';
 import type { CourseProgress } from '../lib/learning-course';
+import { courseLevelsInHdl, guidedLessonInHdl } from '../lib/learning-course-sv';
+import { useHdl } from '../hooks/useHdl';
 import {
   explainLearningFailure,
   explainLearningVerdicts,
@@ -57,7 +58,7 @@ import { parseVcd, type VcdTrace } from '../lib/vcd';
 import { LessonsPanel } from './LessonsPanel';
 import { WaveformViewer } from './WaveformViewer';
 import { GlossaryButton, GlossaryDialog, GlossaryText } from './GlossaryText';
-import { t } from '../lib/i18n';
+import { countLabel, t } from '../lib/i18n';
 import './learning.css';
 
 const workspaceLabels: Record<LearningWorkspace, string> = {
@@ -211,16 +212,23 @@ export function LearningPanel({
   const draftsRef = useRef(drafts);
   draftsRef.current = drafts;
   const lesson = guidedLessons.find((item) => item.id === progress.activeLessonId)!;
+  // The same course in the language of the textbook; ids and marks stay as they are.
+  const [hdl] = useHdl();
+  const levels = courseLevelsInHdl(hdl);
+  const route = useMemo(() => guidedLessons.map((item) => guidedLessonInHdl(item, hdl)), [hdl]);
+  const shown = route.find((item) => item.id === lesson.id)!;
   const state = getCourseLessonState(progress, lesson.id);
-  const step = getCourseStep(progress);
+  const rawStep = getCourseStep(progress);
+  const step = shown.steps.find((item) => item.id === rawStep.id) ?? shown.steps[0]!;
   const stepIndex = lesson.steps.findIndex((item) => item.id === step.id);
-  const lab = learningProject(lesson.id, drafts);
+  // The editor and the check run in the chosen language; the marks are counted on the Verilog form.
+  const lab = learningProject(lesson.id, drafts, hdl);
   const code = lab?.files[0].content ?? '';
   const completedCount = guidedLessons.filter(
     (item) => getCourseLessonState(progress, item.id).completed,
   ).length;
   const quizOption = step.quiz?.options.find((option) => option.id === state.answers[step.id]);
-  const nextLesson = guidedLessons[guidedLessons.findIndex((item) => item.id === lesson.id) + 1];
+  const nextLesson = route[route.findIndex((item) => item.id === lesson.id) + 1];
   const canAdvance = ready && !busy && canAdvanceCourseStep(progress);
   const externalCode =
     project.name === lab?.name
@@ -325,7 +333,8 @@ export function LearningPanel({
     const abort = new AbortController();
     controller.current?.abort();
     controller.current = abort;
-    const captured = getProjectSnapshot(lab);
+    // The mark belongs to the Verilog form of the project: it does not change with the language.
+    const captured = getProjectSnapshot(learningProject(lesson.id, drafts)!);
     const exercise = lesson.exercise;
     const lessonId = lesson.id;
     setBusy(true);
@@ -374,14 +383,16 @@ export function LearningPanel({
           <strong>{t('Твоя мастерская')}</strong>
           <span>{t('От первого бита к своему устройству')}</span>
         </div>
-        <GlossaryButton onClick={() => setGlossaryOpen(true)} />
-        <div className="learning-mode" aria-label={t('Режим обучения')}>
-          <button aria-pressed={mode === 'course'} onClick={() => setMode('course')}>
-            {t('С наставником')}
-          </button>
-          <button aria-pressed={mode === 'practice'} onClick={() => setMode('practice')}>
-            {t('Свободные задания')}
-          </button>
+        <div className="learning-heading-tools">
+          <GlossaryButton onClick={() => setGlossaryOpen(true)} />
+          <div className="learning-mode" aria-label={t('Режим обучения')}>
+            <button aria-pressed={mode === 'course'} onClick={() => setMode('course')}>
+              {t('С наставником')}
+            </button>
+            <button aria-pressed={mode === 'practice'} onClick={() => setMode('practice')}>
+              {t('Свободные задания')}
+            </button>
+          </div>
         </div>
       </header>
       {glossaryOpen && <GlossaryDialog onClose={() => setGlossaryOpen(false)} />}
@@ -408,7 +419,7 @@ export function LearningPanel({
               <span>{t('Твой маршрут')}</span>
               <strong>
                 {completedCount}
-                <small>{t(' / {n} уроков', { n: guidedLessons.length })}</small>
+                <small> / {countLabel(guidedLessons.length, ['урок', 'урока', 'уроков'])}</small>
               </strong>
               <progress
                 max={guidedLessons.length}
@@ -426,9 +437,9 @@ export function LearningPanel({
                   setProgress((current) => selectCourseLesson(current, event.target.value))
                 }
               >
-                {courseLevels.map((level) => (
+                {levels.map((level) => (
                   <optgroup key={level.id} label={level.title}>
-                    {guidedLessons
+                    {route
                       .filter((item) => item.levelId === level.id)
                       .map((item) => (
                         <option
@@ -445,10 +456,10 @@ export function LearningPanel({
               </select>
             </label>
             <nav aria-label={t('Маршрут обучения')}>
-              {courseLevels.map((level) => (
+              {levels.map((level) => (
                 <div className="learning-level" key={level.id}>
                   <h3>{level.title}</h3>
-                  {guidedLessons
+                  {route
                     .filter((item) => item.levelId === level.id)
                     .map((item) => {
                       const done = getCourseLessonState(progress, item.id).completed;
@@ -496,7 +507,7 @@ export function LearningPanel({
           <main className="learning-main" ref={mainRef}>
             <div className="learning-lesson-content">
               <div className="learning-lesson-meta">
-                <span>{courseLevels.find((level) => level.id === lesson.levelId)?.title}</span>
+                <span>{levels.find((level) => level.id === lesson.levelId)?.title}</span>
                 <span>
                   {t('{minutes} мин · шаг {step} из {total}', {
                     minutes: lesson.minutes,

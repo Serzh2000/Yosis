@@ -12,7 +12,7 @@ import { LutInspector, Schematic } from './lazy-panels';
 // Стили инспектора нужны и без выбранного элемента (подсказка и счётчики ресурсов),
 // а LutInspector подгружается лениво только после выбора.
 import '../inspector.css';
-import { t } from '../../lib/i18n';
+import { countLabel, t } from '../../lib/i18n';
 
 /** Разобранный нетлист вкладки: то, что считает `useNetlistView`. */
 export interface NetlistModel {
@@ -163,9 +163,11 @@ export function LogicWorkspace({
         <div className="schematic-footer">
           <span>
             {netlist
-              ? t('{count} элементов в модуле', {
-                  count: Object.keys(netlist.modules[moduleName]?.cells || {}).length,
-                })
+              ? countLabel(Object.keys(netlist.modules[moduleName]?.cells || {}).length, [
+                  'элемент',
+                  'элемента',
+                  'элементов',
+                ]) + ` ${t('в модуле')}`
               : t('Ожидаем результат синтеза')}
           </span>
           <span>
@@ -207,13 +209,14 @@ export function LogicWorkspace({
                   stroke="var(--text-soft)"
                   strokeWidth="2"
                 />
+                {/* The tinted box draws the eye; a drawn pointer read as a stuck mouse cursor. */}
                 <rect
                   x="136"
                   y="22"
                   width="56"
                   height="28"
                   rx="4"
-                  fill="var(--panel)"
+                  fill="var(--accent-soft)"
                   stroke="var(--accent)"
                   strokeWidth="2"
                 />
@@ -223,16 +226,10 @@ export function LogicWorkspace({
                   textAnchor="middle"
                   fontSize="11"
                   fontFamily="var(--font-mono)"
-                  fill="var(--accent)"
+                  fill="var(--accent-strong)"
                 >
                   LUT4
                 </text>
-                <path
-                  d="M176 48l6 16 3-6 6 4-3-6 7-1z"
-                  fill="var(--text)"
-                  stroke="var(--panel)"
-                  strokeWidth="1.5"
-                />
               </svg>
               <h3>{t('Нажмите на элемент схемы')}</h3>
               <p>{t('Справа появятся его входы и выходы, параметры и таблица истинности LUT.')}</p>

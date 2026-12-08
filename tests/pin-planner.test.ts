@@ -2,13 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Project, YosysNetlist } from '../shared/types';
 import {
+  applyCstPinEdit,
   applyPinEdit,
   hasSameHdlSources,
   packagePins,
   plannerIssues,
   plannerSignals,
+  plannerSourceSignals,
   readCst,
   readPinProperties,
+  removeObsoletePinAssignment,
 } from '../src/lib/pin-planner';
 const project: Project = {
   name: 'pins',
@@ -99,6 +102,40 @@ test('planner uses Yosys port bit offsets and all actual QN88 I/O banks', () => 
   assert.equal(packagePins[14].bank, 6);
   assert.equal(packagePins[86].bank, 3);
 });
+test('saved single-bit assignments match the source and synthesized names', () => {
+  const singleBitProject: Project = {
+    ...project,
+    files: [
+      {
+        name: 'top.v',
+        content:
+          'module top(output [0:0] led, output flag, output [4:4] offset, output [1:0] bus); endmodule',
+      },
+      {
+        name: 'pins.cst',
+        content: 'IO_LOC "led" 15;\nIO_LOC "flag[0]" 16;\nIO_LOC "offset[4]" 17;',
+      },
+    ],
+  };
+  const singleBitRtl: YosysNetlist = {
+    ...rtl,
+    modules: {
+      top: {
+        ...rtl.modules.top,
+        ports: {
+          led: { direction: 'output', bits: [2] },
+          flag: { direction: 'output', bits: [3] },
+          offset: { direction: 'output', bits: [4], offset: 4 },
+          bus: { direction: 'output', bits: [5, 6] },
+        },
+      },
+    },
+  };
+  const sourceSignals = plannerSourceSignals(singleBitProject);
+  assert.ok(sourceSignals);
+  assert.deepEqual(sourceSignals, plannerSignals(singleBitProject, singleBitRtl));
+  assert.deepEqual(plannerIssues(singleBitProject, sourceSignals), []);
+});
 test('pin changes preserve other files, comments and unrelated electrical properties', () => {
   const next = applyPinEdit(project, signals, {
     signal: 'leds[1]',
@@ -122,6 +159,143 @@ test('pin changes preserve other files, comments and unrelated electrical proper
     PULL_MODE: 'UP',
   });
   assert.equal(readCst(project).filter((command) => command.signal === 'fake').length, 0);
+});
+test('editing a CST-only signal replaces just the pin in its existing IO_LOC', () => {
+  const content = [
+    '// Original wiring',
+    'io_loc /* before 15 */ "led_n[0]" /* after 15 */ 15 /* followed by 15 */; // original',
+    'IO_PORT "led_n[0]" IO_TYPE=LVCMOS18 DRIVE=4;',
+    'CLOCK_LOC "led_n[0]" BUFG;',
+  ].join('\r\n');
+  const source = { ...project, files: [...project.files, { name: 'saved.cst', content }] };
+  const changed = applyCstPinEdit(source, { signal: 'led_n[0]', pin: 88, file: 'saved.cst' });
+  assert.deepEqual(changed.files.slice(0, -1), project.files);
+  assert.equal(
+    changed.files.at(-1)?.content,
+    content.replace(' 15 /* followed', ' 88 /* followed'),
+  );
+  assert.equal(source.files.at(-1)?.content, content);
+});
+
+test('releasing and moving CST bindings preserves unrelated commands and electrical declarations', () => {
+  const source = {
+    ...project,
+    files: [
+      ...project.files,
+      {
+        name: 'saved.cst',
+        content: [
+          'IO_LOC // kept note',
+          '"saved" 18; IO_LOC "another" 19;',
+          'IO_PORT "saved" IO_TYPE=LVCMOS33 DRIVE=4;',
+          'CLOCK_LOC "saved" BUFG;',
+        ].join('\n'),
+      },
+    ],
+  };
+  const edit = { signal: 'saved', file: 'other.cst' };
+  const released = applyCstPinEdit(source, { ...edit, pin: null });
+  const originalFileWithoutLocation = [
+    '// kept note',
+    ' IO_LOC "another" 19;',
+    'IO_PORT "saved" IO_TYPE=LVCMOS33 DRIVE=4;',
+    'CLOCK_LOC "saved" BUFG;',
+  ].join('\n');
+  assert.equal(released.files.at(-1)?.content, originalFileWithoutLocation);
+  assert.deepEqual(released.files.slice(0, -1), project.files);
+
+  for (const input of [released, source]) {
+    const moved = applyCstPinEdit(input, { ...edit, pin: 17 });
+    assert.equal(moved.files.at(-1)?.content, originalFileWithoutLocation);
+    assert.equal(moved.files[2].content, `${project.files[2].content}IO_LOC "saved" 17;\n`);
+    assert.equal(readCst(moved).find((item) => item.signal === 'another')?.value, '19');
+  }
+});
+
+test('CST-only editing rejects missing signals, reserved pins, conflicts and ambiguous bindings', () => {
+  const source = {
+    ...project,
+    files: [
+      ...project.files,
+      {
+        name: 'saved.cst',
+        content: [
+          'IO_LOC "saved" 18;',
+          'IO_LOC "duplicate" 19; IO_LOC "duplicate" 20;',
+          'IO_LOC "pair" 33,34;',
+          'IO_LOC "symbol" GPIO_A;',
+          'CLOCK_LOC "clock_only" BUFG;',
+        ].join('\n'),
+      },
+    ],
+  };
+  const edit = { file: 'saved.cst', pin: 17 };
+  assert.throws(() => applyCstPinEdit(source, { ...edit, signal: 'missing' }), /нет записи/);
+  assert.throws(() => applyCstPinEdit(source, { ...edit, signal: 'clock_only' }), /нет записи/);
+  assert.throws(() => applyCstPinEdit(source, { ...edit, signal: 'saved', pin: 5 }), /питанием/);
+  assert.throws(
+    () => applyCstPinEdit(source, { ...edit, signal: 'saved', pin: 16 }),
+    /уже назначен/,
+  );
+  assert.throws(
+    () => applyCstPinEdit(source, { ...edit, signal: 'duplicate' }),
+    /несколько IO_LOC/,
+  );
+  assert.throws(
+    () => applyCstPinEdit(source, { ...edit, signal: 'pair' }),
+    /Парное или символьное/,
+  );
+  assert.throws(
+    () => applyCstPinEdit(source, { ...edit, signal: 'symbol', pin: null }),
+    /Парное или символьное/,
+  );
+  const edited = applyCstPinEdit(source, { ...edit, signal: 'saved' });
+  assert.deepEqual(
+    readCst(edited)
+      .filter((item) => item.signal === 'saved')
+      .map((item) => item.kind),
+    ['IO_LOC'],
+  );
+});
+
+test('removing an obsolete pin record preserves named clock nets, active scalar aliases and pairs', () => {
+  const oldFile = project.files[1];
+  const withObsolete = {
+    ...project,
+    files: project.files.map((file) =>
+      file === oldFile
+        ? {
+            ...file,
+            content:
+              file.content.replace('IO_LOC "key"', 'IO_LOC "key[0]"') +
+              [
+                'IO_LOC /* old notes */ "old_led" 18;',
+                'IO_PORT "old_led" IO_TYPE=LVCMOS33;',
+                'CLOCK_LOC "old_led" BUFG;',
+                'IO_LOC "old_pair" 33,34;',
+              ].join('\n'),
+          }
+        : file,
+    ),
+  };
+  const next = removeObsoletePinAssignment(withObsolete, signals, 'old_led', 18);
+  assert.deepEqual(
+    readCst(next)
+      .filter((item) => item.signal === 'old_led')
+      .map(({ kind }) => kind),
+    ['CLOCK_LOC'],
+  );
+  assert.match(next.files[1].content, /old notes/);
+  assert.equal(next.files[2].content, withObsolete.files[2].content);
+  assert.throws(() => removeObsoletePinAssignment(withObsolete, signals, 'key[0]', 87));
+  assert.throws(() => removeObsoletePinAssignment(withObsolete, signals, 'old_pair', 33));
+  const released = applyPinEdit(next, signals, {
+    signal: 'key[0]',
+    pin: null,
+    file: 'pins.cst',
+    pull: 'NONE',
+  });
+  assert.ok(!readCst(released).some((item) => item.signal === 'key[0]'));
 });
 test('assignment refuses pin conflicts across files, power, JTAG and wrong board direction', () => {
   const edit = { signal: 'leds[1]', pin: 16, file: 'pins.cst', pull: 'NONE' as const };

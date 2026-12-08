@@ -104,7 +104,7 @@ test('pmux preserves default A, wide concatenated B and one-hot S instead of a b
 
 test('adder width follows Y and retains differently sized operands', () => {
   const { spec, render } = fixture('$add', { A: bus(4), B: bus(32, 6), Y: bus(32, 38) });
-  assert.equal(spec.detail, '32 бит');
+  assert.equal(spec.detail, '32 бита');
   assert.deepEqual(
     spec.ports.map((port) => port.label),
     ['A[3:0]', 'B[31:0]', 'Y[31:0]'],
@@ -240,7 +240,7 @@ test('level-sensitive latches show D/Q/EN and never a clock triangle', () => {
   const simple = fixture('$dlatch', { D: bus(4), Q: bus(4, 6), EN: [10] }, { EN_POLARITY: 0 });
   assert.equal(simple.spec.kind, 'latch');
   assert.equal(simple.spec.label, 'LATCH');
-  assert.equal(simple.spec.detail, '4 бит · по уровню EN');
+  assert.equal(simple.spec.detail, '4 бита · по уровню EN');
   assert.equal(simple.spec.ports.find((port) => port.name === 'EN')?.negative, true);
   assert.match(simple.render(), /d="M0,82 L32,82"/);
   assert.doesNotMatch(simple.render(), /rtl-clock-triangle|role-clock/);

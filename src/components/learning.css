@@ -32,6 +32,12 @@
   color: var(--muted);
   font-size: 12px;
 }
+/* The glossary stands with the mode switch, not in the middle of the heading. */
+.learning-heading-tools {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
 .learning-mode {
   display: flex;
   gap: 3px;
@@ -927,6 +933,11 @@
   }
   .learning-heading > div:first-child {
     display: none;
+  }
+  .learning-heading-tools {
+    flex: 1 1 100%;
+    justify-content: space-between;
+    gap: 9px;
   }
   .learning-sandbox {
     padding: 16px;

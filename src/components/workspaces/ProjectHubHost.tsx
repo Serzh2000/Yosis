@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
-import type { Dispatch, RefObject, SetStateAction } from 'react';
+import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react';
 import type { BuildResult, Project } from '../../../shared/types';
+import type { ProjectHubView } from '../ProjectHub';
 import type { useProjectStore } from '../../hooks/useProjectStore';
 import { identifyProject, loadProject, validateProject } from '../../lib/projects';
 import { starterProject } from '../../lib/starter-project';
@@ -17,9 +18,9 @@ export function ProjectHubHost({
   build,
   buildFresh,
   initialStart,
-  serverLabel,
+  initialView,
   openProject,
-  onServer,
+  renderSync,
   onClose,
   onImport,
   onImportFolder,
@@ -33,9 +34,9 @@ export function ProjectHubHost({
   build: BuildResult | null;
   buildFresh: boolean;
   initialStart: string | undefined;
-  serverLabel: string;
+  initialView: ProjectHubView;
   openProject: (project: Project, savePrevious?: boolean) => Promise<void>;
-  onServer: () => void;
+  renderSync: (onBusyChange: (busy: boolean) => void) => ReactNode;
   onClose: () => void;
   onImport: () => void;
   onImportFolder: () => void;
@@ -49,8 +50,8 @@ export function ProjectHubHost({
         build={build}
         buildFresh={buildFresh}
         initialStart={initialStart}
-        serverLabel={serverLabel}
-        onServer={onServer}
+        initialView={initialView}
+        renderSync={renderSync}
         onClose={onClose}
         onCreate={async (next) => {
           if (busyRef.current) throw new Error(t('Дождитесь окончания синтеза.'));

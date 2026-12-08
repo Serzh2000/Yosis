@@ -1,4 +1,4 @@
-import { t } from './i18n';
+import { bitsLabel, t } from './i18n';
 import type { Bit, YosysCell, YosysModule, YosysNetlist, YosysPort } from '../../shared/types';
 
 export interface SourceLocation {
@@ -353,7 +353,7 @@ export function buildGraph(
     nodes.push({
       id,
       name,
-      type: port.bits.length > 1 ? t('{count} бит', { count: port.bits.length }) : t('1 бит'),
+      type: port.bits.length > 1 ? bitsLabel(port.bits.length) : t('1 бит'),
       kind: port.direction,
       ports: [graphPort],
       source: getSourceLocations(module.netnames[name]?.attributes),
@@ -446,7 +446,7 @@ export function buildGraph(
       ...edge,
       id: `edge:${index}`,
       width,
-      label: name ?? (width > 1 ? t('{count} бит', { count: width }) : ''),
+      label: name ?? (width > 1 ? bitsLabel(width) : ''),
     };
   });
   return {

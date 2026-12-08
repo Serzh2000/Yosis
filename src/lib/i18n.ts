@@ -1,4 +1,5 @@
 import {
+  countLabel,
   language as currentLanguage,
   languageFor,
   registerEnglish,
@@ -7,7 +8,10 @@ import {
 } from '../../shared/i18n';
 import { localStore, STORAGE_KEYS } from './storage';
 
-export { t, tx, language } from '../../shared/i18n';
+export { countLabel, t, tx, language } from '../../shared/i18n';
+
+/** Ширина в битах с верной формой слова: «1 бит», «2 бита», «8 бит». */
+export const bitsLabel = (count: number): string => countLabel(count, ['бит', 'бита', 'бит']);
 
 /** Выбранный язык: из ссылки, хранилища или настроек браузера. */
 export function readLanguage(): Language {
@@ -40,13 +44,14 @@ export function switchLanguage(next: Language): void {
 }
 
 /**
- * Английские словари тяжёлые (около 1,4 МБ), поэтому грузятся отдельным куском и только для
- * английского языка. Страница стартует после `loadLanguage()`: модули, собирающие тексты при
- * загрузке, к этому моменту уже видят словарь.
+ * Английские словари тяжёлые, поэтому грузятся отдельным куском и только для английского
+ * языка. Страница стартует после `loadLanguage()`: модули, собирающие тексты при загрузке, к
+ * этому моменту уже видят словарь.
  */
 let serverDictionary: Record<string, string> = {};
 let serverPatterns: (typeof import('../i18n/server-patterns'))['serverPatterns'] = [];
 let serverTexts: Map<string, string> | undefined;
+let textbookEnglish: Promise<void> | undefined;
 
 /** Загружает и регистрирует английские словари (вызывается и тестами). */
 export async function loadEnglish(): Promise<void> {
@@ -59,6 +64,33 @@ export async function loadEnglish(): Promise<void> {
   serverDictionary = server;
   serverPatterns = patterns;
   serverTexts = undefined;
+}
+
+/** Выбран ли английский: перевод учебника нужен только для него. */
+const textbookWanted = (): boolean => readLanguage() === 'en';
+
+/**
+ * Перевод учебника — больше половины словаря — нужен только тому, кто открыл учебник или урок
+ * в студии. Это отдельный кусок, и он должен приехать раньше модулей содержания: те собирают
+ * тексты при загрузке. Неудача не запоминается: без перевода учебник откроется по-русски.
+ */
+export function loadTextbookEnglish(): Promise<void> {
+  return (textbookEnglish ??= import('../i18n/en-content')
+    .then(({ content }) => registerEnglish(content))
+    .catch(() => {
+      textbookEnglish = undefined;
+    }));
+}
+
+/** Словарь интерфейса вместе с переводом учебника: оба куска качаются одновременно. */
+export async function loadEnglishWithTextbook(): Promise<void> {
+  await Promise.all([loadEnglish(), textbookWanted() ? loadTextbookEnglish() : undefined]);
+}
+
+/** Загружает модуль учебника после его перевода. */
+export async function importTextbook<M>(load: () => Promise<M>): Promise<M> {
+  if (textbookWanted()) await loadTextbookEnglish();
+  return load();
 }
 
 /** Готовит выбранный язык: для английского подгружает словари. */

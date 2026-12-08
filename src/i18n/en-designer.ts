@@ -875,7 +875,7 @@ export const designer: Record<string, string> = {
   'Не удалось прочитать схему.': 'Could not read the schematic.',
   'Действие невозможно.': 'The action is not possible.',
   'Провод {name}.{pin} → {v3}.{pin2}, {width} бит. Delete — удалить.':
-    'Wire {name}.{pin} → {v3}.{pin2}, {width}-bit. Delete — remove.',
+    'Wire {name}.{pin} → {v3}.{pin2}, {width}. Delete — remove.',
   'Скопировано элементов: {length}.': 'Elements copied: {length}.',
   'Буфер пуст. Сначала скопируйте элементы (Ctrl+C).':
     'The clipboard is empty. Copy some elements first (Ctrl+C).',
@@ -949,8 +949,7 @@ export const designer: Record<string, string> = {
   'Схема готова к сборке': 'The schematic is ready to build',
   'Горячие клавиши конструктора': 'Designer keyboard shortcuts',
   'Готовые схемы': 'Ready-made schematics',
-  '{nodes} элементов · {wires} проводов': '{nodes} elements · {wires} wires',
-  '{nodes} элементов · {wires} проводов · рамка — выделение · колесо — масштаб · пробел + мышь — сдвиг':
+  '{nodes} · {wires} · рамка — выделение · колесо — масштаб · пробел + мышь — сдвиг':
     '{nodes} elements · {wires} wires · drag a box to select · wheel to zoom · space + mouse to pan',
   'Быстрая проверка в браузере: показывает значения на проводах. Точное моделирование выполняют вкладки «Диаграммы» и «Виртуальная».':
     'A quick check in the browser: it shows the values on the wires. Accurate simulation is done on the "Waveforms" and "Virtual" tabs.',

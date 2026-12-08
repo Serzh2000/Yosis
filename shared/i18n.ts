@@ -45,6 +45,25 @@ export function tx(
   return specific === undefined ? t(text, values) : t(specific, values);
 }
 
+/**
+ * Число со словом в верной форме: по-русски «1 элемент · 2 элемента · 5 элементов», по-английски
+ * «1 element · 2 elements». Слово для каждой формы ищется с уточнением `one|`, `few|` или
+ * `other|`, а без него — как есть, поэтому для английского достаточно двух разных записей.
+ */
+export function countLabel(
+  value: number,
+  words: readonly [one: string, few: string, many: string],
+): string {
+  const form = new Intl.PluralRules(current).select(value);
+  const word =
+    form === 'one'
+      ? tx('one', words[0])
+      : form === 'few'
+        ? tx('few', words[1])
+        : tx('other', words[2]);
+  return `${value} ${word}`;
+}
+
 /** Русская фраза без перевода на английский: для проверки полноты словаря. */
 export const hasEnglish = (text: string): boolean => english.has(text);
 

@@ -19,7 +19,18 @@ const rawLogs = new WeakMap<object, string>();
 
 const terminalStatuses = new Set(['success', 'error', 'cancelled']);
 
-/** Poll small metadata and new log text; download artifacts once at completion. */
+/** The server repeats every field on each poll: they are the same as far as the holder can tell. */
+function sameFields(current: object, metadata: object) {
+  const before = current as Record<string, unknown>;
+  return Object.entries(metadata).every(
+    ([key, value]) => JSON.stringify(before[key]) === JSON.stringify(value),
+  );
+}
+
+/**
+ * Poll small metadata and new log text; download artifacts once at completion.
+ * A poll that brought nothing new hands back the same object, so nobody redraws for it.
+ */
 export async function pollJob<T extends JobRecord>(
   endpoint: string,
   current: T,
@@ -36,6 +47,7 @@ export async function pollJob<T extends JobRecord>(
   }
   const { logs, logReset, nextLogOffset: _offset, ...metadata } = update;
   const raw = logReset ? logs : previousLogs + logs;
+  if (raw === previousLogs && sameFields(current, metadata)) return current;
   const next = { ...current, ...metadata, logs: translateServerMessage(raw) } as T;
   rawLogs.set(next, raw);
   return next;

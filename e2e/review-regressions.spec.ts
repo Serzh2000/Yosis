@@ -294,10 +294,7 @@ test('an unidentified old draft is only opened after account login and confirmat
 });
 
 test('undo before the autosave debounce restores the saved editor status', async ({ page }) => {
-  await page.goto('/');
-  const projects = page.getByRole('dialog', { name: 'Проекты' });
-  await expect(projects).toBeVisible();
-  await page.keyboard.press('Escape');
+  await page.goto('/?tab=code');
   const status = page.locator('.editor-status');
   await expect(status).toContainText('Автосохранено');
   const editor = page.getByRole('textbox', { name: 'Editor content', exact: true });

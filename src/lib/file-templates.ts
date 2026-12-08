@@ -27,7 +27,11 @@ export function newFileContent(name: string): string {
     return '// IO_LOC "port_name" номер_вывода_FPGA;\n// IO_PORT "port_name" IO_TYPE=LVCMOS33;\n';
   if (name.endsWith('.qsf')) return '# set_location_assignment PIN_E1 -to clk\n';
   if (name.endsWith('.sdc')) return '# create_clock -name clk -period 20 [get_ports {clk}]\n';
-  if (/\.(vh|svh)$/.test(name)) return '// Общие параметры и определения Verilog\n';
+  if (name.endsWith('.vh')) return '// Общие параметры и определения Verilog\n';
+  if (name.endsWith('.svh')) return '// Общие параметры и определения SystemVerilog\n';
+  // В файле .sv порты объявляют так же, как в уроках на SystemVerilog: через logic.
+  if (name.endsWith('.sv'))
+    return `module ${moduleNameForFile(name)} (\n    // Добавьте входы и выходы: input logic a, output logic y\n);\n\nendmodule\n`;
   return `module ${moduleNameForFile(name)} (\n    // Добавьте входы и выходы\n);\n\nendmodule\n`;
 }
 

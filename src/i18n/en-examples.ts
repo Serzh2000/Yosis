@@ -1997,4 +1997,32 @@ export const examples: Record<string, string> = {
     'send/receive equal valid AND ready; a full buffer holds payload while the receiver is stopped.',
   'Остановите приёмник кнопкой на восемь тактов, затем отпустите. Проверьте порядок и одновременную передачу/замену слова.':
     'Stop the receiver with the button for eight clock cycles, then release it. Check the order and a simultaneous transfer/replacement of a word.',
+  // The examples on SystemVerilog and their lessons
+  'Кнопка → LED на SystemVerilog': 'Button → LED in SystemVerilog',
+  'Та же связь входа с выходом, записанная на SystemVerilog.':
+    'The same link between an input and an output, written in SystemVerilog.',
+  'Счётчик на SystemVerilog': 'Counter in SystemVerilog',
+  'Регистр в always_ff: счёт растёт, пока нажата кнопка.':
+    'A register in always_ff: the count grows while the button is pressed.',
+  'Светофор на SystemVerilog': 'Traffic light in SystemVerilog',
+  'Три состояния названы в enum, переходы — в двух блоках always.':
+    'Three states named in an enum, the transitions in two always blocks.',
+  'Связать вход с выходом на SystemVerilog: поведение то же, объявление портов другое.':
+    'Connect an input to an output in SystemVerilog: the same behavior, a different declaration of the ports.',
+  'led_n всегда противоположен button, как у примера «Кнопка → LED»: тип logic не меняет схему.':
+    'led_n is always the opposite of button, as in the "Button → LED" example: the logic type does not change the circuit.',
+  'Задайте button 0 и 1 и сравните уровни с верлоговым примером. Найдите, чем отличаются тексты.':
+    'Set button to 0 and 1 and compare the levels with the Verilog example. Find how the texts differ.',
+  'Описать регистр в always_ff и увидеть, что без разрешения он хранит значение сам.':
+    'Describe a register in always_ff and see that it keeps its value by itself without an enable.',
+  'count растёт, пока enable = 1, и стоит на месте, когда кнопка отпущена.':
+    'count grows while enable = 1 and stands still when the button is released.',
+  'Подайте enable 1 на несколько периодов, затем 0. Объясните, почему для паузы не понадобилась отдельная ветка.':
+    'Set enable to 1 for several periods, then to 0. Explain why the pause needed no separate branch.',
+  'Назвать состояния автомата значениями enum и развести переходы и выходы по двум блокам.':
+    'Name the states of a state machine with enum values and put the transitions and the outputs in two blocks.',
+  'Красный, зелёный и жёлтый сменяются по кругу; в коде нет числовых кодов состояний.':
+    'Red, green and yellow change in a circle; the code has no numeric state codes.',
+  'Проследите state в диаграммах. Поменяйте местами GREEN и YELLOW в первом case и предскажите новую последовательность.':
+    'Trace state in the waveforms. Swap GREEN and YELLOW in the first case and predict the new sequence.',
 };

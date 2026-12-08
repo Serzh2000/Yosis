@@ -27,7 +27,7 @@ import {
 } from '../lib/waveform';
 import type { TimeWindow, WaveformRadix } from '../lib/waveform';
 import './waveform.css';
-import { t } from '../lib/i18n';
+import { bitsLabel, t } from '../lib/i18n';
 
 export interface WaveformViewerProps {
   trace: VcdTrace;
@@ -511,11 +511,7 @@ export function WaveformViewer({ trace, onRevealSignal, canRevealSignal }: Wavef
                       )}
                       <small>
                         {item.signal.scope.join('.') || t('верхний уровень')}
-                        <span>
-                          {item.signal.width > 1
-                            ? t('{width} бит', { width: item.signal.width })
-                            : ''}
-                        </span>
+                        <span>{item.signal.width > 1 ? bitsLabel(item.signal.width) : ''}</span>
                       </small>
                     </div>
                   </div>

@@ -1,9 +1,19 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Maximize, Minus, Plus } from 'lucide-react';
-import { canvasPoint, fitCanvas, zoomCanvas, type CanvasBounds } from '../lib/canvas-view';
+import { fitCanvas, zoomCanvas, type CanvasBounds, type CanvasView } from '../lib/canvas-view';
 import { attachPinch } from '../lib/pinch';
 import './canvas-viewport.css';
 import { t } from '../lib/i18n';
+
+type CanvasFocus = { x: number; y: number; scale: number; key: string | number };
+
+function centredView({ x, y, scale }: CanvasFocus, width: number, height: number): CanvasView {
+  return { scale, x: width / 2 - x * scale, y: height / 2 - y * scale };
+}
+
+function viewTransform({ x, y, scale }: CanvasView) {
+  return `translate(${x} ${y}) scale(${scale})`;
+}
 
 export function CanvasViewport({
   label,
@@ -20,23 +30,48 @@ export function CanvasViewport({
   className?: string;
   bounds?: CanvasBounds;
   /** Centres the view on a point at a zoom whenever `key` changes (and once on mount). */
-  focus?: { x: number; y: number; scale: number; key: string | number };
-  children: (point: (clientX: number, clientY: number) => { x: number; y: number }) => ReactNode;
+  focus?: CanvasFocus;
+  children: ReactNode;
 }) {
-  const [view, setView] = useState(() => fitCanvas(width, height, bounds));
+  const [initialView] = useState(() =>
+    focus ? centredView(focus, width, height) : fitCanvas(width, height, bounds),
+  );
+  const [zoomPercent, setZoomPercent] = useState(() => Math.round(initialView.scale * 100));
+  const view = useRef(initialView);
+  const previousPercent = useRef(zoomPercent);
   const svg = useRef<SVGSVGElement>(null);
+  const layer = useRef<SVGGElement>(null);
+  const frame = useRef<number | null>(null);
+  const setView = useCallback((next: CanvasView) => {
+    view.current = next;
+    if (frame.current !== null) return;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = null;
+      const latest = view.current;
+      layer.current?.setAttribute('transform', viewTransform(latest));
+      const percent = Math.round(latest.scale * 100);
+      if (previousPercent.current !== percent) {
+        previousPercent.current = percent;
+        setZoomPercent(percent);
+      }
+    });
+  }, []);
+  useEffect(
+    () => () => {
+      if (frame.current !== null) cancelAnimationFrame(frame.current);
+      frame.current = null;
+    },
+    [],
+  );
   const focusKey = focus?.key;
   useEffect(() => {
     if (!focus) return;
-    setView({
-      scale: focus.scale,
-      x: width / 2 - focus.x * focus.scale,
-      y: height / 2 - focus.y * focus.scale,
-    });
+    setView(centredView(focus, width, height));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new key moves the view
   }, [focusKey]);
   const pan = useRef<{
     id: number;
+    matrix: DOMMatrix;
     x: number;
     y: number;
     originX: number;
@@ -45,17 +80,8 @@ export function CanvasViewport({
   } | null>(null);
   const suppressClick = useRef(false);
   const lastTap = useRef<{ t: number; x: number; y: number } | null>(null);
-  function localPoint(clientX: number, clientY: number) {
-    const matrix = svg.current?.getScreenCTM();
-    if (!matrix) return { x: 0, y: 0 };
-    const point = new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse());
-    return { x: point.x, y: point.y };
-  }
-  function point(clientX: number, clientY: number) {
-    return canvasPoint(view, localPoint(clientX, clientY));
-  }
   function zoom(factor: number) {
-    setView((previous) => zoomCanvas(previous, factor, { x: width / 2, y: height / 2 }));
+    setView(zoomCanvas(view.current, factor, { x: width / 2, y: height / 2 }));
   }
   useEffect(() => {
     const surface = svg.current;
@@ -67,51 +93,61 @@ export function CanvasViewport({
       const anchor = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
       const delta =
         event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? height : 1);
-      setView((previous) => zoomCanvas(previous, Math.exp(-delta * 0.002), anchor));
+      setView(zoomCanvas(view.current, Math.exp(-delta * 0.002), anchor));
     };
     surface.addEventListener('wheel', wheel, { passive: false });
     return () => surface.removeEventListener('wheel', wheel);
-  }, [height]);
-  const viewRef = useRef(view);
-  viewRef.current = view;
+  }, [height, setView]);
   useEffect(() => {
     const surface = svg.current;
     if (!surface) return;
-    // The pinch works in screen pixels; the view lives in viewBox units, so convert both ways.
-    const unit = () => {
-      const box = surface.getBoundingClientRect();
-      return box.width ? width / box.width : 1;
-    };
+    let pixelsPerUnit = 1;
+    let leftInset = 0;
+    let topInset = 0;
     return attachPinch(surface, {
       getView: () => {
-        const k = unit(),
-          v = viewRef.current;
-        return { scale: v.scale, x: v.x / k, y: v.y / k };
+        const current = view.current;
+        return {
+          scale: current.scale,
+          x: current.x * pixelsPerUnit + leftInset,
+          y: current.y * pixelsPerUnit + topInset,
+        };
       },
       setView: (next) => {
-        const k = unit();
-        setView({ scale: next.scale, x: next.x * k, y: next.y * k });
+        setView({
+          scale: next.scale,
+          x: (next.x - leftInset) / pixelsPerUnit,
+          y: (next.y - topInset) / pixelsPerUnit,
+        });
       },
       onStart: () => {
         pan.current = null;
+        lastTap.current = null;
+        suppressClick.current = true;
+        const matrix = surface.getScreenCTM();
+        const box = surface.getBoundingClientRect();
+        // Pinch coordinates start at the SVG element's edge, which can include letterboxing.
+        pixelsPerUnit = matrix?.a || 1;
+        leftInset = matrix ? matrix.e - box.left : 0;
+        topInset = matrix ? matrix.f - box.top : 0;
       },
     });
-  }, [width]);
+  }, [setView]);
   return (
     <div className={`canvas-viewport ${className}`}>
       <div className="canvas-controls" role="group" aria-label={t('Масштаб: {label}', { label })}>
         <button
           aria-label={t('Уменьшить масштаб')}
           onClick={() => zoom(1 / 1.25)}
-          disabled={view.scale <= 0.35}
+          disabled={zoomPercent <= 35}
         >
           <Minus size={14} />
         </button>
-        <output aria-label={t('Текущий масштаб')}>{Math.round(view.scale * 100)}%</output>
+        <output aria-label={t('Текущий масштаб')}>{zoomPercent}%</output>
         <button
           aria-label={t('Увеличить масштаб')}
           onClick={() => zoom(1.25)}
-          disabled={view.scale >= 5}
+          disabled={zoomPercent >= 500}
         >
           <Plus size={14} />
         </button>
@@ -129,35 +165,42 @@ export function CanvasViewport({
         aria-label={label}
         tabIndex={0}
         onPointerDown={(event) => {
-          if (event.button !== 0 || (event.target as Element).closest('[data-no-pan]')) return;
-          const p = localPoint(event.clientX, event.clientY);
+          if (event.button !== 0) return;
+          suppressClick.current = false;
+          if ((event.target as Element).closest('[data-no-pan]')) return;
+          const matrix = event.currentTarget.getScreenCTM()?.inverse();
+          if (!matrix) return;
+          const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix);
           pan.current = {
             id: event.pointerId,
-            ...p,
-            originX: view.x,
-            originY: view.y,
+            matrix,
+            x,
+            y,
+            originX: view.current.x,
+            originY: view.current.y,
             moved: false,
           };
-          suppressClick.current = false;
           event.currentTarget.setPointerCapture(event.pointerId);
         }}
         onPointerMove={(event) => {
           const current = pan.current;
           if (!current || current.id !== event.pointerId) return;
-          const p = localPoint(event.clientX, event.clientY),
+          const p = new DOMPoint(event.clientX, event.clientY).matrixTransform(current.matrix),
             dx = p.x - current.x,
             dy = p.y - current.y;
           if (Math.abs(dx) + Math.abs(dy) > 4) current.moved = true;
           if (current.moved)
-            setView((previous) => ({
-              ...previous,
+            setView({
+              ...view.current,
               x: current.originX + dx,
               y: current.originY + dy,
-            }));
+            });
         }}
         onPointerUp={(event) => {
+          const current = pan.current;
+          if (!current || event.pointerId !== current.id) return;
           // A quick second tap on bare canvas shows everything (a finger has no double click).
-          if (event.pointerType === 'touch' && !pan.current?.moved) {
+          if (event.pointerType === 'touch' && !current.moved) {
             const now = performance.now(),
               last = lastTap.current;
             if (
@@ -169,7 +212,7 @@ export function CanvasViewport({
               lastTap.current = null;
             } else lastTap.current = { t: now, x: event.clientX, y: event.clientY };
           }
-          suppressClick.current = !!pan.current?.moved;
+          suppressClick.current = current.moved;
           pan.current = null;
           if (event.currentTarget.hasPointerCapture(event.pointerId))
             event.currentTarget.releasePointerCapture(event.pointerId);
@@ -190,18 +233,22 @@ export function CanvasViewport({
           else if (event.key === '0' || event.key === 'Home')
             setView(fitCanvas(width, height, bounds));
           else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key))
-            setView((previous) => ({
-              ...previous,
+            setView({
+              ...view.current,
               x:
-                previous.x +
+                view.current.x +
                 (event.key === 'ArrowLeft' ? 35 : event.key === 'ArrowRight' ? -35 : 0),
-              y: previous.y + (event.key === 'ArrowUp' ? 35 : event.key === 'ArrowDown' ? -35 : 0),
-            }));
+              y:
+                view.current.y +
+                (event.key === 'ArrowUp' ? 35 : event.key === 'ArrowDown' ? -35 : 0),
+            });
           else return;
           event.preventDefault();
         }}
       >
-        <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>{children(point)}</g>
+        <g ref={layer} transform={viewTransform(initialView)}>
+          {children}
+        </g>
       </svg>
       <span className="canvas-hint">{t('Колесо — масштаб · фон — перемещение · 0 — целиком')}</span>
     </div>

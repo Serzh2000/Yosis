@@ -1,0 +1,317 @@
+.dialog.pin-picker {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  inline-size: min(560px, 100%);
+  block-size: min(590px, calc(100dvh - 48px));
+  max-block-size: none;
+  padding: 24px 24px 16px;
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+.pin-picker > h2 {
+  padding-inline-end: 40px;
+  margin: 0 0 14px;
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.pin-picker .pin-picker-close {
+  position: absolute;
+  inset-block-start: 15px;
+  inset-inline-end: 15px;
+}
+
+.pin-picker-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 10px 4px;
+  color: var(--text-soft);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--canvas);
+}
+
+.pin-picker-search:has(input:focus-visible) {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.pin-picker-search input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 37px;
+  padding: 5px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+}
+
+:root:root .pin-picker-search input:focus-visible {
+  outline: none !important;
+}
+
+.pin-picker-search input::placeholder {
+  color: var(--text-soft);
+}
+
+.pin-picker-clear {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 30px;
+  block-size: 30px;
+  padding: 0;
+  color: var(--text-soft);
+  border-radius: 5px;
+}
+
+.pin-picker-clear:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.pin-picker-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-block: 10px 8px;
+}
+
+.pin-picker-tools > button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 32px;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.pin-picker-tools > button:enabled:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.pin-picker-tools .pin-picker-filter[aria-pressed='true'] {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.pin-picker-filter[aria-pressed='true'] > svg {
+  fill: currentColor;
+}
+
+.pin-picker-tools .pin-picker-verify {
+  color: var(--accent-strong);
+  margin-inline-start: auto;
+}
+
+.pin-picker-columns {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 20px 6px 8px;
+  border-block-end: 1px solid var(--border);
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.pin-picker-list {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pin-picker-list button {
+  display: grid;
+  inline-size: 100%;
+  min-block-size: 44px;
+  grid-template-columns: 34px minmax(0, 1fr) minmax(0, 45%);
+  align-items: center;
+  column-gap: 8px;
+  padding: 6px 8px;
+  border-block-end: 1px solid var(--border);
+  text-align: start;
+}
+
+.pin-picker-list button:enabled:hover,
+.pin-picker-list button:focus-visible {
+  background: var(--surface);
+}
+
+.pin-picker-list button:focus-visible {
+  outline-offset: -2px;
+}
+
+.pin-picker-list button[aria-pressed='true'] {
+  background: var(--accent-soft);
+}
+
+.pin-picker-list b {
+  color: var(--text);
+  font: 650 13px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.pin-picker-contact {
+  min-inline-size: 0;
+  font-weight: 550;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.pin-picker-contact small {
+  display: block;
+  margin-block-start: 2px;
+  color: var(--text-soft);
+  font: 12px/1.35 var(--font-mono);
+}
+
+.pin-picker-status {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.pin-picker-status > svg {
+  align-self: center;
+}
+
+.pin-picker-status[data-pin-status='free'] > svg {
+  color: var(--success);
+}
+
+.pin-picker-status[data-pin-status='current'] {
+  color: var(--accent-strong);
+}
+
+.pin-picker-status:is(
+  [data-pin-status='unverified'],
+  [data-pin-status='stale'],
+  [data-pin-status='multiple']
+) {
+  color: var(--warning);
+}
+
+.pin-picker-empty {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 6px;
+  padding: 26px 12px;
+  color: var(--text-soft);
+  text-align: center;
+}
+
+.pin-picker-empty button {
+  min-block-size: 44px;
+  color: var(--accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 680px) {
+  .dialog.pin-picker {
+    block-size: min(640px, calc(100dvh - 28px));
+    padding: 16px 12px 10px;
+  }
+
+  .pin-picker > h2 {
+    margin-block-end: 12px;
+    font-size: 18px;
+  }
+
+  .pin-picker .pin-picker-close {
+    inset-block-start: 7px;
+    inset-inline-end: 5px;
+  }
+
+  .pin-picker-search input,
+  .pin-picker-clear,
+  .pin-picker-tools > button {
+    min-block-size: 44px;
+  }
+
+  .pin-picker-clear {
+    inline-size: 38px;
+  }
+
+  .pin-picker-list button {
+    grid-template-columns: 25px minmax(0, 1fr) minmax(0, 47%);
+    column-gap: 5px;
+  }
+
+  .pin-picker-columns {
+    padding-inline-end: 14px;
+  }
+
+  /* A phone draws no scrollbar, so the place kept for it would stay as an empty strip. */
+  .pin-picker-list {
+    scrollbar-gutter: auto;
+  }
+}
+
+@media (max-width: 400px) {
+  .pin-picker-tools > button {
+    padding-inline: 7px;
+  }
+
+  .pin-picker-tools > button > svg {
+    display: none;
+  }
+
+  .pin-picker-columns > :last-child {
+    display: none;
+  }
+
+  .pin-picker-list button {
+    grid-template-columns: 26px minmax(0, 1fr);
+    grid-template-areas: 'number contact' 'number status';
+    gap: 3px 8px;
+  }
+
+  .pin-picker-list b {
+    grid-area: number;
+  }
+
+  .pin-picker-contact {
+    grid-area: contact;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 8px;
+  }
+
+  .pin-picker-status {
+    grid-area: status;
+    justify-content: flex-start;
+    text-align: start;
+  }
+}

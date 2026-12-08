@@ -86,9 +86,10 @@ export function useBuild({
           cause instanceof Error ? cause.message : t('Не удалось получить состояние сборки.'),
         );
       }
-      timer = window.setTimeout(poll, 1000);
+      timer = window.setTimeout(poll, 300);
     };
-    timer = window.setTimeout(poll, 350);
+    // Polls that bring nothing new return the same object, so the faster pace adds no redraws.
+    timer = window.setTimeout(poll, 300);
     return () => {
       controller.abort();
       clearTimeout(timer);
@@ -109,50 +110,53 @@ export function useBuild({
     setBuildSnapshot('');
     setPollError('');
   }, []);
-  const startBuild = useCallback(async () => {
-    if (
-      submissionInFlight.current ||
-      (latestBuild.current && !terminalStatuses.has(latestBuild.current.status))
-    )
-      return;
-    let validated: Project;
-    try {
-      validated = validateProject(projectRef.current);
-    } catch (cause) {
-      callbacks.current.onError(
-        cause instanceof Error ? cause.message : t('Проверьте настройки проекта.'),
-      );
-      return;
-    }
-    const snapshot = getProjectSnapshot(validated);
-    submissionInFlight.current = true;
-    const run = ++generation.current;
-    setSubmitting(true);
-    setPollError('');
-    callbacks.current.onStart();
-    try {
-      const result = await request<BuildResult>('/api/builds', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ project: validated }),
-      });
-      if (run !== generation.current) return;
-      saveLastBuild(result.id, snapshot);
-      setBuildSnapshot(snapshot);
-      latestBuild.current = result;
-      setBuild(result);
-      setClock(Date.now());
-      callbacks.current.onResult(result);
-    } catch (cause) {
-      if (run === generation.current)
+  const startBuild = useCallback(
+    async (source = projectRef.current) => {
+      if (
+        submissionInFlight.current ||
+        (latestBuild.current && !terminalStatuses.has(latestBuild.current.status))
+      )
+        return;
+      let validated: Project;
+      try {
+        validated = validateProject(source);
+      } catch (cause) {
         callbacks.current.onError(
-          cause instanceof Error ? cause.message : t('Не удалось запустить синтез.'),
+          cause instanceof Error ? cause.message : t('Проверьте настройки проекта.'),
         );
-    } finally {
-      setSubmitting(false);
-      submissionInFlight.current = false;
-    }
-  }, [projectRef]);
+        return;
+      }
+      const snapshot = getProjectSnapshot(validated);
+      submissionInFlight.current = true;
+      const run = ++generation.current;
+      setSubmitting(true);
+      setPollError('');
+      callbacks.current.onStart();
+      try {
+        const result = await request<BuildResult>('/api/builds', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ project: validated }),
+        });
+        if (run !== generation.current) return;
+        saveLastBuild(result.id, snapshot);
+        setBuildSnapshot(snapshot);
+        latestBuild.current = result;
+        setBuild(result);
+        setClock(Date.now());
+        callbacks.current.onResult(result);
+      } catch (cause) {
+        if (run === generation.current)
+          callbacks.current.onError(
+            cause instanceof Error ? cause.message : t('Не удалось запустить синтез.'),
+          );
+      } finally {
+        setSubmitting(false);
+        submissionInFlight.current = false;
+      }
+    },
+    [projectRef],
+  );
   const cancelBuild = useCallback(async () => {
     const current = latestBuild.current;
     if (!current) return;

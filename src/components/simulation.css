@@ -285,15 +285,34 @@
   text-align: center;
   color: var(--text-soft);
 }
-.simulation-empty strong {
-  font-size: 13px;
-  color: var(--text);
-  font-weight: 550;
+/* The same invitation as the empty RTL tab: a tile, a title, one gold action. */
+.simulation-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  margin-bottom: 6px;
+  border-radius: 23px;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
-.simulation-empty span {
-  max-width: 500px;
-  font-size: 12px;
+.simulation-empty strong {
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.simulation-empty > span {
+  max-width: 54ch;
+  font-size: 14px;
   line-height: 1.6;
+}
+.simulation-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
 }
 .simulation-footer {
   display: flex;
@@ -355,9 +374,14 @@
     flex: 1;
   }
   .simulation-footer > span {
+    flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .simulation-footer button {
+    flex: none;
   }
 }
 @media (max-width: 550px) {
@@ -367,23 +391,41 @@
   .simulation-title {
     display: none;
   }
+  /* One row that always fits: only the scenario name yields, every other button keeps its size.
+     These carry the doubled :root so that they win over the shared .button above. */
   .simulation-actions {
     flex: 1;
-    justify-content: space-between;
-    gap: 3px;
+    min-width: 0;
+    gap: 4px;
   }
-  .simulation-actions .button {
-    padding: 0 6px;
-    font-size: 12px;
+  :root:root .simulation-actions .button {
+    flex: none;
+    padding: 0 8px;
   }
-  .simulation-actions .icon-button {
-    width: 24px;
+  :root:root .simulation-actions .simulation-scenario-button {
+    flex: 1 1 auto;
+    min-width: 0;
   }
   .simulation-scenario-button span {
-    max-width: 105px;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .simulation-vcd-button span {
+    display: none;
+  }
+  :root:root .simulation-actions .simulation-stop-button {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .simulation-stop-button span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .simulation-actions .icon-button {
+    width: 24px;
   }
   .simulation-settings {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -393,6 +435,22 @@
   }
   .simulation-settings-content {
     padding: 10px;
+  }
+}
+/* The narrowest phones cannot hold the row even with a short scenario name: the name takes
+   a row of its own, and the run button closes the second one. */
+@media (max-width: 360px) {
+  .simulation-actions {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  :root:root .simulation-actions .simulation-scenario-button {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+  :root:root .simulation-actions .button.primary,
+  :root:root .simulation-actions .simulation-stop-button {
+    margin-left: auto;
   }
 }
 

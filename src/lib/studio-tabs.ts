@@ -22,7 +22,7 @@ export function boardSupportsTab(board: BoardId, tab: WorkTab): boolean {
 
 /** Вкладки в порядке показа: подпись на кнопке и подсказка к ней. */
 export const studioTabs: { id: WorkTab; label: string; caption: string }[] = [
-  { id: 'lessons', label: t('Обучение'), caption: t('От первого бита к своему устройству') },
+  { id: 'lessons', label: t('Уроки в студии'), caption: t('От первого бита к своему устройству') },
   { id: 'code', label: t('Код'), caption: t('Исходники проекта') },
   {
     id: 'design',

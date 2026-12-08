@@ -1,4 +1,4 @@
-import { t } from './i18n';
+import { bitsLabel, t } from './i18n';
 import type { Bit } from '../../shared/types';
 
 /**
@@ -173,7 +173,7 @@ export function describeBits(bits: Bit[], netnames: Record<string, NamedNet> = {
         end++;
       }
       parts.push(
-        `${t('внутренний сигнал')}${end > index ? ` (${t('{count} бит', { count: end - index + 1 })})` : ''}`,
+        `${t('внутренний сигнал')}${end > index ? ` (${bitsLabel(end - index + 1)})` : ''}`,
       );
       index = end + 1;
       continue;

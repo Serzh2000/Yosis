@@ -44,8 +44,11 @@ export function Dialog({
     const dialog = container.current;
     if (!dialog) return;
     const token = Symbol('dialog');
+    const activeElement = document.activeElement;
     const previousFocus =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      activeElement instanceof HTMLElement || activeElement instanceof SVGElement
+        ? activeElement
+        : null;
     const previousDialog = dialogStack.at(-1)?.element;
     const previousDialogInert = previousDialog?.inert ?? false;
     if (previousDialog) previousDialog.inert = true;

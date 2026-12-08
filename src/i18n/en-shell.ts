@@ -61,10 +61,27 @@ export const shell: Record<string, string> = {
   Создание: 'Create',
   'Мои проекты': 'My projects',
   'Текущий проект': 'Current project',
+  'В этой библиотеке хранятся проекты, сохранённые в браузере.':
+    'This library contains the projects saved in this browser.',
   Синхронизация: 'Sync',
   'Создайте своё устройство или продолжите сохранённое':
     'Build your own device or continue a saved one',
   'С чего начнём?': 'Where do we start?',
+  Учебник: 'Textbook',
+  'Учебник Logra': 'Logra textbook',
+  'Учебник и студия для работы с ПЛИС.': 'A textbook and workspace for FPGA design.',
+  'Открыть студию': 'Open studio',
+  'В студию': 'Studio',
+  'Открыть учебник': 'Open textbook',
+  'Напишите код или соберите логическую схему.': 'Write code or build a logic circuit.',
+  'Готовые примеры': 'Examples',
+  'Откройте рабочую схему с кодом и назначенными выводами.':
+    'Open a working circuit with code and pin assignments.',
+  'Сохранённые проекты и импорт файлов.': 'Saved projects and file imports.',
+  'Продолжить проект': 'Resume project',
+  'Уроки в студии': 'Studio lessons',
+  'Логические схемы, Verilog и практика на виртуальной плате.':
+    'Logic circuits, Verilog, and practice on the virtual board.',
   'Все варианты создают отдельный проект. Текущие исходники сохранятся в библиотеке.':
     'Every option creates a separate project. Your current sources stay in the library.',
   'С нуля': 'From scratch',
@@ -83,15 +100,38 @@ export const shell: Record<string, string> = {
   'Название проекта': 'Project name',
   'Сохранить название': 'Save name',
   'Сохранить сейчас': 'Save now',
+  'Сохранение проекта': 'Save project',
+  'Экспорт и ссылки': 'Export and links',
   'Экспорт проекта JSON': 'Export project as JSON',
   'Ссылка на вкладку': 'Link to this tab',
   'Нетлист RTL': 'RTL netlist',
   'Нетлист Gowin': 'Gowin netlist',
+  'Исходники, назначения выводов и настройки в одном файле.':
+    'Sources, pin assignments and settings in one file.',
+  'Копирует адрес открытой вкладки студии.': 'Copies the address of the open studio tab.',
+  'Схема из логических элементов и связей — результат синтеза.':
+    'The circuit as logic elements and wires: the result of synthesis.',
+  'Та же схема из элементов, которые есть в этой FPGA.':
+    'The same circuit built from the elements this FPGA has.',
   'Название сохранено.': 'Name saved.',
   'Проект сохранён в браузере.': 'Project saved in the browser.',
   'Не удалось выполнить действие.': 'The action failed.',
   'Закрыть проекты': 'Close projects',
+  'Назад в студию': 'Back to studio',
+  'Открыт в студии': 'Open in studio',
   'Разделы проектов': 'Project sections',
+  'Файлы синтеза': 'Synthesis files',
+  'Файлы появятся после успешного синтеза этого проекта.':
+    'Files appear after a successful synthesis of this project.',
+  ПЛИС: 'FPGA',
+  'Войдите в мастерскую, чтобы сохранять проекты и прогресс курса на сервере.':
+    'Sign in to the workshop to save projects and course progress on the server.',
+  'Примеры и импорт': 'Examples and import',
+  'Быстрый старт с платой': 'Board quick start',
+  Изменён: 'Last modified',
+  Действия: 'Actions',
+  'Создать копию {name}': 'Duplicate {name}',
+  '{count} файл': '{count} file',
   // Мастер
   'Новый проект': 'New project',
   Начало: 'Start',
@@ -102,11 +142,20 @@ export const shell: Record<string, string> = {
   'Всё готово для первого эксперимента': 'Ready for the first experiment',
   'Параметры платы': 'Board settings',
   'Выводы и электрические уровни': 'Pins and voltage levels',
-  'Для первого знакомства': 'For a first look',
   'Ещё примеры': 'More examples',
   Проект: 'Project',
   'Верхний модуль': 'Top module',
   'Верхний модуль Verilog': 'Verilog top module',
+  'Выберите верхний модуль': 'Choose the top module',
+  'Модуль «{name}» не найден в проекте.': 'Module “{name}” was not found in the project.',
+  'В проекте не выбран верхний модуль.': 'The project has no top module selected.',
+  'Модули Verilog в проекте': 'Verilog modules in the project',
+  'Рекомендуемый модуль': 'Recommended module',
+  'Добавьте объявление module … endmodule в файл .v или .sv.':
+    'Add a module … endmodule declaration to a .v or .sv file.',
+  'Выбрать и синтезировать': 'Select and synthesize',
+  'Выбрать модуль': 'Select module',
+  'Открыть код': 'Open code',
   Плата: 'Board',
   'Модель платы': 'Board model',
   '27 МГц': '27 MHz',
@@ -237,7 +286,9 @@ export const shell: Record<string, string> = {
     '.v and .sv are code, .ysch is the designer, .cst is pins. The project is saved in the browser.',
   'Скачать журнал': 'Download the log',
   'Запустить Yosys · Ctrl+Enter': 'Run Yosys · Ctrl+Enter',
-  '{count} файлов ограничений': '{count} constraint files',
+  'one|файл ограничений': 'constraint file',
+  'few|файла ограничений': 'constraint files',
+  'other|файлов ограничений': 'constraint files',
   '{count} файлов · верхний модуль': '{count} files · top module',
   '{count} файлов': '{count} files',
   'Ссылка скопирована. Для передачи исходников используйте экспорт проекта.':
@@ -285,6 +336,25 @@ export const shell: Record<string, string> = {
     'After creation the code opens. Then you can synthesize the design, run waveforms or the virtual board.',
   'Шаг {n} из {total}': 'Step {n} of {total}',
   'Генератор платы: 27 МГц.': 'The board oscillator: 27 MHz.',
+  'Назначьте физические выводы портам во вкладке «Выводы».':
+    'Assign the ports to physical pins on the Pins tab.',
+  'Начальное значение всех шести выходов — 1.': 'All six outputs start at 1.',
+  'Заготовка Verilog. Выводы платы назначаете сами.':
+    'Verilog starter. Choose the board pin assignments yourself.',
+  'Своя схема на SystemVerilog': 'Your own design in SystemVerilog',
+  'Заготовка SystemVerilog. Выводы платы назначаете сами.':
+    'SystemVerilog starter. Choose the board pin assignments yourself.',
+  'Заготовка для своего устройства на Tang Nano 20K на SystemVerilog.':
+    'A SystemVerilog starter for your own device on the Tang Nano 20K.',
+  'В SystemVerilog и провода, и регистры объявляют одинаково: logic.':
+    'In SystemVerilog both wires and registers are declared the same way: as logic.',
+  'Комбинационную логику пишут через assign или в always_comb, память — в always_ff.':
+    'Combinational logic goes through assign or always_comb, memory in always_ff.',
+  'Назначения выводов выбираются после создания проекта':
+    'Choose pin assignments after creating the project',
+  'Файл для будущих назначений': 'File for pin assignments',
+  'Физические выводы пока не назначены. Их можно выбрать во вкладке «Выводы».':
+    'No physical pins are assigned yet. Choose them on the Pins tab.',
   'Кнопка S1 на выводе 88: нажата = 1, отпущена = 0.':
     'Button S1 on pin 88: pressed = 1, released = 0.',
   'LED{bit}: 0 включает свет, 1 выключает.': 'LED{bit}: 0 turns it on, 1 turns it off.',

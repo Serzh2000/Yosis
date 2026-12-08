@@ -51,6 +51,7 @@ export function PinsWorkspace({
         ) : (
           <Suspense fallback={<div className="editor-loading">{t('Открываем выводы…')}</div>}>
             <PinPlanner
+              key={project.id}
               project={project}
               rtl={hasSameHdlSources(project, buildSnapshot) ? build?.rtl : undefined}
               busy={busy}
@@ -58,7 +59,23 @@ export function PinsWorkspace({
               activeFile={constraintsSource?.name}
               initialSignal={plannerSignal}
               onChange={setProject}
-              renderEditor={(source) => <ProjectSourceEditor source={source} {...editor} />}
+              renderEditor={(source, line?: number) => (
+                <ProjectSourceEditor
+                  key={line === undefined ? undefined : `${source.name}:${line}`}
+                  source={source}
+                  {...editor}
+                  onMount={(name, codeEditor) => {
+                    editor.onMount(name, codeEditor);
+                    if (line === undefined) return;
+                    requestAnimationFrame(() => {
+                      if (!codeEditor.getDomNode()?.isConnected) return;
+                      codeEditor.setPosition({ lineNumber: line, column: 1 });
+                      codeEditor.revealLineInCenter(line);
+                      codeEditor.focus();
+                    });
+                  }}
+                />
+              )}
             />
           </Suspense>
         )}

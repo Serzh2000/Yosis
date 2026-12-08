@@ -6,25 +6,7 @@ import { SAYLINX_RBF_BYTES } from '../shared/saylinx-programming';
 import type { Project } from '../shared/types';
 import { programmingFixture } from '../tests/fixtures/gowin-bitstream';
 
-/** A fresh launch shows the projects window; tests that work in the editor close it first. */
-async function dismissProjects(page: Page) {
-  const dialog = page.getByRole('dialog', { name: 'Проекты' });
-  await dialog.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => undefined);
-  if (await dialog.isVisible()) {
-    await page.keyboard.press('Escape');
-    await expect(dialog).not.toBeVisible();
-  }
-}
-
-/** The app starts on the projects window; tests close it and open it from the header like a pupil. */
 async function openProjects(page: Page) {
-  const dialog = page.getByRole('dialog', { name: 'Проекты' });
-  // On a fresh launch the window is loaded lazily: let it appear before deciding what to do.
-  await dialog.waitFor({ state: 'visible', timeout: 3000 }).catch(() => undefined);
-  if (await dialog.isVisible()) {
-    await page.keyboard.press('Escape');
-    await expect(dialog).not.toBeVisible();
-  }
   await page.getByRole('button', { name: 'Создать проект', exact: true }).click();
 }
 
@@ -46,8 +28,7 @@ test('Tang clears the previous file while reading the newest bitstream', async (
       });
     };
   });
-  await page.goto('/');
-  await dismissProjects(page);
+  await page.goto('/?tab=code');
   await openRealBoardTabs(page);
   await page.getByRole('tab', { name: 'Подключение', exact: true }).click();
   const file = page.locator('input[accept=".fs"]');
@@ -88,7 +69,7 @@ for (const editOffline of [false, true]) {
           }),
         );
       });
-      await page.goto('/');
+      await page.goto('/?tab=code');
       await expect.poll(() => new URL(page.url()).searchParams.get('project')).toBeTruthy();
       const savedId = new URL(page.url()).searchParams.get('project');
       await page.addInitScript(() => {
@@ -101,12 +82,12 @@ for (const editOffline of [false, true]) {
           return open(name, version);
         };
       });
-      await page.goto('/');
+      await page.goto('/?tab=code');
+      await expect(page).toHaveURL(/[?&]project=[0-9a-f-]{36}/);
       await expect.poll(() => new URL(page.url()).searchParams.get('project')).not.toBe(savedId);
       await expect(page.getByRole('tab', { name: /^Код/ })).toBeAttached();
       const draftId = new URL(page.url()).searchParams.get('project');
       if (editOffline) {
-        await dismissProjects(page);
         await page.locator('.monaco-editor .view-lines').first().click();
         await page.keyboard.press('Control+End');
         await page.keyboard.insertText('\n// offline-edit');
@@ -148,6 +129,7 @@ for (const editOffline of [false, true]) {
 
 test('create a Saylinx project and download its Quartus sources', async ({ page }) => {
   await page.goto('/');
+  await openProjects(page);
   const hub = page.getByRole('dialog', { name: 'Проекты' });
   await hub.getByRole('button', { name: /^Saylinx Cyclone IV/ }).click();
   await expect(hub.getByLabel('Модель платы')).toHaveValue('saylinx');
@@ -183,6 +165,7 @@ test('Saylinx build availability recovers after a health error', async ({ page }
       : route.fulfill({ status: 502, body: 'Restarting' }),
   );
   await page.goto('/');
+  await openProjects(page);
   const hub = page.getByRole('dialog', { name: 'Проекты' });
   await hub.getByRole('button', { name: /^Saylinx Cyclone IV/ }).click();
   await hub.getByLabel('Верхний модуль Verilog').fill('saylinx_demo');
@@ -293,6 +276,7 @@ test('disconnecting the selected USB-Blaster clears Saylinx programming readines
     route.fulfill({ body: image }),
   );
   await page.goto('/');
+  await openProjects(page);
   const hub = page.getByRole('dialog', { name: 'Проекты' });
   await hub.getByRole('button', { name: /^Saylinx Cyclone IV/ }).click();
   await hub.getByRole('button', { name: 'Далее' }).click();
@@ -391,6 +375,7 @@ test('Saylinx hashes after a pause and resumes the restored source when a busy b
   });
 
   await page.goto('/');
+  await openProjects(page);
   const hub = page.getByRole('dialog', { name: 'Проекты' });
   await hub.getByRole('button', { name: /^Saylinx Cyclone IV/ }).click();
   await hub.getByLabel('Верхний модуль Verilog').fill('saylinx_demo');
@@ -440,6 +425,104 @@ test('Saylinx hashes after a pause and resumes the restored source when a busy b
   expect(submitted).toBe(2);
 });
 
+test('pin planner drafts keyboard choices and commits an occupied pin across constraint files', async ({
+  page,
+}) => {
+  const project: Project = {
+    name: 'pin-planner-fixture',
+    top: 'top',
+    board: 'tangnano20k',
+    files: [
+      {
+        name: 'top.v',
+        content: 'module top(inout expansion, output [1:0] led, output pair); endmodule',
+      },
+      {
+        name: 'board.cst',
+        content: [
+          '// Keep the board wiring notes.',
+          'IO_LOC "led[0]" 15;',
+          'IO_PORT "led[0]" IO_TYPE=LVCMOS33 DRIVE=8;',
+          'IO_LOC "pair" 33,34;',
+          'IO_PORT "pair" IO_TYPE=LVDS25;',
+        ].join('\n'),
+      },
+      {
+        name: 'lights.cst',
+        content: 'IO_LOC "led[1]" 16;\nIO_PORT "led[1]" IO_TYPE=LVCMOS33 SLEW_RATE=SLOW;',
+      },
+    ],
+  };
+  await page.addInitScript((value) => {
+    if (sessionStorage.getItem('pin-test-seeded')) return;
+    sessionStorage.setItem('pin-test-seeded', 'true');
+    localStorage.setItem('yosis.current.v1', JSON.stringify(value));
+  }, project);
+  await page.goto('/?tab=constraints');
+  const panel = page.getByRole('tabpanel', { name: /^Выводы/ });
+  const signal = panel.getByRole('button', { name: 'led[0]', exact: true });
+  const pin = panel.getByRole('button', { name: 'Вывод для led[0]', exact: true });
+  const peerPin = panel.getByRole('button', { name: 'Вывод для led[1]', exact: true });
+  const editor = panel.getByRole('region', { name: 'Назначение выбранного порта' });
+  const assign = editor.getByRole('button', { name: 'Назначить', exact: true });
+  await expect(pin).toContainText('15');
+  await signal.press('Enter');
+  await expect(signal).toHaveAttribute('aria-pressed', 'true');
+  await pin.press('Enter');
+
+  const picker = page.getByRole('dialog', { name: 'Выберите вывод для led[0]' });
+  const search = picker.getByRole('textbox', { name: 'Поиск вывода' });
+  await expect(search).toBeFocused();
+  await search.press('Escape');
+  await expect(picker).toBeHidden();
+  await expect(pin).toBeFocused();
+  await pin.press('Enter');
+  await search.fill('LED1');
+  await picker.getByRole('button', { name: /^16\b/ }).press('Enter');
+  await expect(picker).toBeHidden();
+  await expect(pin).toContainText('15');
+  await expect(peerPin).toContainText('16');
+  await expect(editor).toContainText('led[1]');
+  await editor.getByRole('button', { name: 'Переназначить', exact: true }).press('Enter');
+  await expect(pin).toContainText('16');
+  await expect(peerPin).toContainText('15');
+
+  await expect(page.getByText('Изменения сохранены в браузере', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(pin).toContainText('16');
+  await expect(peerPin).toContainText('15');
+  await expect(panel.getByRole('row', { name: /^pair\b/ })).toContainText(/33,\s*34/);
+  await panel.getByRole('button', { name: 'pair', exact: true }).press('Enter');
+  await expect(editor).toContainText('Это назначение редактируется в тексте .cst.');
+  await panel.getByRole('button', { name: 'expansion', exact: true }).press('Enter');
+  const map = panel.getByRole('group', {
+    name: 'Назначение портов на корпус QN88, вид сверху',
+    exact: true,
+  });
+  await expect(map.locator('[role="button"][tabindex="0"]')).toHaveCount(1);
+  const reservedPad = map.getByRole('button', { name: /^Вывод 1 ·/ });
+  await reservedPad.press('Enter');
+  const details = page.getByRole('dialog', { name: 'Что написано у вывода 1' });
+  await expect(details).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(details).toBeHidden();
+  await expect(reservedPad).toBeFocused();
+  const nextPad = map.getByRole('button', { name: /^Вывод 11 ·/ });
+  await map.getByRole('button', { name: /^Вывод 10 ·/ }).press('ArrowDown');
+  await expect(nextPad).toBeFocused();
+  await nextPad.press('Enter');
+  await expect(nextPad).toHaveAttribute('aria-pressed', 'true');
+  await expect(assign).toBeEnabled();
+  await panel.getByRole('button', { name: 'Текст .cst', exact: true }).click();
+  const constraints = panel.locator('.pin-text-editor .view-lines');
+  await expect(constraints).toContainText('Keep the board wiring notes.');
+  await expect(constraints).toContainText(/IO_LOC\s+"led\[0\]"\s+16;/);
+  await expect(constraints).toContainText(/IO_PORT\s+"led\[0\]".*DRIVE=8/);
+  await panel.getByLabel('Файл назначений').selectOption('lights.cst');
+  await expect(constraints).toContainText(/IO_LOC\s+"led\[1\]"\s+15;/);
+  await expect(constraints).toContainText(/IO_PORT\s+"led\[1\]".*SLEW_RATE=SLOW/);
+});
+
 test('create project, inspect RTL, simulate, place and reload the same workspace', async ({
   page,
 }) => {
@@ -481,12 +564,15 @@ test('create project, inspect RTL, simulate, place and reload the same workspace
   expect(await page.locator('.schematic-edge.is-highlighted').count()).toBeGreaterThan(0);
   await page.getByRole('tab', { name: /^Выводы/ }).click();
   await page.getByRole('button', { name: 'led', exact: true }).click();
-  // The pad picks the contact; a click on its printed names opens their explanation instead.
+  // Selecting a pad previews the contact until the assignment is confirmed.
   await page
     .getByRole('button', { name: /^Вывод 16 ·/ })
-    .locator('rect')
+    .locator('rect.pin-pad')
     .click();
-  await page.getByRole('button', { name: 'Назначить', exact: true }).click();
+  await page
+    .getByRole('region', { name: 'Назначение выбранного порта' })
+    .getByRole('button', { name: 'Назначить', exact: true })
+    .click();
   await expect(
     page.getByText('led → 16. Назначение записано в board.cst.', { exact: true }),
   ).toBeVisible();
@@ -518,7 +604,7 @@ test('create project, inspect RTL, simulate, place and reload the same workspace
     .getByRole('dialog', { name: 'Проекты' })
     .getByRole('button', { name: 'Синхронизация', exact: true })
     .click();
-  const serverDialog = page.getByRole('dialog', { name: 'Проекты и прогресс на сервере' });
+  const serverDialog = page.getByRole('region', { name: 'Проекты и прогресс на сервере' });
   await serverDialog
     .getByRole('button', { name: `Сохранить «${projectName}» на сервере`, exact: true })
     .click();
@@ -526,8 +612,7 @@ test('create project, inspect RTL, simulate, place and reload the same workspace
     serverDialog.getByText('Проект сохранён на сервере.', { exact: true }),
   ).toBeVisible();
   await serverDialog
-    .locator('.saved-project-row > button')
-    .filter({ hasText: projectName })
+    .getByRole('button', { name: `Открыть локальную копию «${projectName}»`, exact: true })
     .click();
   await expect(serverDialog).not.toBeVisible();
   await expect(page.getByRole('tab', { name: /^Код/ })).toHaveAttribute('aria-selected', 'true');
@@ -537,7 +622,6 @@ test('create project, inspect RTL, simulate, place and reload the same workspace
 
 test('editor checks changed Verilog before a full synthesis', async ({ page }) => {
   await page.goto('/?tab=code');
-  await dismissProjects(page);
   const editor = page.getByRole('textbox', { name: 'Editor content', exact: true });
   await editor.press('Control+Home');
   await page.keyboard.type('.');
@@ -554,7 +638,6 @@ for (const width of [1024, 1366]) {
   test(`navigation and dialogs stay usable at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 768 });
     await page.goto('/?tab=lessons');
-    await dismissProjects(page);
     // The file panel is hidden on most tabs, but the tab bar must not shift when switching.
     const firstTab = page.getByRole('tab', { name: /^Код/ });
     const before = await firstTab.boundingBox();
@@ -597,6 +680,24 @@ for (const width of [1024, 1366]) {
   });
 }
 
+test('the examples workshop shows the same examples in Verilog and in SystemVerilog', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await openProjects(page);
+  const dialog = page.getByRole('dialog', { name: 'Проекты' });
+  await dialog.getByRole('button', { name: /^На основе примера/ }).click();
+  await dialog.getByRole('button', { name: /^Все уровни/ }).click();
+  await expect(dialog.locator('.example-card')).toHaveCount(276);
+  await expect(dialog.locator('.example-card code').first()).toHaveText('Verilog + CST');
+  const language = dialog.getByRole('group', { name: 'Язык описания схем' });
+  await language.getByRole('button', { name: 'SystemVerilog' }).click();
+  await expect(dialog.locator('.example-card')).toHaveCount(276);
+  await expect(dialog.locator('.example-card code').first()).toHaveText('SystemVerilog + CST');
+  await language.getByRole('button', { name: 'Verilog', exact: true }).click();
+  await expect(dialog.locator('.example-card code').first()).toHaveText('Verilog + CST');
+});
+
 test('graphical source is editable, reloadable and follows the real synthesis, simulation and bitstream pipeline', async ({
   page,
 }) => {
@@ -619,18 +720,18 @@ test('graphical source is editable, reloadable and follows the real synthesis, s
   await expect(editor.getByText(/0 элементов · 0 проводов/).first()).toBeVisible();
   await editor.getByRole('button', { name: 'Примеры', exact: true }).first().click();
   await page.getByRole('button', { name: 'Открыть', exact: true }).first().click();
-  await expect(editor.getByText(/2 элементов · 1 проводов/).first()).toBeVisible();
+  await expect(editor.getByText(/2 элемента · 1 провод/).first()).toBeVisible();
   // Свойства и проблемы лежат на холсте карточкой и по умолчанию закрыты.
   await editor.getByRole('button', { name: 'Свойства и проблемы' }).click();
   await expect(editor.getByText('Схема готова к сборке', { exact: true })).toBeVisible();
   await editor.getByRole('button', { name: 'И (AND)', exact: true }).click();
-  await expect(editor.getByText(/3 элементов · 1 проводов/).first()).toBeVisible();
+  await expect(editor.getByText(/3 элемента · 1 провод/).first()).toBeVisible();
   await expect(editor.getByText('Схема готова к сборке', { exact: true })).toHaveCount(0);
   await editor.getByRole('button', { name: 'Отменить (Ctrl+Z)' }).click();
-  await expect(editor.getByText(/2 элементов · 1 проводов/).first()).toBeVisible();
+  await expect(editor.getByText(/2 элемента · 1 провод/).first()).toBeVisible();
   await expect(editor.getByText('Схема готова к сборке', { exact: true })).toBeVisible();
   await editor.getByRole('button', { name: 'Повторить (Ctrl+Y)' }).click();
-  await expect(editor.getByText(/3 элементов · 1 проводов/).first()).toBeVisible();
+  await expect(editor.getByText(/3 элемента · 1 провод/).first()).toBeVisible();
   await editor.getByRole('button', { name: 'Отменить (Ctrl+Z)' }).click();
   await editor.getByRole('button', { name: 'Verilog', exact: true }).click();
   await expect(page.getByLabel('Verilog из схемы')).toContainText('module top');
@@ -669,7 +770,6 @@ test('constructor tab of a Verilog project explains the conflict and opens the e
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/?tab=design');
-  await dismissProjects(page);
   const empty = page.getByTestId('no-schematic');
   await expect(empty.getByRole('heading', { name: 'В этом проекте нет схемы' })).toBeVisible();
   await expect(empty).toContainText('уже есть файл top.v');
@@ -693,7 +793,6 @@ test('laboratory runs the design, puts a part on a breadboard and edits it', asy
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/?tab=virtual');
-  await dismissProjects(page);
   const lab = page.getByRole('region', { name: 'Лаборатория' }).last();
   // The starter project is combinational: it runs without a clock on pin 4.
   await expect(lab.getByRole('status').first()).toContainText('Время на плате', {
@@ -730,9 +829,14 @@ test('laboratory runs the design, puts a part on a breadboard and edits it', asy
   expect(errors).toEqual([]);
 });
 
-test('the app starts on the «create a project» window', async ({ page }) => {
+test('the start screen opens the project window on request', async ({ page }) => {
   await page.goto('/');
+  await expect(
+    page.getByRole('main').getByRole('heading', { name: 'С чего начнём?' }),
+  ).toBeVisible();
   const dialog = page.getByRole('dialog', { name: 'Проекты' });
+  await expect(dialog).toHaveCount(0);
+  await openProjects(page);
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('heading', { name: 'С чего начнём?' })).toBeVisible();
 });
@@ -741,8 +845,7 @@ test('reloading a page with a project open returns to the work, not to the proje
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('dialog', { name: 'Проекты' }).waitFor();
-  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Открыть студию', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Проекты' })).not.toBeVisible();
   await expect(page).toHaveURL(/project=/);
   await page.reload();
@@ -769,8 +872,7 @@ test('a slow backup verification never replaces the latest selected file', async
       return result;
     };
   });
-  await page.goto('/');
-  await dismissProjects(page);
+  await page.goto('/?tab=code');
   await openRealBoardTabs(page);
   await page.getByRole('tab', { name: 'Подключение', exact: true }).click();
   await page.getByRole('button', { name: 'Отладчик', exact: true }).click();

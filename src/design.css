@@ -138,9 +138,20 @@
   color: var(--chrome-text);
 }
 
-/* Room for a signal's scope and width on one line. */
+/* Room for a signal's scope and width on one line. Phones keep the narrow columns of
+   waveform.css: these rules must repeat them, or the doubled :root would pin the desktop width. */
 :root:root .waveform-viewer {
   --wave-label-width: 236px;
+}
+@media (max-width: 1050px) {
+  :root:root .waveform-viewer {
+    --wave-label-width: 170px;
+  }
+}
+@media (max-width: 600px) {
+  :root:root .waveform-viewer {
+    --wave-label-width: 128px;
+  }
 }
 
 /* Run buttons that predate the shared .button classes: the same gold pad. */

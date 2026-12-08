@@ -22,6 +22,29 @@ test('polling requests only new logs and preserves metadata', async (context) =>
   });
 });
 
+test('a poll that brings nothing new returns the very same object', async (context) => {
+  let polls = 0;
+  context.mock.method(globalThis, 'fetch', async (url: string) => {
+    polls++;
+    assert.equal(url, '/api/builds/id/status?logOffset=6');
+    return Response.json({
+      status: 'running',
+      stage: 'synthesis',
+      logs: '',
+      diagnostics: [],
+      nextLogOffset: 6,
+      logReset: false,
+    });
+  });
+  const signal = new AbortController().signal;
+  // The server sends its lists again each time; they are equal, not the same array.
+  const current = { ...running, diagnostics: [] };
+  const first = await pollJob('/api/builds/id', current, signal);
+  assert.equal(first, current);
+  assert.equal(await pollJob('/api/builds/id', first, signal), current);
+  assert.equal(polls, 2);
+});
+
 test('a truncated server log replaces the previous text', async (context) => {
   context.mock.method(globalThis, 'fetch', async () =>
     Response.json({ status: 'running', logs: 'new', nextLogOffset: 3, logReset: true }),

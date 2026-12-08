@@ -15,6 +15,8 @@ export function StudioNotices({
   storageError,
   onCloseError,
   onReconnect,
+  missingTop,
+  onChooseTop,
   info,
   onCloseInfo,
   staleExample,
@@ -35,6 +37,8 @@ export function StudioNotices({
   storageError: string;
   onCloseError: () => void;
   onReconnect: () => void;
+  missingTop?: string;
+  onChooseTop: () => void;
   info: string;
   onCloseInfo: () => void;
   staleExample: StaleExampleCopy | null;
@@ -77,6 +81,12 @@ export function StudioNotices({
               <X size={14} />
             </button>
           )}
+        </div>
+      )}
+      {missingTop !== undefined && workTab !== 'lessons' && (
+        <div className="notice undo-notice" role="status">
+          <span>{t('Модуль «{name}» не найден в проекте.', { name: missingTop })}</span>
+          <button onClick={onChooseTop}>{t('Выбрать модуль')}</button>
         </div>
       )}
       {info && (

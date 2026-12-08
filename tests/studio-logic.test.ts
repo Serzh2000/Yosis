@@ -20,7 +20,14 @@ test('a new file gets content that fits its extension', () => {
   assert.match(newFileContent('rtl/alu_core.v'), /^module alu_core \(/);
   assert.equal(moduleNameForFile('rtl/my-file.sv'), 'my_file');
   assert.match(newFileContent('board.cst'), /IO_LOC/);
-  assert.match(newFileContent('defs.svh'), /^\/\/ Общие параметры/);
+  assert.match(newFileContent('defs.svh'), /^\/\/ Общие параметры и определения SystemVerilog/);
+  assert.doesNotMatch(newFileContent('defs.vh'), /SystemVerilog/);
+  // A .sv file starts the way the SystemVerilog lessons write their ports.
+  assert.match(
+    newFileContent('rtl/counter.sv'),
+    /^module counter \(\n {4}\/\/ .*\n\);\n\nendmodule\n$/,
+  );
+  assert.doesNotMatch(newFileContent('rtl/counter.sv'), /\bwire\b|\breg\b/);
   assert.equal(typeof JSON.parse(newFileContent('top.ysch')), 'object');
   assert.doesNotThrow(() =>
     validateProject({

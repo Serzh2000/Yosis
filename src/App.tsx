@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import type { Project } from '../shared/types';
 import './components/studio-header.css';
@@ -6,6 +6,8 @@ import { BuildLogs } from './components/BuildLogs';
 import { StudioGuide } from './components/StudioGuide';
 import { StudioHeader } from './components/StudioHeader';
 import { StudioNavigation } from './components/StudioNavigation';
+import { StudioStartScreen, type StudioLaunchView } from './components/StudioStartScreen';
+import { TopModuleDialog } from './components/TopModuleDialog';
 import { FileNameDialog } from './components/workspaces/FileNameDialog';
 import { MissionHost } from './components/workspaces/MissionHost';
 import { PersistentPanels } from './components/workspaces/PersistentPanels';
@@ -13,7 +15,7 @@ import { ProjectFilesPane } from './components/workspaces/ProjectFilesPane';
 import { ProjectHubHost } from './components/workspaces/ProjectHubHost';
 import { ProjectImportControls } from './components/workspaces/ProjectImportControls';
 import type { EditorBindings } from './components/workspaces/ProjectSourceEditor';
-import { ServerDialogs } from './components/workspaces/ServerDialogs';
+import { ServerDialogs, ServerSyncSurface } from './components/workspaces/ServerDialogs';
 import { SourceWorkspaces } from './components/workspaces/SourceWorkspaces';
 import { StudioNotices } from './components/workspaces/StudioNotices';
 import { StudioStatusBar } from './components/workspaces/StudioStatusBar';
@@ -32,19 +34,46 @@ import { useStaleExample } from './hooks/useStaleExample';
 import { useStudioRoute } from './hooks/useStudioRoute';
 import { useStudioShortcuts } from './hooks/useStudioShortcuts';
 import { useTheme } from './hooks/useTheme';
+import { rememberStudioPlace } from './learn/studio-return';
 import type { LearningGuide, LearningWorkspace } from './lib/learning-types';
 import { loadExample, loadProject } from './lib/projects';
+import { inspectTopModule, isMissingTopBuild } from './lib/project-top';
 import { linkVcdSignal } from './lib/signal-link';
-import { readStudioRoute } from './lib/studio-route';
+import { readStudioRoute, workTabs } from './lib/studio-route';
 import { physicalStatus, synthesisStatus } from './lib/studio-status';
 import type { VcdSignal } from './lib/vcd';
 import { t } from './lib/i18n';
 
 type MissionPreview = { id: string; vcd: string; snapshot: string; name: string };
+type StudioRoute = ReturnType<typeof readStudioRoute>;
+
+export default function App() {
+  const [launch, setLaunch] = useState<{ route: StudioRoute; view: StudioLaunchView } | null>(
+    () => {
+      const initialUrl = new URL(location.href);
+      const route = readStudioRoute(initialUrl.href);
+      const tab = initialUrl.searchParams.get('tab');
+      return route.projectId || route.lessonId || workTabs.some((item) => item === tab)
+        ? { route, view: 'workspace' }
+        : null;
+    },
+  );
+  if (launch) return <Studio initialRoute={launch.route} initialView={launch.view} />;
+  return (
+    <StudioStartScreen
+      onLaunch={(view, projectId) => setLaunch({ route: { tab: 'code', projectId }, view })}
+    />
+  );
+}
 
 /** Композиция студии: состояние живёт в хуках, разметка вкладок — в components/workspaces. */
-export default function App() {
-  const initialRoute = useRef(readStudioRoute(window.location.href)).current;
+function Studio({
+  initialRoute,
+  initialView,
+}: {
+  initialRoute: StudioRoute;
+  initialView: StudioLaunchView;
+}) {
   const store = useProjectStore(initialRoute.projectId);
   const { project, setProject, projectRef, projectSnapshot, savedProjects } = store;
   const { ready, saveState, storageError, flushSave } = store;
@@ -59,16 +88,15 @@ export default function App() {
   const [learningGuide, setLearningGuide] = useState<LearningGuide | null>(null);
   const [missionOpen, setMissionOpen] = useState(false);
   const [missionPreview, setMissionPreview] = useState<MissionPreview | null>(null);
-  // A fresh launch starts on the «create a project» window. A reload keeps the project in the
-  // address (?project=…) and goes straight back to the work; a link into a lesson skips it too.
-  const [projectHubOpen, setProjectHubOpen] = useState(
-    !initialRoute.lessonId && !initialRoute.projectId,
+  const [projectHubView, setProjectHubView] = useState(
+    initialView === 'workspace' ? null : initialView,
   );
   const [projectHubStart, setProjectHubStart] = useState<string | undefined>();
   const [plannerSignal, setPlannerSignal] = useState('');
   const [logsOpen, setLogsOpen] = useState(false);
   const [logTab, setLogTab] = useState<'logs' | 'diagnostics'>('logs');
   const [showGuide, setShowGuide] = useState(false);
+  const [topDialog, setTopDialog] = useState<'choose' | 'synthesize' | null>(null);
 
   // Маршрут и импорт открывают проекты через openProject, который объявлен ниже: они получают
   // стабильную обёртку, а ссылка всегда указывает на актуальную версию.
@@ -94,7 +122,7 @@ export default function App() {
     workTab,
     setWorkTab,
     onError: setError,
-    closeProjectHub: () => setProjectHubOpen(false),
+    closeProjectHub: () => setProjectHubView(null),
   });
   const { theme, toggleTheme } = useTheme();
   const sourceNav = useSourceNavigation({
@@ -118,13 +146,29 @@ export default function App() {
     onResult: (result) => {
       setSelectedModule(result.top);
       if (result.status === 'success') setSelectedCell(null);
-      if (result.status === 'error') setLogTab('diagnostics');
+      if (result.status === 'error') {
+        setLogTab('diagnostics');
+        setLogsOpen(true);
+      }
     },
   });
   const { startBuild, cancelBuild, resetBuild } = buildActions;
   const busyRef = useRef(busy);
   busyRef.current = busy;
   const stale = !!build && !!buildSnapshot && projectSnapshot !== buildSnapshot;
+  const topAnalysis = useMemo(
+    () => inspectTopModule({ top: project.top, files: project.files }),
+    [project.top, project.files],
+  );
+  const missingTop = topAnalysis.missing || (!!build && !stale && isMissingTopBuild(build));
+  const synthesize = useCallback(async () => {
+    if (busyRef.current || topDialog) return;
+    if (missingTop) {
+      setTopDialog('synthesize');
+      return;
+    }
+    await startBuild();
+  }, [missingTop, startBuild, topDialog]);
   const existingNames = useMemo(
     () => [project.name, ...savedProjects.map((item) => item.name)],
     [project.name, savedProjects],
@@ -143,7 +187,7 @@ export default function App() {
     onError: setError,
   });
   useStudioShortcuts({
-    startBuild,
+    startBuild: synthesize,
     flushSave,
     onEscape: () => {
       files.closeFileDialog();
@@ -154,8 +198,8 @@ export default function App() {
     if (server.loginRequired) setLoginOpen(true);
   }, [server.loginRequired]);
   useEffect(() => {
-    if (!projectHubOpen) setProjectHubStart(undefined);
-  }, [projectHubOpen]);
+    if (!projectHubView) setProjectHubStart(undefined);
+  }, [projectHubView]);
 
   const { setActiveFile, clearDeletedFile } = files;
   const { clearHighlight } = sourceNav;
@@ -166,10 +210,11 @@ export default function App() {
       setSelectedCell(null);
       clearHighlight();
       setHighlightedSignal(null);
-      setProjectHubOpen(false);
+      setProjectHubView(null);
       clearDeletedFile();
       setWorkTab(opened.files[0].name.endsWith('.ysch') ? 'design' : 'code');
       setPlannerSignal('');
+      setTopDialog(null);
     },
     [
       setActiveFile,
@@ -214,8 +259,46 @@ export default function App() {
     );
   };
   const openServer = () => (server.session ? setSyncOpen(true) : setLoginOpen(true));
-  const synthesize = () => void startBuild();
+  function openLearn(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+      return;
+    event.preventDefault();
+    const target = event.currentTarget.href;
+    void flushSave()
+      .then(() => {
+        rememberStudioPlace(location.search);
+        location.assign(target);
+      })
+      .catch((cause: unknown) => {
+        setProjectHubView(null);
+        setError(
+          cause instanceof Error ? cause.message : t('Не удалось сохранить проект в браузере.'),
+        );
+      });
+  }
+  const chooseTop = (name: string) => {
+    const current = projectRef.current;
+    if (
+      busyRef.current ||
+      current.top === name ||
+      !topAnalysis.modules.some((module) => module.name === name)
+    )
+      return;
+    const next = { ...current, top: name };
+    setProject(next);
+    setSelectedModule(name);
+    setSelectedCell(null);
+    setHighlightedSignal(null);
+    setPlannerSignal('');
+    setError('');
+    setTopDialog(null);
+    if (topDialog === 'synthesize') void startBuild(next);
+  };
   const serverLabel = server.session ? t('Синхронизация') : t('Войти');
+  function restoreCourse() {
+    setLearningSession((value) => value + 1);
+    setWorkTab('lessons');
+  }
   const editor: EditorBindings = {
     project,
     setProject,
@@ -278,7 +361,7 @@ export default function App() {
         onCode={() => setWorkTab('code')}
         onProjectHub={() => {
           void flushSave().catch(() => {});
-          setProjectHubOpen(true);
+          setProjectHubView('create');
         }}
         onCancel={() => void cancelBuild()}
         onSynthesize={synthesize}
@@ -290,6 +373,7 @@ export default function App() {
         tab={workTab}
         board={project.board}
         onChange={setWorkTab}
+        onLearn={openLearn}
         narrow={rail.narrow}
         onToggleNarrow={rail.toggle}
         fileManagerOpen={files.fileManagerOpen}
@@ -312,6 +396,8 @@ export default function App() {
         storageError={storageError}
         onCloseError={() => setError('')}
         onReconnect={() => void checkHealth()}
+        missingTop={missingTop ? project.top : undefined}
+        onChooseTop={() => setTopDialog('choose')}
         info={info}
         onCloseInfo={() => setInfo('')}
         staleExample={staleExample}
@@ -364,7 +450,7 @@ export default function App() {
             }}
             onNewFromElements={() => {
               setProjectHubStart('schematic');
-              setProjectHubOpen(true);
+              setProjectHubView('create');
             }}
             onSynthesize={synthesize}
           />
@@ -426,13 +512,10 @@ export default function App() {
         onCloseLogin={() => setLoginOpen(false)}
         onCloseSync={() => setSyncOpen(false)}
         onLoggedIn={checkHealth}
-        onCourseRestore={() => {
-          setLearningSession((value) => value + 1);
-          setWorkTab('lessons');
-        }}
+        onCourseRestore={restoreCourse}
         openProject={openProject}
       />
-      {projectHubOpen && (
+      {projectHubView && (
         <ProjectHubHost
           store={store}
           setProject={setProject}
@@ -440,13 +523,36 @@ export default function App() {
           build={build}
           buildFresh={!stale}
           initialStart={projectHubStart}
-          serverLabel={serverLabel}
+          initialView={projectHubView}
           openProject={openProject}
-          onServer={() => {
-            setProjectHubOpen(false);
-            openServer();
-          }}
-          onClose={() => setProjectHubOpen(false)}
+          renderSync={(onBusyChange) =>
+            server.session ? (
+              <ServerSyncSurface
+                embedded
+                server={server}
+                project={project}
+                busy={busy}
+                onClose={() => setProjectHubView(null)}
+                onBusyChange={onBusyChange}
+                onCourseRestore={() => {
+                  restoreCourse();
+                  setProjectHubView(null);
+                }}
+                openProject={openProject}
+              />
+            ) : (
+              <section className="project-hub-connect">
+                <h3 className="project-hub-title">{t('Синхронизация')}</h3>
+                <p>
+                  {t('Войдите в мастерскую, чтобы сохранять проекты и прогресс курса на сервере.')}
+                </p>
+                <button type="button" className="button primary" onClick={openServer}>
+                  {t('Подключиться к мастерской')}
+                </button>
+              </section>
+            )
+          }
+          onClose={() => setProjectHubView(null)}
           onImport={imports.pickProjectFile}
           onImportFolder={imports.pickProjectFolder}
         />
@@ -458,6 +564,20 @@ export default function App() {
           onChange={files.changeFileDialogValue}
           onClose={files.closeFileDialog}
           onSubmit={files.submitFile}
+        />
+      )}
+      {topDialog && (
+        <TopModuleDialog
+          key={project.id}
+          currentTop={project.top}
+          modules={topAnalysis.modules.filter((module) => module.name !== project.top)}
+          resumeSynthesis={topDialog === 'synthesize'}
+          onSelect={chooseTop}
+          onOpenSource={() => {
+            setTopDialog(null);
+            setWorkTab('code');
+          }}
+          onClose={() => setTopDialog(null)}
         />
       )}
       {showGuide && <StudioGuide onClose={() => setShowGuide(false)} />}

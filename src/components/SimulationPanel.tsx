@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowDownToLine,
   LoaderCircle,
   Play,
@@ -17,14 +18,8 @@ import { builtinTruthTableScenario } from '../lib/builtin-scenarios';
 import { WaveformViewer } from './WaveformViewer';
 import { SimulationChecks } from './SimulationChecks';
 import { simulationScenarioSnapshot } from '../../shared/simulation-scenario';
-import { language, t } from '../lib/i18n';
+import { bitsLabel, countLabel, t } from '../lib/i18n';
 import './simulation.css';
-
-const pluralRules = new Intl.PluralRules(language());
-function countLabel(value: number, words: [string, string, string]) {
-  const form = pluralRules.select(value);
-  return `${value} ${t(words[form === 'one' ? 0 : form === 'few' ? 1 : 2])}`;
-}
 
 export function SimulationPanel({
   project,
@@ -326,11 +321,11 @@ export function SimulationPanel({
     reset ? resetCycles : 0,
   );
   const combinationsLabel = countLabel(stimuli.length + 1, [
-    t('комбинация'),
-    t('комбинации'),
-    t('комбинаций'),
+    'комбинация',
+    'комбинации',
+    'комбинаций',
   ]);
-  const periodsLabel = countLabel(cycles, [t('период'), t('периода'), t('периодов')]);
+  const periodsLabel = countLabel(cycles, ['период', 'периода', 'периодов']);
   const scenarioLabel =
     scenario === 'prepared' || scenario === 'truth-table'
       ? t('Перебор · {count}', { count: combinationsLabel })
@@ -356,7 +351,7 @@ export function SimulationPanel({
                 : result?.status === 'cancelled'
                   ? t('Симуляция отменена')
                   : trace
-                    ? t('{count} сигналов', { count: trace.signals.length })
+                    ? countLabel(trace.signals.length, ['сигнал', 'сигнала', 'сигналов'])
                     : t('Готов к запуску')}
           </span>
         </div>
@@ -375,12 +370,14 @@ export function SimulationPanel({
           </button>
           <button
             type="button"
-            className="button subtle"
+            className="button subtle simulation-vcd-button"
             disabled={busy}
+            aria-label={t('Открыть VCD')}
+            title={t('Открыть VCD')}
             onClick={() => importRef.current?.click()}
           >
             <Upload size={13} />
-            {t('Открыть VCD')}
+            <span>{t('Открыть VCD')}</span>
           </button>
           <input
             ref={importRef}
@@ -399,9 +396,9 @@ export function SimulationPanel({
             <ArrowDownToLine size={15} />
           </button>
           {busy ? (
-            <button type="button" className="button stop" onClick={cancel}>
+            <button type="button" className="button stop simulation-stop-button" onClick={cancel}>
               <Square size={12} />
-              {t('Остановить симуляцию')}
+              <span>{t('Остановить симуляцию')}</span>
             </button>
           ) : (
             <button
@@ -470,6 +467,9 @@ export function SimulationPanel({
                 </>
               ) : (
                 <>
+                  <div className="simulation-empty-icon" aria-hidden="true">
+                    <Activity size={26} />
+                  </div>
                   <strong>{t('Посмотрите, как меняются сигналы')}</strong>
                   <span>
                     {available
@@ -487,24 +487,40 @@ export function SimulationPanel({
                           )
                       : t('Для запуска нужен Icarus Verilog. Готовый VCD можно открыть сразу.')}
                   </span>
-                  {!rtl ? (
-                    <button
-                      type="button"
-                      className="button subtle"
-                      disabled={synthesisBusy}
-                      onClick={onSynthesize}
-                    >
-                      {t('Сначала синтезировать проект')}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="button subtle"
-                      onClick={() => setShowSettings(true)}
-                    >
-                      {t('Настроить сценарий')}
-                    </button>
-                  )}
+                  {/* The run button is named unlike the toolbar one, so both stay reachable by name. */}
+                  <div className="simulation-empty-actions">
+                    {!rtl ? (
+                      <button
+                        type="button"
+                        className="button primary"
+                        disabled={synthesisBusy}
+                        onClick={onSynthesize}
+                      >
+                        <Play size={13} fill="currentColor" />
+                        {t('Сначала синтезировать проект')}
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="button subtle"
+                          onClick={() => setShowSettings(true)}
+                        >
+                          {t('Настроить сценарий')}
+                        </button>
+                        {available && (
+                          <button
+                            type="button"
+                            className="button primary"
+                            onClick={() => void start()}
+                          >
+                            <Play size={13} fill="currentColor" />
+                            {t('Запустить симуляцию')}
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </>
               )}
             </div>
@@ -751,7 +767,7 @@ export function SimulationPanel({
                       <label key={name}>
                         <span>
                           <strong>{name}</strong>
-                          <small>{t('{count} бит', { count: port.bits.length })}</small>
+                          <small>{bitsLabel(port.bits.length)}</small>
                         </span>
                         <input
                           aria-label={t('Значение входа {name}', { name })}

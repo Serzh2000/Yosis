@@ -1,0 +1,245 @@
+.studio-start {
+  min-height: 100dvh;
+  background: var(--surface);
+  color: var(--text);
+}
+.studio-start-header {
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--chrome-border);
+  background: var(--chrome);
+  color: var(--chrome-text);
+}
+.studio-start-brand {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.studio-start-brand strong {
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.studio-start-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.studio-start-tools > button {
+  flex: none;
+  white-space: nowrap;
+}
+.studio-start-open .studio-start-open-short {
+  display: none;
+}
+.studio-start-main {
+  width: min(100%, 1120px);
+  margin-inline: auto;
+  padding: clamp(44px, 11vh, 104px) 28px 56px;
+}
+.studio-start-intro {
+  margin-bottom: 30px;
+}
+.studio-start-intro h1 {
+  margin: 0;
+  font-size: 44px;
+  letter-spacing: -0.027em;
+  line-height: 1.12;
+}
+.studio-start-intro p {
+  margin: 12px 0 0;
+  color: var(--text-soft);
+  font-size: 17px;
+  line-height: 1.5;
+}
+.studio-start-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  align-items: stretch;
+  gap: 20px;
+}
+.studio-start-course,
+.studio-start-projects,
+.studio-start-recent {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.studio-start-course {
+  min-width: 0;
+  min-height: 290px;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  color: var(--text);
+  text-decoration: none;
+}
+.studio-start-course:hover,
+.studio-start-recent:hover {
+  border-color: var(--accent-strong);
+}
+.studio-start-course-icon {
+  color: var(--accent-strong);
+}
+.studio-start-course h2 {
+  margin: 19px 0 6px;
+  font-size: 26px;
+  line-height: 1.2;
+}
+.studio-start-course p {
+  max-width: 35ch;
+  margin: 0 0 26px;
+  color: var(--text-soft);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.studio-start-course-cta {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: auto;
+  padding: 0 15px;
+  border-radius: var(--radius-control);
+  background: var(--pad);
+  color: var(--pad-text);
+  font-size: 14px;
+  font-weight: 650;
+}
+.studio-start-course:hover .studio-start-course-cta {
+  background: var(--pad-strong);
+}
+.studio-start-projects {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 18px;
+}
+.studio-start-projects > button,
+.studio-start-recent {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  color: var(--text);
+}
+.studio-start-projects > button {
+  flex: 1;
+  min-height: 82px;
+  padding: 14px 9px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.studio-start-projects > button + button {
+  border-top: 1px solid var(--border);
+}
+.studio-start-projects > button:hover {
+  background: var(--panel-raised);
+}
+.studio-start-projects > button > svg:first-child {
+  width: 22px;
+  color: var(--text-soft);
+}
+.studio-start-projects > button > svg:last-child,
+.studio-start-recent > svg:last-child {
+  color: var(--text-soft);
+}
+.studio-start-projects > button > span,
+.studio-start-recent > span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.studio-start-projects strong,
+.studio-start-recent strong {
+  font-size: 15px;
+  line-height: 1.25;
+}
+.studio-start-projects small,
+.studio-start-recent small {
+  color: var(--text-soft);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.studio-start-recent {
+  width: fit-content;
+  max-width: 100%;
+  min-width: min(100%, 290px);
+  margin-top: 20px;
+  padding: 13px 16px;
+  text-decoration: none;
+}
+.studio-start-recent small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .studio-start-header {
+    padding-inline: 12px;
+  }
+  .studio-start-main {
+    padding: 34px 16px 36px;
+  }
+  .studio-start-intro {
+    margin-bottom: 22px;
+  }
+  .studio-start-intro h1 {
+    font-size: 34px;
+  }
+  .studio-start-intro p {
+    font-size: 15px;
+  }
+  .studio-start-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .studio-start-course {
+    min-height: 0;
+    padding: 21px;
+  }
+  .studio-start-course h2 {
+    margin-top: 12px;
+    font-size: 23px;
+  }
+  .studio-start-course p {
+    margin-bottom: 18px;
+  }
+  .studio-start-projects {
+    padding-inline: 9px;
+  }
+  .studio-start-projects > button {
+    gap: 10px;
+    min-height: 69px;
+  }
+  .studio-start-recent {
+    width: 100%;
+    margin-top: 16px;
+  }
+}
+@media (max-width: 400px) {
+  .studio-start-header {
+    gap: 8px;
+  }
+  .studio-start-tools {
+    gap: 4px;
+  }
+  .studio-start-open > span:first-child,
+  .studio-start-open > svg {
+    display: none;
+  }
+  .studio-start-open .studio-start-open-short {
+    display: inline;
+  }
+  .studio-start-open {
+    padding-inline: 10px;
+  }
+}

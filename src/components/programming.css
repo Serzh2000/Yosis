@@ -588,6 +588,8 @@
 .board-workspace .physical-heading p {
   font-size: 13px;
 }
+/* A segmented control like the one above the pin planner: the chosen part is tinted, not a
+   pressed button. Gold is reserved for what runs something. */
 .board-mode-nav {
   gap: 2px;
   margin: 0;
@@ -604,14 +606,29 @@
 }
 .board-mode-nav button:hover:not(:disabled) {
   color: var(--text);
+  background: var(--panel-raised);
 }
 .board-mode-nav [aria-pressed='true'] {
-  background: var(--accent);
-  color: var(--accent-text);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
   font-weight: 600;
 }
 .board-mode-nav [aria-pressed='true']:hover:not(:disabled) {
-  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+/* On a phone the control takes a row of its own and shares it out evenly; labels may fold. */
+@media (max-width: 650px) {
+  .board-mode-nav {
+    flex: 1 0 100%;
+  }
+  .board-mode-nav button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 8px 6px;
+    line-height: 1.25;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
 }
 .board-single-workspace {
   max-width: 1080px;

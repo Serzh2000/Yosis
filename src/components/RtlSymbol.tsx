@@ -1,4 +1,4 @@
-import { t } from '../lib/i18n';
+import { bitsLabel, t } from '../lib/i18n';
 import { friendlyCellName } from '../lib/schematic-labels';
 import type { YosysCell } from '../../shared/types';
 import type { GraphNode, GraphPort } from '../lib/netlist';
@@ -126,7 +126,7 @@ export function getRtlSymbol(node: GraphNode, cell?: YosysCell): RtlSymbolSpec |
       inverted: type === '$_NMUX_',
       detail: parallel
         ? `one-hot · ${selector?.bits.length ?? '?'}×${outputWidth}`
-        : t('{count} бит', { count: outputWidth }),
+        : bitsLabel(outputWidth),
       ports: node.ports.map((port) => ({
         id: port.id,
         name: port.name,
@@ -137,7 +137,7 @@ export function getRtlSymbol(node: GraphNode, cell?: YosysCell): RtlSymbolSpec |
         role: port.name === 'S' ? 'select' : port.direction === 'output' ? 'output' : 'input',
       })),
       ...(parallel && b && selector && b.bits.length !== selector.bits.length * outputWidth
-        ? { detail: `one-hot · B=${t('{count} бит', { count: b.bits.length })}` }
+        ? { detail: `one-hot · B=${bitsLabel(b.bits.length)}` }
         : {}),
     };
   }
@@ -148,7 +148,7 @@ export function getRtlSymbol(node: GraphNode, cell?: YosysCell): RtlSymbolSpec |
       height: 138,
       label: type === '$sub' ? '−' : '+',
       subtract: type === '$sub',
-      detail: `${t('{count} бит', { count: outputWidth })}${polarity(params.A_SIGNED, false) && polarity(params.B_SIGNED, false) ? ` · ${t('знаковый')}` : ''}`,
+      detail: `${bitsLabel(outputWidth)}${polarity(params.A_SIGNED, false) && polarity(params.B_SIGNED, false) ? ` · ${t('знаковый')}` : ''}`,
       ports: node.ports.map((port) => ({
         id: port.id,
         name: port.name,
@@ -184,7 +184,7 @@ export function getRtlSymbol(node: GraphNode, cell?: YosysCell): RtlSymbolSpec |
       label: comparisons[type] ?? shifts[type],
       detail: compare
         ? `${t('сравнение')}${signed ? ` · ${t('знаковое')}` : ''}${type === '$eqx' || type === '$nex' ? ' · X/Z' : ''}`
-        : `${t('{count} бит', { count: outputWidth })} · ${signed ? t('со знаком') : t('сдвиг')}`,
+        : `${bitsLabel(outputWidth)} · ${signed ? t('со знаком') : t('сдвиг')}`,
       ports: node.ports.map((port) => ({
         id: port.id,
         name: port.name,
@@ -257,7 +257,7 @@ export function getRtlSymbol(node: GraphNode, cell?: YosysCell): RtlSymbolSpec |
     height: 172,
     label: latch ? 'LATCH' : 'DFF',
     resetInfo,
-    detail: `${t('{count} бит', { count: outputWidth })}${latch ? ` · ${t('по уровню EN')}` : synchronous && enable ? ` · ${enabledReset ? 'EN > R' : 'R > EN'}` : ''}`,
+    detail: `${bitsLabel(outputWidth)}${latch ? ` · ${t('по уровню EN')}` : synchronous && enable ? ` · ${enabledReset ? 'EN > R' : 'R > EN'}` : ''}`,
     ports: node.ports.map((port) => {
       const resetIndex = resetPorts.indexOf(port);
       if (resetIndex >= 0)

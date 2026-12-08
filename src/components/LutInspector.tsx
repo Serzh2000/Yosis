@@ -13,7 +13,7 @@ import { HelpTrigger } from './HelpCard';
 import { formatParameterValue } from '../lib/help';
 import './schematic.css';
 import './inspector.css';
-import { t } from '../lib/i18n';
+import { bitsLabel, countLabel, t } from '../lib/i18n';
 
 export interface LutInspectorProps {
   cell: YosysCell | null;
@@ -117,7 +117,7 @@ export function LutInspector({
               {initHex ?? binaryInit}
             </code>
             <small>
-              {t('{bits} бит · {inputs} входа', { bits: rows.length, inputs: inputCount })}
+              {bitsLabel(rows.length)} · {countLabel(inputCount, ['вход', 'входа', 'входов'])}
             </small>
           </div>
           <details className="inspector-details lut-reading-help">
@@ -155,7 +155,9 @@ export function LutInspector({
             {t('Адрес')} {address} → <strong>{outputLabel(output)}</strong>
           </div>
           <details className="inspector-details inspector-lut-table">
-            <summary>{t('Таблица истинности · {count} строк', { count: rows.length })}</summary>
+            <summary>
+              {t('Таблица истинности')} · {countLabel(rows.length, ['строка', 'строки', 'строк'])}
+            </summary>
             <div className="lut-table-scroll">
               <table className="lut-truth-table">
                 <thead>
@@ -211,9 +213,7 @@ export function LutInspector({
               >
                 {direction}
               </small>
-              <small className="inspector-port-width">
-                {t('{count} бит', { count: bits.length })}
-              </small>
+              <small className="inspector-port-width">{bitsLabel(bits.length)}</small>
               <code
                 title={`${describeBits(bits, netnames)}
 ${t('Внутренние номера: {numbers}', { numbers: labels.join(', ') })}`}

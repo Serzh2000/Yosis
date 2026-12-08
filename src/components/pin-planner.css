@@ -1,1317 +1,937 @@
 .pin-workspace,
 .pin-planner {
-  flex: 1;
   display: flex;
+  flex: 1;
   flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  height: 100%;
+  min-block-size: 0;
+  min-inline-size: 0;
 }
-.pin-toolbar {
+
+.pin-toolbar,
+.pin-toolbar-actions,
+.pin-view-switch,
+.pin-file {
   display: flex;
   align-items: center;
-  gap: 15px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border);
+  gap: 8px;
+}
+
+.pin-toolbar {
+  justify-content: space-between;
   flex-wrap: wrap;
+  flex: none;
+  min-block-size: 52px;
+  padding: 7px 16px;
+  border-block-end: 1px solid var(--border);
+  background: var(--panel);
 }
+
+.pin-toolbar-actions {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 .pin-view-switch {
-  display: flex;
-  gap: 3px;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--canvas);
 }
+
 .pin-view-switch button {
-  padding: 8px 10px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 13px;
-  border-radius: 6px;
+  min-block-size: 32px;
+  padding: 6px 10px;
+  border-radius: 5px;
+  color: var(--text-soft);
 }
+
 .pin-view-switch [aria-pressed='true'] {
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
+
 .pin-file {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
   color: var(--text-soft);
-}
-.pin-file select,
-.pin-map-tools select {
-  padding: 5px 8px;
-}
-.pin-workflow-note {
-  padding: 8px 12px;
-  font-size: 12px;
-  color: var(--text-soft);
-  border-bottom: 1px solid var(--border);
-}
-.pin-analysis-needed {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  background: var(--accent-soft);
   font-size: 13px;
-}
-.pin-columns {
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(270px, 0.9fr) minmax(340px, 1.6fr);
-}
-.pin-signal-panel {
-  min-height: 0;
-  min-width: 0;
-  border-right: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-}
-.pin-signal-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 7px;
-  padding: 12px;
-  font-size: 13px;
-}
-.pin-signal-heading span {
-  font-size: 12px;
-  color: var(--muted);
-}
-.pin-search {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  margin: 0 12px 10px;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-}
-.pin-search input {
-  border: 0;
-  padding: 0;
-  background: transparent;
-  width: 100%;
-  font-size: 12px;
-}
-.pin-signal-scroll {
-  flex: 1;
-  overflow: auto;
-  min-height: 0;
-}
-.pin-signal-table {
-  width: 100%;
-  font-size: 12px;
-  border-collapse: collapse;
-}
-.pin-signal-table th {
-  position: sticky;
-  top: 0;
-  background: var(--panel);
-  color: var(--text-soft);
-  text-align: left;
-  padding: 8px;
-  border-bottom: 1px solid var(--border);
-  font-weight: 500;
-}
-.pin-signal-table td {
-  padding: 0 8px;
-  border-bottom: 1px solid var(--border);
-}
-.pin-signal-table td:first-child {
-  padding-left: 0;
-}
-.pin-signal-table button {
-  display: block;
-  width: 100%;
-  padding: 11px 12px;
-  text-align: left;
-}
-.pin-signal-table .selected {
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-}
-.pin-map-panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  overflow: auto;
-  padding: 10px 14px;
-  background: var(--surface);
-}
-.pin-map-tools {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 13px;
-}
-.pin-map-tools label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-}
-.pin-package-container {
-  flex: none;
-  min-height: 600px;
-  display: flex;
-  justify-content: center;
-  align-items: stretch;
-}
-.pin-package {
-  width: 100%;
-  height: auto;
-  max-height: none;
-  flex: 1;
-}
-.pin-chip-body {
-  fill: var(--panel);
-  stroke: var(--border);
-  stroke-width: 2;
-}
-.pin-one-mark {
-  fill: var(--accent);
-}
-.pin-chip-title {
-  font-size: 22px;
-  font-weight: 600;
-  fill: var(--text);
-}
-.pin-chip-subtitle {
-  font-size: 14px;
-  fill: var(--text-soft);
-}
-.pin-chip-signal {
-  font-size: 18px;
-  fill: var(--accent-strong);
-}
-.pin-selected-signal {
-  fill: var(--accent-soft);
-  stroke: var(--accent);
-}
-.pin-connection {
-  stroke: var(--accent-strong);
-  stroke-width: 2;
-  fill: none;
-  stroke-dasharray: 6 4;
-}
-.package-pin {
-  cursor: pointer;
-}
-.package-pin rect {
-  fill: var(--accent-soft);
-  stroke: var(--accent-strong);
-  stroke-width: 1;
-}
-.package-pin text {
-  font-size: 13px;
-  fill: var(--text-soft);
-}
-.package-pin circle {
-  fill: var(--accent-text);
-}
-.package-pin.bank-0 rect,
-.package-pin.bank-1 rect {
-  fill: #a8bfbd;
-}
-.package-pin.bank-3 rect {
-  fill: #c5b79f;
-}
-.package-pin.bank-4 rect,
-.package-pin.bank-5 rect {
-  fill: #b3bea0;
-}
-.package-pin.bank-6 rect,
-.package-pin.bank-7 rect {
-  fill: #c4b3c2;
-}
-.package-pin.unavailable {
-  cursor: default;
-}
-.package-pin.unavailable rect {
-  fill: var(--border);
-  stroke: var(--muted);
-}
-.package-pin.faded {
-  opacity: 0.25;
-}
-.package-pin.assigned rect {
-  fill: var(--accent);
-  stroke: var(--accent-strong);
-}
-.package-pin.chosen rect,
-.package-pin:focus rect {
-  stroke: var(--text);
-  stroke-width: 3;
-}
-.package-pin:focus {
-  outline: none;
-}
-.pin-legend {
-  display: flex;
-  justify-content: center;
-  gap: 15px;
-  flex-wrap: wrap;
-  padding: 6px;
-  color: var(--text-soft);
-  font-size: 12px;
-}
-.pin-legend span {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-}
-.pin-legend i {
-  width: 9px;
-  height: 9px;
-  display: inline-block;
-  border-radius: 2px;
-}
-.pin-legend-free {
-  background: #b3bea0;
-}
-.pin-legend-assigned {
-  background: var(--accent);
-}
-.pin-legend-reserved {
-  background: var(--border);
-}
-.pin-edit-card {
-  border-top: 1px solid var(--border);
-  padding-top: 12px;
-  font-size: 13px;
-}
-.pin-edit-title {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-.pin-edit-title span {
-  font-size: 12px;
-  color: var(--text-soft);
-}
-.pin-edit-fields {
-  display: flex;
-  gap: 10px;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  margin: 8px 0;
-}
-.pin-edit-fields label {
-  display: grid;
-  gap: 5px;
-  font-size: 12px;
-  color: var(--text-soft);
-  flex: 1;
-  min-width: 120px;
-}
-.pin-edit-fields select {
-  padding: 6px 8px;
-  max-width: 100%;
-  width: 100%;
-}
-.pin-voltage {
-  padding: 0;
-  font-size: 12px;
-  color: var(--text-soft);
-  width: 100%;
-}
-.pin-signal-panel .pin-edit-card {
-  padding: 10px 12px;
-  flex-shrink: 0;
-}
-.pin-signal-scroll {
-  min-height: 120px;
-}
-.pin-signal-panel {
-  overflow: auto;
-}
-.pin-board-label {
-  margin: 0 0 10px;
-  font-size: 12px;
-  color: var(--text-soft);
-}
-.pin-edit-actions {
-  display: flex;
-  gap: 8px;
-}
-.pin-empty {
-  padding: 15px;
-  color: var(--text-soft);
-  line-height: 1.6;
-  font-size: 13px;
-}
-.pin-edit-card .pin-empty {
-  padding: 0;
-}
-.pin-error {
-  color: var(--danger);
-  font-size: 13px;
-}
-.pin-message {
-  color: var(--accent-strong);
-  margin-bottom: 0;
-}
-.pin-issues {
-  flex-shrink: 0;
-  max-height: 180px;
-  overflow: auto;
-  border-top: 1px solid var(--border);
-  padding: 10px 12px;
-  font-size: 12px;
-}
-.pin-issues summary {
-  color: var(--danger);
-  cursor: pointer;
-}
-.pin-issues li {
-  margin: 7px 0;
-  line-height: 1.5;
-}
-.pin-issues ul {
-  padding-left: 18px;
-}
-.pin-footer {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 7px 12px;
-  font-size: 12px;
-  color: var(--muted);
-  border-top: 1px solid var(--border);
-}
-.pin-footer a {
-  color: var(--accent-strong);
-}
-.pin-text-editor {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-}
-.pin-text-editor > .editor-pane {
-  flex: 1;
-}
-@media (max-width: 800px) {
-  .pin-columns {
-    display: flex;
-    flex-direction: column;
-    overflow: auto;
-  }
-  .pin-signal-panel {
-    max-height: 300px;
-    min-height: 200px;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-  }
-  .pin-map-panel {
-    overflow: visible;
-  }
-  .pin-package-container {
-    min-height: 460px;
-  }
-  .pin-package {
-    max-height: 420px;
-  }
-  .pin-workflow-note {
-    line-height: 1.5;
-  }
 }
 
-/* Steps, suggestions, details card, legend */
-.pin-steps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
-  padding: 8px 12px;
-  list-style: none;
-  border-bottom: 1px solid var(--border);
+.pin-file code {
+  max-inline-size: min(30ch, 45vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.pin-steps li {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 6px 9px;
+
+.pin-file select,
+.pin-map-tools select,
+.pin-edit-field select {
+  min-block-size: 34px;
+  max-inline-size: 18ch;
+  padding: 4px 8px;
+}
+
+.pin-layout {
+  display: grid;
+  flex: 1;
+  min-block-size: 0;
+  min-inline-size: 0;
+  grid-template: 'ports edit' auto 'ports map' minmax(0, 1fr) / minmax(290px, 33%) minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px;
+  background: var(--surface);
+}
+
+.pin-layout > :is(.pin-signal-panel, .pin-edit-card, .pin-map-panel) {
   border: 1px solid var(--border);
   border-radius: 8px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.35;
+  background: var(--panel);
 }
-.pin-steps li > b {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  font-size: 12px;
-}
-.pin-steps li strong {
-  display: block;
-  color: var(--text);
-  font-weight: 600;
-}
-.pin-steps li.now {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--text-soft);
-}
-.pin-steps li.now > b {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
-}
-.pin-steps li.done > b {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent-strong);
-}
-.pin-steps li.done {
-  color: var(--text-soft);
-}
-.pin-signal-table tr.linked,
-.pin-signal-table tr.linked td {
-  background: var(--accent-soft);
-}
-.pin-part-tag {
-  margin-left: 6px;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text-soft);
-  font-size: 12px;
-}
-.pin-suggest {
+
+.pin-signal-panel {
+  grid-area: ports;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border-top: 1px solid var(--border);
+  min-inline-size: 0;
+  min-block-size: 0;
 }
-.pin-suggest-title {
+
+.pin-signal-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  padding: 15px 16px 0;
+}
+
+.pin-signal-heading > div,
+.pin-map-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-inline-size: 0;
+}
+
+.pin-signal-heading h2,
+.pin-map-title h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.pin-signal-heading code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pin-signal-heading code,
+.pin-count,
+.pin-preliminary,
+.pin-map-title span {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+.pin-count,
+.pin-pagination {
+  font-variant-numeric: tabular-nums;
+}
+
+.pin-preliminary {
+  margin: 4px 16px 0;
+}
+
+.pin-filters {
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px;
+}
+
+.pin-filters:has(> button:nth-of-type(2)) {
+  flex-wrap: wrap;
+}
+
+.pin-filters:has(> button:nth-of-type(2)) .pin-search {
+  flex-basis: 100%;
+}
+
+.pin-search {
   display: flex;
   align-items: center;
-  gap: 6px;
+  min-inline-size: 0;
+  gap: 8px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--canvas);
+  color: var(--text-soft);
+}
+
+.pin-search {
+  flex: 1;
+}
+
+.pin-search:focus-within {
+  border-color: var(--accent-strong);
+}
+
+.pin-search:has(input:focus-visible) {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.pin-search > svg {
+  flex: none;
+}
+
+.pin-search input {
+  width: 100%;
+  min-inline-size: 0;
+  min-block-size: 34px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+:root:root .pin-search input:focus-visible {
+  outline: none !important;
+}
+
+.pin-search input::placeholder {
+  color: var(--text-soft);
+}
+
+.pin-search button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-inline-size: 24px;
+  min-block-size: 28px;
+  margin-inline-end: -5px;
+  border-radius: 4px;
+}
+
+.pin-search button:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.pin-filters > button {
+  flex: none;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+.pin-filters > button span {
+  margin-inline-start: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pin-filters > button[aria-pressed='true'] {
+  border-color: var(--accent-strong);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.pin-signal-scroll {
+  flex: 0 1 auto;
+  min-block-size: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  border-block-start: 1px solid var(--border);
+}
+
+.pin-signal-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+
+.pin-signal-table th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--panel);
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: start;
+}
+
+.pin-signal-table :is(th, td) {
+  border-block-end: 1px solid var(--border);
+  padding: 4px 6px;
+}
+
+.pin-signal-table th {
+  padding-block: 8px;
+}
+
+.pin-signal-table :is(th, td):first-child {
+  width: 37%;
+  padding-inline-start: 16px;
+}
+
+.pin-signal-table :is(th, td):nth-child(2) {
+  width: 27%;
+  color: var(--text-soft);
+}
+
+.pin-signal-table :is(th, td):last-child {
+  padding-inline-end: 10px;
+}
+
+.pin-signal-table tbody tr:hover {
+  background: var(--surface);
+}
+
+.pin-signal-table .selected {
+  background: var(--accent-soft);
+}
+
+.pin-signal-table .selected .pin-signal-name {
+  color: var(--accent-strong);
+}
+
+.pin-signal-name,
+.pin-row-pick {
+  display: flex;
+  align-items: center;
+  min-block-size: 34px;
+  max-inline-size: 100%;
+  padding: 2px 0;
+  text-align: start;
+}
+
+.pin-signal-name code,
+.pin-row-pick span,
+.pin-manual {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pin-signal-name {
+  font-weight: 600;
+}
+
+.pin-row-pick {
+  justify-content: space-between;
+  width: 100%;
+  gap: 3px;
+  padding-inline: 7px 4px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pin-row-pick svg {
+  flex: none;
+  color: var(--text-soft);
+}
+
+.pin-row-pick[data-unassigned] {
+  color: var(--accent-strong);
+}
+
+.pin-row-pick:hover:enabled,
+.pin-filters > button:hover,
+.pin-view-switch button:hover {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.pin-empty {
+  margin: 0;
+  padding: 18px 16px;
+  color: var(--text-soft);
+  font-size: 13px;
+}
+
+.pin-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 16px;
+  border-block-start: 1px solid var(--border);
   font-size: 12px;
   color: var(--text-soft);
 }
+
+.pin-extras > details {
+  border-block-start: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.pin-extras summary {
+  padding: 10px 16px;
+  cursor: pointer;
+}
+
+.pin-extras summary span {
+  margin-inline-start: 4px;
+  color: var(--text-soft);
+}
+
+.pin-extras details > ul,
+.pin-suggest-content {
+  max-block-size: min(23vh, 210px);
+  overflow: auto;
+  color: var(--text-soft);
+  margin: 0 0 8px;
+}
+
+.pin-extras details > ul {
+  padding: 0 14px 0 36px;
+}
+
+.pin-extras li + li {
+  margin-block-start: 4px;
+}
+
+.pin-suggest-content {
+  padding-inline: 16px;
+}
+
 .pin-suggest-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
+  gap: 6px;
+  margin-block: 5px;
 }
-.pin-suggest-row small {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.4;
+
+.pin-suggest-row > span {
+  overflow-wrap: anywhere;
 }
-.pin-details {
-  margin: 8px 0;
-  padding: 9px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  font-size: 12px;
-  line-height: 1.5;
+
+.pin-edit-card {
+  grid-area: edit;
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  padding: 13px 16px;
+  min-inline-size: 0;
+  min-block-size: 90px;
 }
-.pin-details-head {
+
+.pin-edit-card > .pin-empty {
+  padding: 0;
+}
+
+.pin-edit-heading,
+.pin-edit-title,
+.pin-edit-main,
+.pin-edit-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  flex-wrap: wrap;
 }
-.pin-details-head > b {
+
+.pin-edit-heading {
+  justify-content: space-between;
+  min-inline-size: 0;
+}
+
+.pin-edit-title {
+  min-inline-size: 0;
+}
+
+.pin-edit-title h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.pin-edit-title code {
+  overflow: hidden;
+  max-inline-size: min(32ch, 52vw);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.pin-edit-title > span,
+.pin-edit-field,
+.pin-contact-meta,
+.pin-draft-state,
+.pin-row-draft {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+.pin-draft-state {
+  padding: 3px 7px;
+  border: 1px dashed var(--accent-strong);
+  border-radius: 4px;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.pin-row-source {
   display: grid;
-  place-items: center;
-  min-width: 34px;
-  height: 34px;
-  border-radius: 8px;
+  align-items: center;
+  gap: 3px;
+}
+
+.pin-row-source .pin-record-link {
+  max-inline-size: 100%;
+  overflow: hidden;
+  padding: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-soft);
+  font-size: 12px;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.pin-row-source .pin-record-link:hover {
+  color: var(--accent-strong);
+}
+
+.pin-cst-label {
+  color: var(--accent-strong);
+  font-size: 12px;
+}
+
+.pin-row-draft {
+  display: block;
+  color: var(--accent-strong);
+  line-height: 1.1;
+}
+
+.pin-edit-main,
+.pin-edit-actions {
+  align-items: end;
+}
+
+.pin-edit-main {
+  gap: 8px 14px;
+}
+
+.pin-edit-controls {
+  flex: 1 1 252px;
+  display: grid;
+  grid-template-columns: minmax(86px, 0.85fr) 16px minmax(132px, 1.15fr);
+  align-items: end;
+  gap: 8px;
+  max-inline-size: 390px;
+  min-inline-size: 0;
+}
+
+.pin-edit-actions {
+  margin-inline-start: auto;
+}
+
+.pin-edit-arrow {
+  align-self: end;
+  margin-block-end: 9px;
+  color: var(--muted);
+}
+
+.pin-edit-field {
+  display: grid;
+  min-inline-size: 0;
+  gap: 4px;
+}
+
+.pin-current-value,
+.pin-edit-field .pin-control {
+  min-block-size: 34px;
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.pin-current-value {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  padding: 5px 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.pin-current-value[data-empty] {
+  color: var(--text-soft);
+  font-weight: 400;
+}
+
+.pin-edit-field .pin-control {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  background: var(--canvas);
+  text-align: start;
+}
+
+.pin-edit-field .pin-control[data-can-choose] {
+  border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent-strong);
-  font-size: 15px;
 }
-.pin-details-head strong,
-.pin-details-head small {
-  display: block;
+
+.pin-edit-field .pin-control:hover:enabled {
+  border-color: var(--accent-strong);
 }
-.pin-details-head small {
-  color: var(--muted);
-  font-size: 12px;
+
+.pin-edit-card:has(.pin-draft-state) .pin-control {
+  border-style: dashed;
+  border-color: var(--accent-strong);
 }
-.pin-details p {
-  margin: 6px 0 0;
-  color: var(--text-soft);
-}
-.pin-details p svg {
-  vertical-align: -2px;
-}
-.pin-details .pin-warning {
-  color: var(--warning);
-}
-.package-pin .pin-tag {
-  font-size: 16px;
-  fill: var(--text-soft);
-  pointer-events: none;
-}
-.package-pin .pin-tag.with-signal {
-  fill: var(--accent-strong);
-  font-weight: 600;
-}
-.package-pin text {
-  font-size: 13px;
-}
-.package-pin.bank-2 rect {
-  fill: #a9b8d4;
-}
-.package-pin.part-led rect,
-.package-pin.part-button rect,
-.package-pin.part-clock rect,
-.package-pin.part-uart rect {
-  stroke: var(--warning);
-  stroke-width: 2.5;
-}
-.package-pin.linked rect {
-  stroke: var(--text);
-  stroke-width: 3;
-}
-.package-pin.linked text {
-  fill: var(--text);
-}
-.pin-legend {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  justify-content: stretch;
-  gap: 12px 24px;
-  padding: 8px 4px;
-  text-align: left;
-}
-.pin-legend ul {
-  margin: 4px 0;
-  padding: 0;
-  list-style: none;
-}
-.pin-legend li {
+
+.pin-contact-meta {
   display: flex;
-  align-items: center;
-  gap: 7px;
-  line-height: 1.6;
-}
-.pin-legend p {
-  margin: 4px 0;
-  line-height: 1.5;
-}
-.pin-legend i {
-  width: 12px;
-  height: 12px;
-  flex: none;
-}
-.pin-legend-part {
-  background: transparent;
-  border: 2px solid var(--warning);
-}
-.pin-bank-swatches {
-  display: flex;
+  align-items: baseline;
+  gap: 5px 13px;
   flex-wrap: wrap;
-  gap: 4px 10px;
-}
-.pin-bank-chip.bank-a {
-  background: #a8bfbd;
-}
-.pin-bank-chip.bank-b {
-  background: #a9b8d4;
-}
-.pin-bank-chip.bank-c {
-  background: #c5b79f;
-}
-.pin-bank-chip.bank-d {
-  background: #b3bea0;
-}
-.pin-bank-chip.bank-e {
-  background: #c4b3c2;
-}
-@media (max-width: 900px) {
-  .pin-steps {
-    grid-template-columns: 1fr;
-  }
-  .pin-legend {
-    grid-template-columns: 1fr;
-  }
-}
-.pin-steps {
-  padding: 6px 12px;
-}
-.pin-steps li {
-  padding: 4px 8px;
-}
-.pin-analysis-needed {
-  padding: 6px 12px;
-}
-@media (max-height: 820px) {
-  .pin-steps li em {
-    display: none;
-  }
-  .pin-steps li span {
-    font-size: 12px;
-  }
-}
-@media (min-height: 821px) {
-  .pin-steps li em {
-    display: block;
-  }
-}
-.pin-steps li em {
-  font-style: normal;
 }
 
-/* Datasheet-style pin names around the package. */
-.package-pin .pin-tag {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  fill: var(--muted);
-}
-.package-pin .pin-tag-pad {
-  fill: var(--text-soft);
-}
-.package-pin .pin-tag-power {
-  fill: color-mix(in srgb, var(--muted) 60%, transparent);
-}
-.package-pin .pin-tag-role {
-  fill: var(--text);
-  font-family: var(--font-ui);
-  font-weight: 600;
-}
-.package-pin .pin-tag-signal {
-  fill: var(--accent-strong);
-  font-weight: 700;
-}
-.package-pin.faded .pin-tag {
-  opacity: 0.35;
-}
-.pin-package-container {
-  min-height: min(760px, calc(100dvh - 330px));
+.pin-electrical {
+  min-inline-size: 0;
 }
 
-/* Explanation of the names printed at one pin. */
-.pin-package-container {
-  flex-direction: column;
-}
-.pin-explain {
-  order: -1;
-  margin: 0 12px 8px;
-  max-height: 190px;
-  overflow: auto;
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  background: var(--panel);
-}
-.pin-explain-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 6px;
-  font-size: 15px;
-}
-.pin-explain dl {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 8px 18px;
-}
-.pin-explain dt {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--accent-strong);
-}
-.pin-explain dd {
-  margin: 2px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--text-soft);
-}
-.package-pin {
+.pin-electrical summary {
   cursor: pointer;
 }
 
-/* The pin, its number and its printed names are one click target. */
-.package-pin {
-  pointer-events: bounding-box;
-}
-.package-pin .pin-tag {
-  pointer-events: auto;
-}
-
-/* ---- The three steps: large enough to be read first, and they move with the pupil ---- */
-.pin-steps {
-  gap: 0;
-  padding: 12px 14px;
-}
-.pin-steps li {
-  position: relative;
-  gap: 12px;
-  padding: 10px 16px 10px 12px;
-  border: 0;
-  border-radius: 10px;
-  font-size: 13px;
-  line-height: 1.4;
-  transition:
-    background-color 0.35s ease,
-    color 0.35s ease;
-}
-/* Arrow between the steps: the order of work. */
-.pin-steps li + li::before {
-  content: '';
-  position: absolute;
-  left: -5px;
-  top: 50%;
-  width: 9px;
-  height: 9px;
-  border-top: 2px solid var(--border);
-  border-right: 2px solid var(--border);
-  transform: translateY(-50%) rotate(45deg);
-  transition: border-color 0.35s ease;
-}
-.pin-steps li.done + li::before {
-  border-color: var(--trace);
-}
-.pin-steps li > b {
-  width: 34px;
-  height: 34px;
-  border-width: 2px;
-  font-size: 15px;
-  font-weight: 600;
-  transition:
-    background-color 0.35s ease,
-    border-color 0.35s ease,
-    color 0.35s ease,
-    transform 0.35s ease;
-}
-.pin-steps li strong {
-  font-size: 15px;
-}
-.pin-steps li em,
-.pin-steps li span {
-  font-size: 13px;
-}
-.pin-steps li em {
-  display: block;
-}
-.pin-steps li.now {
-  background: var(--accent-soft);
-  color: var(--text);
-  animation: pin-step-in 0.5s ease;
-}
-.pin-steps li.now > b {
-  transform: scale(1.08);
-  animation: pin-step-ring 1.6s ease-out 0.3s 2;
-}
-.pin-steps li.done > b {
-  background: var(--trace);
-  border-color: var(--trace);
-  color: var(--panel);
-}
-.pin-steps li.done strong {
-  color: var(--text-soft);
-}
-@keyframes pin-step-in {
-  from {
-    background-color: transparent;
-    transform: translateY(3px);
-  }
-}
-@keyframes pin-step-ring {
-  from {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
-  }
-  to {
-    box-shadow: 0 0 0 12px transparent;
-  }
-}
-@media (max-height: 820px) {
-  .pin-steps {
-    padding: 8px 14px;
-  }
-  .pin-steps li {
-    padding: 6px 16px 6px 12px;
-  }
+.pin-electrical-controls {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding-block: 8px 2px;
 }
 
-/* ---- Whatever a click changed arrives visibly: a short rise with a fading highlight ---- */
-.pin-arrive {
-  animation: pin-arrive 0.6s ease;
+.pin-electrical-controls :is(span, button) {
+  align-self: center;
 }
-@keyframes pin-arrive {
-  0% {
-    opacity: 0;
-    transform: translateY(6px);
-    box-shadow: 0 0 0 2px var(--accent);
-  }
-  40% {
-    opacity: 1;
-    transform: none;
-    box-shadow: 0 0 0 2px var(--accent);
-  }
-  100% {
-    box-shadow: 0 0 0 2px transparent;
-  }
+
+/* The field stands on a wrapping row: it keeps the width of its select instead of shrinking
+   under it and letting the select run over the neighbour. */
+.pin-electrical-controls .pin-edit-field {
+  flex: 0 0 auto;
+  min-inline-size: auto;
 }
-.pin-edit-title.pin-arrive {
-  border-radius: 6px;
+
+.pin-write-target {
+  margin-inline-start: auto;
+}
+
+.pin-contact-meta button,
+.pin-map-footer a {
+  padding: 0;
+  color: var(--accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.pin-edit-card :is(.pin-error, .pin-swap, .pin-message) {
+  margin: 0;
+  padding-block-start: 7px;
+  border-block-start: 1px solid var(--border);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.pin-error {
+  color: var(--danger);
+}
+.pin-swap {
+  color: var(--accent-strong);
 }
 .pin-message {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 10px;
-  border-radius: 6px;
-  background: var(--accent-soft);
-  font-weight: 600;
-}
-.pin-signal-table tr,
-.pin-signal-table td {
-  transition: background-color 0.25s ease;
-}
-.package-pin rect {
-  transition:
-    fill 0.35s ease,
-    stroke-width 0.2s ease;
-}
-.package-pin {
-  transition: opacity 0.3s ease;
-}
-/* The chosen contact breathes twice so the eye finds it on the drawing. */
-.package-pin.chosen rect {
-  animation: pin-chosen 0.9s ease 2;
-}
-@keyframes pin-chosen {
-  50% {
-    stroke-width: 6;
-  }
-}
-
-/* ---- The whole package is visible and centred without dragging: the drawing takes the space
-   left between the tools and the legend instead of a fixed height that ran off the screen. ---- */
-@media (min-width: 901px) {
-  .pin-map-panel {
-    overflow: hidden;
-  }
-  .pin-package-container {
-    flex: 1;
-    min-height: 0;
-  }
-  .pin-package {
-    min-height: 0;
-  }
-  .pin-legend {
-    flex: none;
-  }
-}
-/* The chosen contact must be impossible to miss. */
-.package-pin.chosen rect,
-.package-pin.chosen:focus rect {
-  fill: var(--pad-strong);
-  stroke: var(--text);
-  stroke-width: 3;
-  filter: drop-shadow(0 0 7px var(--pad));
-}
-.package-pin.chosen text:not(.pin-tag) {
-  fill: var(--accent-strong);
-  font-weight: 700;
-}
-.package-pin.chosen .pin-tag tspan {
-  fill: var(--text);
+  color: var(--text-soft);
 }
 
 .pin-map-panel {
-  position: relative;
-}
-.pin-legend-fold {
-  flex: none;
-  font-size: 13px;
-}
-.pin-legend-fold > summary {
-  padding: 6px 2px 0;
-  color: var(--text-soft);
-  cursor: pointer;
-}
-.pin-legend-fold[open] > .pin-legend {
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 38px;
-  z-index: 3;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  background: var(--panel);
-  box-shadow: 0 8px 24px #0005;
-  animation: pin-arrive 0.4s ease;
-}
-/* The explanation is short and scrolls inside itself, so the drawing keeps its size. */
-.pin-explain {
-  flex: none;
-  max-height: 112px;
-  margin: 6px 0 4px;
-}
-
-/* The explanation of a pin's labels opens as a modal window. */
-.pin-explain-dialog {
-  width: min(620px, calc(100vw - 32px));
-  max-height: calc(100dvh - 64px);
-  overflow: auto;
-  padding: 20px 24px;
-}
-.pin-explain-dialog .pin-explain-head {
-  margin-bottom: 14px;
-}
-.pin-explain-dialog .pin-explain-head h2 {
-  margin: 0;
-  font-size: 18px;
-}
-.pin-explain-dialog dl {
-  margin: 0;
-  display: grid;
-  gap: 14px;
-}
-.pin-explain-dialog dt {
-  font-family: var(--font-mono);
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--accent-strong);
-}
-.pin-explain-dialog dd {
-  margin: 4px 0 0;
-  max-width: 68ch;
-  font-size: 14px;
-  line-height: 1.6;
-  color: var(--text-soft);
-}
-.pin-explain-actions {
+  grid-area: map;
   display: flex;
-  justify-content: flex-end;
-  margin-top: 18px;
-}
-.package-pin .pin-tag {
-  cursor: help;
-}
-.package-pin .pin-tag:hover tspan {
-  fill: var(--accent-strong);
-  text-decoration: underline;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
 }
 
-/* The pin of a port is changed right in its row. */
-.pin-signal-table tbody tr {
-  cursor: pointer;
-}
-.pin-row-select {
-  min-width: 74px;
-  padding: 4px 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-.pin-row-select:hover {
-  border-color: var(--accent);
-}
-.pin-swap {
-  color: var(--warning);
-  font-size: 13px;
-}
-
-/* ---- The pupil's bench: the three steps are vias on one trace, the package is a real part
-   with a black body and gold pads, and only one gold button lives on the screen. ---- */
-
-/* Steps: three vias joined by a trace. The trace fills with copper as the steps complete. */
-.pin-steps {
+.pin-map-tools,
+.pin-map-footer {
   display: flex;
   align-items: center;
-  gap: 0;
-  padding: 10px 16px;
-}
-.pin-steps li {
-  flex: 1 1 0;
-  min-width: 0;
-  gap: 10px;
-  padding: 2px 0;
-  border-radius: 0;
-  color: var(--muted);
-  animation: none;
-}
-.pin-steps li.now {
-  background: transparent;
-  color: var(--text);
-}
-.pin-steps li + li::before {
-  display: none;
-}
-.pin-steps li:last-child {
-  flex: 0 0 auto;
-}
-.pin-steps li > span {
+  gap: 8px 12px;
   flex: none;
-  min-width: 0;
-}
-.pin-steps li:not(:last-child)::after {
-  content: '';
-  flex: 1;
-  height: 2px;
-  min-width: 18px;
-  margin: 0 14px;
-  border-radius: 1px;
-  background: var(--border);
-  transition: background-color 0.35s ease;
-}
-.pin-steps li.done:not(:last-child)::after {
-  background: var(--trace);
-}
-.pin-steps li > b {
-  width: 26px;
-  height: 26px;
-  border: 3px solid var(--border);
-  background: var(--panel);
-  color: var(--text-soft);
-  font-size: 13px;
-  transform: none;
-}
-.pin-steps li.now > b {
-  border-color: var(--pad);
-  background: var(--panel);
-  color: var(--text);
-  transform: none;
-  animation: pin-via-ring 1.6s ease-out 0.3s 2;
-}
-.pin-steps li.done > b {
-  border-color: var(--pad);
-  background: var(--pad);
-  color: var(--pad-text);
-}
-.pin-steps li strong {
-  font-size: 14px;
-  font-weight: 600;
-}
-.pin-steps li.done strong {
-  color: var(--text-soft);
-}
-.pin-steps li em {
-  display: block;
-  font-size: 12px;
-  color: var(--muted);
-}
-.pin-steps li:not(.now) em {
-  display: none;
-}
-@keyframes pin-via-ring {
-  from {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--pad) 60%, transparent);
-  }
-  to {
-    box-shadow: 0 0 0 12px transparent;
-  }
-}
-@media (max-width: 900px) {
-  .pin-steps {
-    padding: 8px 12px;
-  }
-  .pin-steps li:not(.now) {
-    flex: 0 0 auto;
-  }
-  .pin-steps li:not(.now) strong,
-  .pin-steps li:not(.now) em {
-    display: none;
-  }
-  .pin-steps li:not(.now) > span {
-    display: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pin-steps li.now > b {
-    animation: none;
-  }
-}
-
-/* Preliminary ports: a quiet note with a quiet button. The gold pad stays in the header. */
-.pin-analysis-needed {
-  gap: 12px;
+  flex-wrap: wrap;
   padding: 8px 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--panel-raised);
   color: var(--text-soft);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-/* The port table reads like a datasheet: mono names, the work card right under it. */
-.pin-signal-heading {
-  padding: 12px 16px 8px;
-}
-.pin-signal-heading strong {
-  font-family: var(--font-mono);
-  font-size: 14px;
-  font-weight: 600;
-}
-.pin-search {
-  margin: 0 16px 8px;
-  padding: 7px 10px;
-  border-radius: var(--radius-control);
-  background: var(--canvas);
-}
-.pin-search input {
-  font-size: 13px;
-}
-.pin-signal-scroll {
-  flex: 0 1 auto;
-  min-height: 140px;
-}
-.pin-signal-table th {
-  padding: 6px 8px;
-  color: var(--muted);
   font-size: 12px;
 }
-.pin-signal-table th:first-child {
-  padding-left: 16px;
+
+.pin-map-tools {
+  min-block-size: 51px;
 }
-.pin-signal-table td {
-  font-size: 13px;
+
+.pin-map-tools label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
 }
-.pin-signal-table td:first-child {
-  padding-left: 4px;
+
+.pin-map-title h2 {
+  color: var(--text);
 }
-.pin-signal-table button {
-  padding: 10px 12px;
+
+.pin-map-footer {
+  padding-block: 9px;
 }
-.pin-signal-table code {
-  font-size: 13px;
-  font-weight: 600;
+
+.pin-map-footer > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
-.pin-signal-table tbody tr:hover:not(.selected) td {
-  background: var(--panel-raised);
+
+.pin-map-footer i {
+  inline-size: 9px;
+  block-size: 9px;
+  border: 1px solid var(--text-soft);
+  border-radius: 2px;
 }
-.pin-signal-table .selected code {
-  color: var(--accent-strong);
+
+.pin-map-footer .pin-key-assigned {
+  border-color: var(--accent-strong);
+  background: var(--accent);
 }
-.pin-row-select {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  transition:
-    border-color 0.14s ease,
-    transform 0.12s ease;
+
+.pin-map-footer .pin-key-reserved {
+  background: var(--border);
 }
-.pin-row-select:active {
-  transform: translateY(1px);
+
+.pin-map-footer .pin-key-stale {
+  border: 1px dashed var(--accent-strong);
+  background: radial-gradient(circle, var(--accent-strong) 1px, var(--accent-soft) 2px);
 }
-.pin-signal-panel .pin-edit-card {
-  margin: 8px 12px 12px;
-  padding: 12px;
+
+.pin-map-footer .pin-key-draft {
+  border: 1px dashed var(--accent-strong);
+  background: var(--panel);
+}
+
+.pin-map-footer a {
+  margin-inline-start: auto;
+}
+
+.pin-package-container {
+  flex: 1;
+  display: flex;
+  min-block-size: 0;
+  min-inline-size: 0;
+  position: relative;
+  margin-inline: 9px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  background: var(--canvas);
-}
-.pin-edit-title strong {
-  font-family: var(--font-mono);
-  font-size: 15px;
-  font-weight: 600;
-}
-.pin-edit-fields select {
-  padding: 7px 8px;
-  border-radius: var(--radius-control);
-  font-family: var(--font-mono);
-}
-.pin-signal-panel .pin-empty {
-  padding: 4px 16px 12px;
+  border-radius: 6px;
+  background-color: var(--canvas);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--muted) 27%, transparent) 0.8px,
+    transparent 0.9px
+  );
+  background-size: 18px 18px;
 }
 
-/* Buttons here are keys on the bench: they lift under the pointer and sink when pressed. */
-.pin-planner .button {
-  transition:
-    background-color 0.14s ease,
-    border-color 0.14s ease,
-    transform 0.12s ease;
-}
-.pin-planner .button:hover:not(:disabled) {
-  transform: translateY(-1px);
-}
-.pin-planner .button:active:not(:disabled) {
-  transform: translateY(1px);
+.pin-package-container .pin-package {
+  min-block-size: 0;
 }
 
-/* The package: a black part with silk-screen markings and gold pads, in both themes. */
-.pin-map-tools strong {
-  font-family: var(--font-mono);
-  font-weight: 600;
+.pin-text-editor {
+  flex: 1;
+  min-block-size: 0;
+  display: flex;
 }
-.pin-chip-body {
-  fill: #23272b;
-  stroke: #3a4046;
-  stroke-width: 3;
+
+.pin-text-editor > .editor-pane {
+  flex: 1;
 }
-.pin-one-mark {
-  fill: var(--pad);
+
+.pin-explain-dialog dl {
+  display: grid;
+  gap: 10px;
+  margin-block: 12px 18px;
 }
-.pin-chip-title {
-  fill: #e8e8e9;
-  font-weight: 700;
+
+/* The list has set the distance to the actions already. */
+.pin-explain-dialog .dialog-actions {
+  margin-block-start: 0;
 }
-.pin-chip-subtitle {
-  fill: #a9acb0;
+
+.pin-explain-dialog dt {
+  font-weight: 650;
 }
-.pin-chip-signal {
-  fill: var(--pad);
-  font-family: var(--font-mono);
-  font-weight: 600;
+
+.pin-explain-dialog dd {
+  margin: 4px 0 0;
+  color: var(--text-soft);
 }
-.pin-selected-signal {
-  fill: #17191c;
-  stroke: #3a4046;
+
+@media (max-width: 980px) {
+  .pin-layout {
+    grid-template-columns: minmax(260px, 36%) minmax(0, 1fr);
+  }
 }
-.pin-connection {
-  stroke: var(--trace);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-dasharray: none;
+
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .pin-workspace {
+    overflow: auto;
+  }
+
+  .pin-planner {
+    flex: 1 0 auto;
+  }
+
+  .pin-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .pin-signal-scroll {
+    flex: none;
+    max-block-size: 30dvh;
+    overscroll-behavior: contain;
+  }
+
+  .pin-toolbar,
+  .pin-signal-heading,
+  .pin-filters,
+  .pin-edit-card,
+  .pin-map-tools,
+  .pin-map-footer {
+    padding-inline: 12px;
+  }
+
+  .pin-view-switch {
+    gap: 4px;
+  }
+
+  .pin-toolbar-actions {
+    margin-inline-start: 2px;
+  }
+
+  .pin-preliminary {
+    margin-inline: 12px;
+  }
+
+  .pin-planner
+    :is(.button, .pin-control, .pin-view-switch button, .pin-signal-name, .pin-row-pick, select) {
+    min-block-size: 44px;
+  }
+
+  .pin-map-tools label,
+  .pin-map-toggle {
+    margin-inline-start: auto;
+  }
+
+  .pin-map-tools:has(.pin-map-toggle[aria-expanded='true']) label {
+    margin-inline-start: 0;
+  }
+
+  .pin-package-container {
+    margin-inline: 6px;
+    flex: none;
+    block-size: clamp(290px, 53dvh, 560px);
+  }
+
+  .pin-package-container .pin-package {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .pin-package .canvas-controls {
+    position: static;
+    align-self: end;
+    margin-inline-end: 12px;
+  }
+
+  .pin-package > svg {
+    flex: 1;
+    min-block-size: 0;
+  }
+
+  .pin-edit-title {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    max-inline-size: 100%;
+  }
+
+  .pin-edit-main {
+    display: grid;
+  }
+
+  .pin-edit-controls {
+    max-inline-size: none;
+  }
+
+  .pin-edit-controls select {
+    max-inline-size: none;
+  }
+
+  .pin-edit-arrow {
+    margin-block-end: 14px;
+  }
+
+  .pin-current-value {
+    min-block-size: 44px;
+  }
+
+  .pin-search button {
+    min-inline-size: 34px;
+    min-block-size: 44px;
+  }
+
+  .pin-text-editor {
+    min-block-size: 55dvh;
+  }
 }
-.package-pin rect {
-  stroke: #5a6168;
-  stroke-width: 1;
-}
-.package-pin text:not(.pin-tag) {
-  font-family: var(--font-mono);
-}
-.package-pin.assigned rect {
-  fill: var(--pad);
-  stroke: var(--pad-strong);
-}
-.package-pin.assigned circle {
-  fill: var(--pad-text);
-}
-.package-pin.unavailable rect {
-  fill: #4a5056;
-  stroke: #5a6168;
-}
-.pin-legend-assigned {
-  background: var(--pad);
-}
-.pin-legend-reserved {
-  background: #4a5056;
+
+@media (max-width: 360px) {
+  .pin-view-switch button {
+    gap: 5px;
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+
+  /* «Направление» needs more room than a third of a 320 px table leaves by default. */
+  .pin-signal-table :is(th, td):first-child {
+    width: 30%;
+    padding-inline-start: 10px;
+  }
+
+  .pin-signal-table :is(th, td):nth-child(2) {
+    width: 34%;
+  }
 }

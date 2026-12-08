@@ -22,7 +22,6 @@ export const run: Record<string, string> = {
   'Проверки {count}': 'Checks {count}',
   'Симуляция выполняется…': 'Simulation running…',
   'Ошибка симуляции': 'Simulation error',
-  '{count} сигналов': '{count} signals',
   'Готов к запуску': 'Ready to run',
   'Параметры симуляции': 'Simulation settings',
   'Настроить запуск, начальные входы и последовательность':
@@ -34,6 +33,7 @@ export const run: Record<string, string> = {
   'Запустить функциональную симуляцию': 'Run a functional simulation',
   'Для запуска нужен Icarus Verilog на сервере': 'Icarus Verilog is required on the server',
   Симулировать: 'Simulate',
+  'Запустить симуляцию': 'Run the simulation',
   'Подробности ошибки доступны в журнале симуляции.': 'Details are in the simulation log.',
   'Исходники изменены. Диаграмма относится к предыдущему запуску.':
     'The sources have changed. This waveform is from the previous run.',
@@ -349,6 +349,20 @@ export const run: Record<string, string> = {
   Отмена: 'Cancel',
   'Проект сохранён на сервере.': 'The project was saved on the server.',
   'Прогресс курса сохранён на сервере.': 'Course progress was saved on the server.',
+  'Выберите, какие проекты и учебный прогресс сохранить на сервере.':
+    'Choose which projects and course progress to save on the server.',
+  'Сеанс на сервере': 'Server session',
+  'Проекты на сервере': 'Server projects',
+  'Сохранить на сервере': 'Save to server',
+  'Открыть локальную копию «{name}»': 'Open a local copy of “{name}”',
+  'Верхний модуль {top}': 'Top module {top}',
+  'Удалить «{name}» с сервера': 'Delete “{name}” from the server',
+  'Сохраните текущий проект, чтобы он появился в этом списке.':
+    'Save the current project to add it to this list.',
+  'Загружаем проекты с сервера…': 'Loading server projects…',
+  'Прогресс курса': 'Course progress',
+  'Резервная копия включает результаты и черновики уроков.':
+    'The backup includes results and lesson drafts.',
   'Прогресс курса восстановлен.': 'Course progress was restored.',
   'Удалить с сервера': 'Delete from the server',
   Восстановить: 'Restore',
@@ -368,6 +382,9 @@ export const run: Record<string, string> = {
   'Код.': 'Code.',
   'Создайте проект или откройте пример. Изменения сохраняются автоматически.':
     'Create a project or open an example. Changes are saved automatically.',
+  'Verilog и SystemVerilog.': 'Verilog and SystemVerilog.',
+  'Два языка: Verilog в файле .v и SystemVerilog в файле .sv. Студия читает, моделирует и собирает оба; как включить SystemVerilog в Gowin EIDE — в справочнике учебника.':
+    'Two languages: Verilog in a .v file and SystemVerilog in a .sv file. The studio reads, simulates and builds both; how to switch SystemVerilog on in Gowin EIDE is in the textbook reference.',
   'RTL и Gowin.': 'RTL and Gowin.',
   'Синтез покажет схемные элементы и реальные примитивы FPGA. Щёлкните LUT для таблицы истинности.':
     'Synthesis shows the schematic elements and the real FPGA primitives. Click a LUT to see its truth table.',
@@ -956,6 +973,7 @@ export const run: Record<string, string> = {
   'Показать все примеры': 'Show all examples',
   'О выбранном примере': 'About the selected example',
   'Своя копия · Verilog и .cst': 'Your own copy · Verilog and .cst',
+  'Своя копия · SystemVerilog и .cst': 'Your own copy · SystemVerilog and .cst',
   'Чему научитесь': 'What you will learn',
   'Посмотрите на диаграммах': 'Look at the waveforms',
   'Попробуйте изменить': 'Try changing',

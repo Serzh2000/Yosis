@@ -1,45 +1,221 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  ArrowRight,
   Check,
-  ChevronLeft,
+  ChevronDown,
   ChevronRight,
   Code2,
-  Lightbulb,
   MapPin,
-  Maximize2,
   Play,
   Search,
   X,
 } from 'lucide-react';
-import { useIsMobile } from '../hooks/useIsMobile';
 import type { Project, SourceFile, YosysNetlist } from '../../shared/types';
+import { useIsMobile } from '../hooks/useIsMobile';
+import { partForPin } from '../lib/board-parts';
+import { t } from '../lib/i18n';
+import { explainPin } from '../lib/pin-glossary';
+import { applySuggestions, ledBusPlan, quickSuggestions } from '../lib/pin-hints';
 import {
+  applyCstPinEdit,
   applyPinEdit,
   assignedPins,
+  constraintPort,
   packagePins,
   pinCompatibility,
-  pinPosition,
   plannerIssues,
   plannerSignals,
+  plannerSourceSignals,
   readCst,
   readPinProperties,
+  removeObsoletePinAssignment,
+  type CstDirective,
+  type PinEdit,
   type PlannerSignal,
 } from '../lib/pin-planner';
-import {
-  applySuggestions,
-  ledBusPlan,
-  parsePortsFromSource,
-  quickSuggestions,
-} from '../lib/pin-hints';
-import { partForPin } from '../lib/board-parts';
-import './pin-planner.css';
-import { CanvasViewport } from './CanvasViewport';
 import { Dialog } from './Dialog';
-import { PinPickerSheet } from './PinPickerSheet';
-import { explainPin } from '../lib/pin-glossary';
-import { t } from '../lib/i18n';
+import { PinPackageMap, pinMapFocus } from './PinPackageMap';
+import { PinPickerSheet, type PinChoice } from './PinPickerSheet';
+import './pin-planner.css';
 
-const directionLabels = { input: t('Вход'), output: t('Выход'), inout: 'I/O' };
+const directions = { input: t('Вход'), output: t('Выход'), inout: 'I/O' };
+const pinsByNumber = new Map(packagePins.map((pin) => [pin.number, pin]));
+const banks = [...new Set(packagePins.flatMap((pin) => pin.bank ?? []))].sort((a, b) => a - b);
+const none: CstDirective[] = [];
+const pageSize = 200;
+
+type PullMode = PinEdit['pull'];
+type Draft = { signal: string; pin: number; pull: PullMode; pullEdited?: boolean };
+type VisualSignal = PlannerSignal | { name: string; direction: null };
+
+function indexAssignments(directives: CstDirective[], signals: ReadonlyMap<string, PlannerSignal>) {
+  const bySignal = new Map<string, CstDirective[]>();
+  const byPin = new Map<number, string[]>();
+  const records = new Map<string, CstDirective>();
+  const unmatchedOwners = new Set<string>();
+  for (const directive of directives) {
+    if (directive.kind === 'CLOCK_LOC') continue;
+    const signal = constraintPort(directive.signal, signals);
+    const name = signal?.name ?? directive.signal;
+    const record = records.get(name);
+    if (!record || (record.kind === 'IO_PORT' && directive.kind === 'IO_LOC')) {
+      records.set(name, directive);
+    }
+    if (directive.kind !== 'IO_LOC') continue;
+    if (!signal) unmatchedOwners.add(name);
+    const locations = bySignal.get(name) ?? [];
+    locations.push(directive);
+    bySignal.set(name, locations);
+    for (const number of assignedPins([directive])) {
+      const owners = byPin.get(number) ?? [];
+      owners.push(directive.signal);
+      byPin.set(number, owners);
+    }
+  }
+  return { bySignal, byPin, records, unmatchedOwners };
+}
+
+function otherOwners(
+  names: readonly string[] | undefined,
+  current: string,
+  signals: ReadonlyMap<string, PlannerSignal>,
+) {
+  return [...new Set(names)].filter(
+    (name) => (constraintPort(name, signals)?.name ?? name) !== current,
+  );
+}
+
+function singlePin(locations: CstDirective[]) {
+  return locations.length === 1 && /^\d+$/.test(locations[0].value)
+    ? Number(locations[0].value)
+    : null;
+}
+
+function pullOf(directives: CstDirective[], signal: string, fallback: PullMode = 'NONE'): PullMode {
+  const mode = readPinProperties(directives, signal).PULL_MODE?.toUpperCase();
+  if (mode === 'UP' || mode === 'DOWN' || mode === 'NONE') return mode;
+  return fallback;
+}
+
+function requiresText(
+  locations: CstDirective[],
+  directives: CstDirective[],
+  signal: string,
+  cstOnly = false,
+) {
+  const standard = cstOnly ? undefined : readPinProperties(directives, signal).IO_TYPE;
+  return (
+    (locations.length > 0 && singlePin(locations) === null) ||
+    (standard !== undefined && standard.toUpperCase() !== 'LVCMOS33')
+  );
+}
+
+function pinName(number: number) {
+  const part = partForPin(number);
+  return part && !part.service ? `${number} · ${part.caption}` : String(number);
+}
+
+const SignalTable = memo(function SignalTable({
+  signals,
+  assignments,
+  records,
+  current,
+  drafting,
+  busy,
+  onSelect,
+  onPick,
+  onOpenRecord,
+}: {
+  signals: VisualSignal[];
+  assignments: ReadonlyMap<string, CstDirective[]>;
+  records: ReadonlyMap<string, CstDirective>;
+  current?: string;
+  drafting: boolean;
+  busy: boolean;
+  onSelect: (signal: string) => void;
+  onPick: (signal: string) => void;
+  onOpenRecord: (record: CstDirective) => void;
+}) {
+  return (
+    <table className="pin-signal-table">
+      <thead>
+        <tr>
+          <th scope="col">{t('Сигнал')}</th>
+          <th scope="col">{t('Направление')}</th>
+          <th scope="col">{t('Вывод')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {signals.map((signal) => {
+          const locations = assignments.get(signal.name) ?? none;
+          const record = records.get(signal.name);
+          const number = singlePin(locations);
+          const manual = locations.length > 0 && number === null;
+          return (
+            <tr key={signal.name} className={current === signal.name ? 'selected' : undefined}>
+              <td>
+                <button
+                  type="button"
+                  className="pin-signal-name"
+                  aria-pressed={current === signal.name}
+                  title={signal.name}
+                  onClick={() => onSelect(signal.name)}
+                >
+                  <code>{signal.name}</code>
+                </button>
+                {current === signal.name && drafting && (
+                  <small className="pin-row-draft">{t('Черновик')}</small>
+                )}
+              </td>
+              <td>
+                <div className="pin-row-source">
+                  {signal.direction === null ? (
+                    <span className="pin-cst-label">{t('Из .cst')}</span>
+                  ) : (
+                    <span>{directions[signal.direction]}</span>
+                  )}
+                  {record && (
+                    <button
+                      type="button"
+                      className="pin-record-link"
+                      title={`${record.file}:${record.line}`}
+                      onClick={() => onOpenRecord(record)}
+                    >
+                      {record.file}:{record.line}
+                    </button>
+                  )}
+                </div>
+              </td>
+              <td>
+                {manual ? (
+                  <span
+                    className="pin-manual"
+                    title={locations.map((item) => item.value).join(', ')}
+                  >
+                    {locations.map((item) => item.value).join(', ')}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="pin-row-pick"
+                    data-unassigned={number === null || undefined}
+                    aria-label={t('Вывод для {name}', { name: signal.name })}
+                    disabled={busy}
+                    onClick={() => onPick(signal.name)}
+                  >
+                    <span>{number === null ? t('Выбрать') : pinName(number)}</span>
+                    <ChevronRight size={14} aria-hidden="true" />
+                  </button>
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+});
+
 export function PinPlanner({
   project,
   rtl,
@@ -57,228 +233,357 @@ export function PinPlanner({
   initialSignal?: string;
   onChange: (project: Project) => void;
   onSynthesize: () => void;
-  renderEditor: (file: SourceFile) => ReactNode;
+  renderEditor: (file: SourceFile, line?: number) => ReactNode;
 }) {
   const mobile = useIsMobile();
-  const [mapOpen, setMapOpen] = useState(false);
-  // Phone: the signal whose pin is being picked in the sheet.
-  const [picking, setPicking] = useState<PlannerSignal | null>(null);
-  const fullMap = mobile && mapOpen;
-  const [focusAt, setFocusAt] = useState<{ x: number; y: number; scale: number; key: number }>();
   const [view, setView] = useState<'planner' | 'text'>('planner');
   const [query, setQuery] = useState('');
+  const [portFilter, setPortFilter] = useState<'all' | 'unassigned' | 'cst'>('all');
+  const [page, setPage] = useState<number>();
   const [selected, setSelected] = useState(initialSignal ?? '');
-  const [pin, setPin] = useState<number | null>(null);
-  const [pull, setPull] = useState<'NONE' | 'UP' | 'DOWN'>('NONE');
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [picking, setPicking] = useState<string | null>(null);
   const [targetFile, setTargetFile] = useState('');
-  const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [textTarget, setTextTarget] = useState<{ file: string; line?: number }>();
   const [bank, setBank] = useState<number | null>(null);
-  const [hoverPin, setHoverPin] = useState<number | null>(null);
-  const [hoverSignal, setHoverSignal] = useState<string | null>(null);
-  // The pin whose printed names are being explained.
-  const [explained, setExplained] = useState<{
-    number: number;
-    role: string;
-    signal?: string;
-  } | null>(null);
-  // Before the first synthesis the ports are read from the Verilog text (marked as preliminary).
-  const sourcePorts = useMemo(() => (rtl ? null : parsePortsFromSource(project)), [project, rtl]);
-  const preliminary = !rtl && !!sourcePorts?.length;
+  const [mapOpen, setMapOpen] = useState(false);
+  const [inspected, setInspected] = useState<number | null>(null);
+  const [mapFocus, setMapFocus] = useState<ReturnType<typeof pinMapFocus>>();
+  const [feedback, setFeedback] = useState<{ text: string; error?: boolean }>();
+  const portSearch = useRef<HTMLInputElement>(null);
+  const signalScroll = useRef<HTMLDivElement>(null);
+  const editPanel = useRef<HTMLElement>(null);
+  const mapPanel = useRef<HTMLElement>(null);
   const signals = useMemo(
-    () => (rtl ? plannerSignals(project, rtl) : (sourcePorts ?? [])),
-    [project, rtl, sourcePorts],
+    () => (rtl ? plannerSignals(project, rtl) : (plannerSourceSignals(project) ?? [])),
+    [project, rtl],
+  );
+  const signalsByName = useMemo(
+    () => new Map(signals.map((signal) => [signal.name, signal])),
+    [signals],
   );
   const directives = useMemo(() => readCst(project), [project]);
+  const { bySignal, byPin, records, unmatchedOwners } = useMemo(
+    () => indexAssignments(directives, signalsByName),
+    [directives, signalsByName],
+  );
+  const cstSignals = useMemo(
+    () =>
+      [...records.keys()]
+        .filter((name) => !signalsByName.has(name))
+        .map((name) => ({ name, direction: null })),
+    [records, signalsByName],
+  );
+  const activeFilter = portFilter === 'cst' && !cstSignals.length ? 'all' : portFilter;
+  const visiblePorts: VisualSignal[] = useMemo(
+    () => [...signals, ...cstSignals],
+    [signals, cstSignals],
+  );
+  const portsByName = useMemo(
+    () => new Map(visiblePorts.map((signal) => [signal.name, signal])),
+    [visiblePorts],
+  );
+  const portsVerified = !!rtl;
+  const unassigned = useMemo(
+    () => visiblePorts.reduce((count, signal) => count + Number(!bySignal.has(signal.name)), 0),
+    [bySignal, visiblePorts],
+  );
   const issues = useMemo(
     () => (rtl ? plannerIssues(project, signals) : []),
     [project, signals, rtl],
   );
-  const cstFiles = project.files.filter((file) => file.name.endsWith('.cst'));
-  const fileName =
-    cstFiles.find((file) => file.name === targetFile)?.name ??
-    cstFiles.find((file) => file.name === activeFile)?.name ??
-    cstFiles[0]?.name ??
-    'board.cst';
-  const file = cstFiles.find((value) => value.name === fileName);
-  const current =
-    signals.find((value) => value.name === selected) ??
-    signals.find((value) => value.name.startsWith(`${selected}[`));
-  const selectedPin = packagePins.find((value) => value.number === pin);
-  const assigned = directives.filter((value) => value.kind === 'IO_LOC');
-  const signalAssignments = (name: string) => assigned.filter((value) => value.signal === name);
-  const matching = signals.filter((signal) =>
-    signal.name.toLowerCase().includes(query.toLowerCase()),
-  );
   const suggestions = useMemo(() => quickSuggestions(signals, directives), [signals, directives]);
-  const ledPlan = useMemo(() => ledBusPlan(signals, directives), [signals, directives]);
-  const hoverPinInfo = hoverPin ? packagePins.find((value) => value.number === hoverPin) : null;
-  const signalOfPin = (number: number) =>
-    assigned.find((value) => assignedPins([value]).includes(number))?.signal;
+  const ledPlan = useMemo(
+    () =>
+      ledBusPlan(signals, directives).filter(
+        (item) => singlePin(bySignal.get(item.signal) ?? none) !== item.pin,
+      ),
+    [bySignal, directives, signals],
+  );
+  const files = project.files.filter((file) => file.name.endsWith('.cst'));
+  const matching = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return visiblePorts.filter((signal) => {
+      const locations = bySignal.get(signal.name);
+      if (activeFilter === 'unassigned' && locations) return false;
+      if (activeFilter === 'cst' && signal.direction !== null) return false;
+      if (!term || signal.name.toLowerCase().includes(term)) return true;
+      const record = records.get(signal.name);
+      if (record?.file.toLowerCase().includes(term) || record?.signal.toLowerCase().includes(term))
+        return true;
+      return locations?.some(({ value }) => {
+        return (
+          value.toLowerCase().includes(term) ||
+          (/^\d+$/.test(value) && pinName(Number(value)).toLowerCase().includes(term))
+        );
+      });
+    });
+  }, [activeFilter, bySignal, query, records, visiblePorts]);
+  const current =
+    portsByName.get(selected) ??
+    (selected ? visiblePorts.find((item) => item.name.startsWith(`${selected}[`)) : undefined) ??
+    matching.find((item) => !bySignal.has(item.name)) ??
+    matching[0];
+  const locations = current ? (bySignal.get(current.name) ?? none) : none;
+  const record = current ? records.get(current.name) : undefined;
+  const constraintName = record?.signal ?? current?.name;
+  const file =
+    files.find((item) => item.name === targetFile) ??
+    files.find((item) => item.name === record?.file) ??
+    files.find((item) => item.name === activeFile) ??
+    files[0];
+  const fileName = file?.name ?? 'board.cst';
+  const textFile = files.find((item) => item.name === textTarget?.file) ?? file;
+  const shownFileName = view === 'text' ? (textFile?.name ?? fileName) : fileName;
+  const cstOnly = current?.direction === null;
+  const oldPin = singlePin(locations);
+  const originalPull = constraintName ? pullOf(directives, constraintName) : 'NONE';
+  const pending = draft?.signal === current?.name ? draft : null;
+  const selectedPin = pending?.pin ?? oldPin;
+  const pull = pending?.pull ?? originalPull;
+  const contact = selectedPin === null ? undefined : pinsByNumber.get(selectedPin);
+  const manual = !!constraintName && requiresText(locations, directives, constraintName, cstOnly);
+  const dirty =
+    !!pending &&
+    (pending.pin !== oldPin ||
+      (!cstOnly && pending.pull !== originalPull) ||
+      locations[0]?.file !== fileName);
+  const holders =
+    contact && current ? otherOwners(byPin.get(contact.number), current.name, signalsByName) : [];
+  const holder = holders[0];
+  const holderSignal = holder ? constraintPort(holder, signalsByName) : undefined;
+  const holderLocations = holder ? (bySignal.get(holderSignal?.name ?? holder) ?? none) : none;
+  const staleHolder = portsVerified && !!holder && unmatchedOwners.has(holder);
+  const oldContact = oldPin === null ? undefined : pinsByNumber.get(oldPin);
+  const swapPin =
+    current &&
+    holderSignal &&
+    oldContact &&
+    oldPin !== selectedPin &&
+    !pinCompatibility(holderSignal, oldContact) &&
+    !otherOwners(byPin.get(oldContact.number), current.name, signalsByName).length
+      ? oldContact.number
+      : null;
+  const holderConflict =
+    contact && holder
+      ? holders.length > 1 || requiresText(holderLocations, directives, holder)
+        ? t('Конфликт на выводе {pin}. Исправьте назначения в тексте .cst.', {
+            pin: contact.number,
+          })
+        : !holderSignal && !staleHolder
+          ? t('В .cst указан {holder}. Нажмите «Прочитать порты», чтобы проверить запись.', {
+              holder,
+            })
+          : null
+      : null;
+  const conflict =
+    holderConflict ??
+    (current && contact ? pinCompatibility(signalsByName.get(current.name), contact) : null);
+  const selectedIndex = matching.findIndex((item) => item.name === current?.name);
+  const currentPage = Math.min(
+    page ?? Math.floor(Math.max(0, selectedIndex) / pageSize),
+    Math.max(0, Math.ceil(matching.length / pageSize) - 1),
+  );
+  const pageStart = currentPage * pageSize;
+  const visibleSignals = useMemo(
+    () => matching.slice(pageStart, pageStart + pageSize),
+    [matching, pageStart],
+  );
+
+  const pickContact = useCallback(
+    (number: number) => {
+      if (busy) return;
+      if (!current || manual) {
+        setInspected(number);
+        return;
+      }
+      setSelected(current.name);
+      setDraft((previous) =>
+        previous?.signal === current.name && previous.pullEdited
+          ? { ...previous, pin: number }
+          : {
+              signal: current.name,
+              pin: number,
+              pull: pullOf(
+                directives,
+                constraintName ?? current.name,
+                current.direction !== null && [87, 88].includes(number) ? 'DOWN' : 'NONE',
+              ),
+            },
+      );
+      setFeedback(undefined);
+      if (mobile)
+        requestAnimationFrame(() => editPanel.current?.scrollIntoView({ block: 'nearest' }));
+    },
+    [busy, constraintName, current, directives, manual, mobile],
+  );
+
+  const chooseSignal = useCallback((name: string) => {
+    setSelected(name);
+    setDraft((previous) => (previous?.signal === name ? previous : null));
+    setFeedback(undefined);
+  }, []);
+
+  const selectRow = useCallback(
+    (name: string) => {
+      chooseSignal(name);
+      if (mobile)
+        requestAnimationFrame(() => editPanel.current?.scrollIntoView({ block: 'nearest' }));
+    },
+    [chooseSignal, mobile],
+  );
+
+  const openPicker = useCallback(
+    (name: string) => {
+      const locations = bySignal.get(name) ?? none;
+      if (
+        requiresText(
+          locations,
+          directives,
+          records.get(name)?.signal ?? name,
+          !signalsByName.has(name),
+        )
+      ) {
+        selectRow(name);
+        return;
+      }
+      if (current?.name !== name) chooseSignal(name);
+      setPicking(name);
+    },
+    [bySignal, chooseSignal, current?.name, directives, records, selectRow, signalsByName],
+  );
+
+  const pickingSignal = picking ? portsByName.get(picking) : undefined;
+  const choices = useMemo(
+    () =>
+      pickingSignal
+        ? packagePins
+            .filter((item) => !pinCompatibility(signalsByName.get(pickingSignal.name), item))
+            .map((item): PinChoice => {
+              const owners = byPin.get(item.number);
+              const others = otherOwners(owners, pickingSignal.name, signalsByName);
+              const holder = others[0];
+              const status =
+                others.length > 1 || (holder && owners && owners.length > 1)
+                  ? 'multiple'
+                  : holder
+                    ? constraintPort(holder, signalsByName)
+                      ? 'occupied'
+                      : portsVerified
+                        ? 'stale'
+                        : 'unverified'
+                    : owners
+                      ? 'current'
+                      : 'free';
+              return {
+                number: item.number,
+                label: [item.io, ...item.functions].filter(Boolean).join('/'),
+                role: partForPin(item.number)?.caption ?? '',
+                holder: others.join(', ') || undefined,
+                status,
+              };
+            })
+        : [],
+    [byPin, pickingSignal, portsVerified, signalsByName],
+  );
+
+  function removeHolder(base: Project, name: string, number: number) {
+    return staleHolder
+      ? removeObsoletePinAssignment(base, signals, name, number)
+      : applyPinEdit(base, signals, { signal: name, pin: null, file: fileName, pull: 'NONE' });
+  }
+
+  function releaseContact() {
+    if (!holder || !contact || busy || holderConflict) return;
+    try {
+      onChange(removeHolder(project, holder, contact.number));
+      setFeedback({ text: t('Вывод {pin} освобождён.', { pin: contact.number }) });
+    } catch (cause) {
+      setFeedback({
+        text: cause instanceof Error ? cause.message : t('Не удалось сохранить назначение.'),
+        error: true,
+      });
+    }
+  }
+
+  function commit(release = false) {
+    if (
+      !current ||
+      !constraintName ||
+      manual ||
+      busy ||
+      (!release && (!dirty || conflict || !contact))
+    )
+      return;
+    try {
+      let next =
+        !release && holder && contact ? removeHolder(project, holder, contact.number) : project;
+      const edit = {
+        signal: constraintName,
+        pin: release ? null : selectedPin,
+        file: fileName,
+      };
+      next = cstOnly ? applyCstPinEdit(next, edit) : applyPinEdit(next, signals, { ...edit, pull });
+      if (!release && holder && swapPin !== null) {
+        next = applyPinEdit(next, signals, {
+          signal: holder,
+          pin: swapPin,
+          file: holderLocations[0]?.file ?? fileName,
+          pull: pullOf(directives, holder),
+        });
+      }
+      onChange(next);
+      setSelected(current.name);
+      setDraft(null);
+      const note =
+        !release && holder
+          ? staleHolder
+            ? t('Устаревшая запись для {holder} удалена.', { holder })
+            : swapPin === null
+              ? t('Сигнал {other} остался без вывода.', { other: holder })
+              : t('Сигнал {other} переехал на вывод {old}.', { other: holder, old: swapPin })
+          : '';
+      setFeedback({
+        text: release
+          ? t('{name}: вывод освобождён.', { name: current.name })
+          : [
+              t('{name} → {pin}. Назначение записано в {fileName}.', {
+                name: current.name,
+                pin: selectedPin ?? '',
+                fileName,
+              }),
+              note,
+            ]
+              .filter(Boolean)
+              .join(' '),
+      });
+    } catch (cause) {
+      setFeedback({
+        text: cause instanceof Error ? cause.message : t('Не удалось сохранить назначение.'),
+        error: true,
+      });
+    }
+  }
+
   function applyPlan(list: typeof suggestions, label: string) {
     try {
       onChange(applySuggestions(project, signals, list, fileName));
-      setMessage(
-        t('{label}: назначено {count}. Записано в {fileName}.', {
+      setDraft(null);
+      setFeedback({
+        text: t('{label}: назначено {count}. Записано в {fileName}.', {
           label,
           count: list.length,
           fileName,
         }),
-      );
-      setError('');
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('Не удалось применить подсказки.'));
-    }
-  }
-  const conflict =
-    current && selectedPin
-      ? (pinCompatibility(current, selectedPin) ??
-        (() => {
-          return null;
-        })())
-      : null;
-  const occupantOf = (number: number, signal: string) =>
-    assigned.find((value) => value.signal !== signal && assignedPins([value]).includes(number))
-      ?.signal;
-  const swapWith =
-    current && selectedPin ? occupantOf(selectedPin.number, current.name) : undefined;
-  /**
-   * Put a signal on a pin, whoever holds that pin now. The previous holder moves to the pin
-   * this signal leaves when it may stand there, and is left without a pin otherwise.
-   */
-  function place(signal: PlannerSignal, number: number | null, pullMode: typeof pull) {
-    const pullOf = (name: string): typeof pull => {
-      const mode = readPinProperties(directives, name).PULL_MODE;
-      return mode === 'UP' ? 'UP' : mode === 'DOWN' ? 'DOWN' : 'NONE';
-    };
-    const before = signalAssignments(signal.name)[0];
-    const old = before && /^\d+$/.test(before.value) ? Number(before.value) : null;
-    const other = number === null ? undefined : occupantOf(number, signal.name);
-    let next = project;
-    let note = '';
-    if (other)
-      next = applyPinEdit(next, signals, {
-        signal: other,
-        pin: null,
-        file: fileName,
-        pull: 'NONE',
       });
-    next = applyPinEdit(next, signals, {
-      signal: signal.name,
-      pin: number,
-      file: fileName,
-      pull: pullMode,
-    });
-    if (other) {
-      note = ` ${t('Сигнал {other} остался без вывода.', { other })}`;
-      if (old !== null)
-        try {
-          next = applyPinEdit(next, signals, {
-            signal: other,
-            pin: old,
-            file: fileName,
-            pull: pullOf(other),
-          });
-          note = ` ${t('Сигнал {other} переехал на вывод {old}.', { other, old })}`;
-        } catch {
-          /* The freed pin does not suit the other signal: it stays unassigned. */
-        }
-    }
-    onChange(next);
-    return note;
-  }
-  function choose(signal: PlannerSignal) {
-    setSelected(signal.name);
-    const location = signalAssignments(signal.name)[0];
-    setPin(location && /^\d+$/.test(location.value) ? Number(location.value) : null);
-    const properties = readPinProperties(directives, signal.name);
-    setPull(
-      properties.PULL_MODE === 'UP' ? 'UP' : properties.PULL_MODE === 'DOWN' ? 'DOWN' : 'NONE',
-    );
-    setError('');
-    setMessage('');
-  }
-  function selectPin(number: number) {
-    setPin(number);
-    setError('');
-    setMessage('');
-    const existing = current && readPinProperties(directives, current.name).PULL_MODE;
-    if (!existing) setPull([87, 88].includes(number) ? 'DOWN' : 'NONE');
-  }
-  /** Centres the zoomed map on a pin (phone map): the pad sits at the middle of the screen. */
-  function focusPin(number: number, scale = 2.6) {
-    const position = pinPosition(number);
-    setFocusAt((previous) => ({
-      x: 172 + position.x,
-      y: 82 + position.y,
-      scale,
-      key: (previous?.key ?? 0) + 1,
-    }));
-  }
-  const freePins = packagePins.filter((value) => !value.reserved);
-  /** Steps to the neighbouring pin round the package: a near miss is fixed with one tap. */
-  function nudge(direction: 1 | -1) {
-    const at = freePins.findIndex((value) => value.number === pin);
-    const index =
-      at < 0
-        ? direction > 0
-          ? 0
-          : freePins.length - 1
-        : (at + direction + freePins.length) % freePins.length;
-    const next = freePins[index];
-    selectPin(next.number);
-    focusPin(next.number);
-  }
-  function stepSignal(direction: 1 | -1) {
-    if (!signals.length) return;
-    const at = current ? signals.findIndex((value) => value.name === current.name) : -1;
-    const next = signals[(at + direction + signals.length) % signals.length];
-    choose(next);
-    const location = signalAssignments(next.name)[0];
-    if (location && /^\d+$/.test(location.value)) focusPin(Number(location.value));
-  }
-  function openMap() {
-    setMapOpen(true);
-    const location = current && signalAssignments(current.name)[0];
-    const start = pin ?? (location && /^\d+$/.test(location.value) ? Number(location.value) : 4);
-    focusPin(start);
-  }
-  function commit(unassign = false) {
-    if (!current) return;
-    try {
-      const note = place(current, unassign ? null : pin, pull);
-      setMessage(
-        unassign
-          ? t('{name}: вывод освобождён.', { name: current.name })
-          : `${t('{name} → {pin}. Назначение записано в {fileName}.', { name: current.name, pin: pin ?? '', fileName })}${note}`,
-      );
-      setError('');
-      if (unassign) setPin(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('Не удалось сохранить назначение.'));
+      setFeedback({
+        text: cause instanceof Error ? cause.message : t('Не удалось применить подсказки.'),
+        error: true,
+      });
     }
   }
-  function changeInTable(signal: PlannerSignal, value: string) {
-    const number = value === '' ? null : Number(value);
-    choose(signal);
-    setPin(number);
-    try {
-      const mode = readPinProperties(directives, signal.name).PULL_MODE;
-      const note = place(
-        signal,
-        number,
-        mode === 'UP' ? 'UP' : mode === 'DOWN' || [87, 88].includes(number ?? 0) ? 'DOWN' : 'NONE',
-      );
-      setMessage(
-        number === null
-          ? t('{name}: вывод освобождён.', { name: signal.name })
-          : `${t('{name} → {pin}. Назначение записано в {fileName}.', { name: signal.name, pin: number, fileName })}${note}`,
-      );
-      setError('');
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('Не удалось сохранить назначение.'));
-    }
-  }
+
   function createFile() {
     if (file) return;
     onChange({
@@ -287,901 +592,634 @@ export function PinPlanner({
         ...project.files,
         {
           name: fileName,
-          content: `${t('// Физические ограничения Tang Nano 20K.')}\n${t('// Назначьте порты на рисунке корпуса или добавьте IO_LOC / IO_PORT вручную.')}\n`,
+          content: `${t('// Назначения Tang Nano 20K: номера выводов корпуса QN88.')}\n`,
         },
       ],
     });
   }
-  // Where the pupil is in the three-step routine; the strip above the planner follows it.
-  const stepState = [
-    current ? 'done' : 'now',
-    pin ? 'done' : current ? 'now' : '',
-    current && pin ? 'now' : '',
-  ];
+
+  const openRecord = useCallback((source: CstDirective) => {
+    setTextTarget({ file: source.file, line: source.line });
+    setView('text');
+  }, []);
+
+  function resetPaging() {
+    setPage(undefined);
+    if (signalScroll.current) signalScroll.current.scrollTop = 0;
+  }
+
+  const feedbackText =
+    feedback?.text ??
+    (manual
+      ? t('Это назначение редактируется в тексте .cst.')
+      : conflict
+        ? conflict
+        : holder && contact
+          ? staleHolder
+            ? t(
+                'В .cst вывод {pin} указан для {holder}. Этого порта больше нет в верхнем модуле.',
+                { pin: contact.number, holder },
+              )
+            : swapPin === null
+              ? t('После назначения {holder} останется без вывода.', { holder })
+              : t('После назначения {holder} перейдёт на вывод {pin}.', { holder, pin: swapPin })
+          : '');
+  const feedbackIsError = feedback ? !!feedback.error : !!conflict;
+
+  const inspectedPin = inspected === null ? undefined : pinsByNumber.get(inspected);
   return (
     <section className="pin-planner">
       <header className="pin-toolbar">
         <div className="pin-view-switch" role="group" aria-label={t('Вид назначений')}>
-          <button aria-pressed={view === 'planner'} onClick={() => setView('planner')}>
-            <MapPin size={15} />
+          <button
+            type="button"
+            aria-pressed={view === 'planner'}
+            onClick={() => setView('planner')}
+          >
+            <MapPin size={15} aria-hidden="true" />
             {t('Планировщик выводов')}
           </button>
-          <button aria-pressed={view === 'text'} onClick={() => setView('text')}>
-            <Code2 size={15} />
+          <button type="button" aria-pressed={view === 'text'} onClick={() => setView('text')}>
+            <Code2 size={15} aria-hidden="true" />
             {t('Текст .cst')}
           </button>
         </div>
-        <label className={`pin-file ${mobile && cstFiles.length <= 1 ? 'single' : ''}`}>
-          {t('Файл')}
-          <select
-            aria-label={t('Файл назначений')}
-            value={fileName}
-            onChange={(event) => setTargetFile(event.target.value)}
-          >
-            {cstFiles.length ? (
-              cstFiles.map((value) => <option key={value.name}>{value.name}</option>)
-            ) : (
-              <option>board.cst</option>
-            )}
-          </select>
-        </label>
+        <div className="pin-toolbar-actions">
+          {files.length > 1 ? (
+            <label className="pin-file">
+              <span>{t('Файл')}</span>
+              <select
+                aria-label={t('Файл назначений')}
+                value={shownFileName}
+                onChange={(event) => {
+                  if (view === 'text') setTextTarget({ file: event.target.value });
+                  else {
+                    setTargetFile(event.target.value);
+                    setFeedback(undefined);
+                  }
+                }}
+              >
+                {files.map((item) => (
+                  <option key={item.name}>{item.name}</option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <span className="pin-file" title={t('Файл назначений')}>
+              <code>{shownFileName}</code>
+            </span>
+          )}
+          {view === 'planner' && !rtl && (
+            <button type="button" className="button subtle" disabled={busy} onClick={onSynthesize}>
+              <Play size={14} aria-hidden="true" />
+              {busy ? t('Читаем порты…') : t('Прочитать порты')}
+            </button>
+          )}
+        </div>
       </header>
       {view === 'text' ? (
         <div className="pin-text-editor">
-          {file ? (
-            renderEditor(file)
+          {textFile ? (
+            renderEditor(textFile, textFile.name === textTarget?.file ? textTarget.line : undefined)
           ) : (
             <div className="empty-workspace">
               <h2>{t('Файл назначений ещё не создан')}</h2>
-              <button className="button primary" onClick={createFile}>
+              <button type="button" className="button primary" onClick={createFile}>
                 {t('Создать {fileName}', { fileName })}
               </button>
             </div>
           )}
         </div>
       ) : (
-        <>
-          <ol className="pin-steps" aria-label={t('Как назначить вывод')}>
-            <li className={stepState[0]}>
-              <b>{stepState[0] === 'done' ? <Check size={16} aria-label={t('готово')} /> : 1}</b>
-              <span>
-                <strong>{t('Выберите сигнал')}</strong>
-                <em>{t('Порт вашей схемы в таблице слева')}</em>
-              </span>
-            </li>
-            <li className={stepState[1]}>
-              <b>{stepState[1] === 'done' ? <Check size={16} aria-label={t('готово')} /> : 2}</b>
-              <span>
-                <strong>{t('Выберите контакт')}</strong>
-                <em>{t('Нажмите на рисунке микросхемы или в списке')}</em>
-              </span>
-            </li>
-            <li className={stepState[2]}>
-              <b>{stepState[2] === 'done' ? <Check size={16} aria-label={t('готово')} /> : 3}</b>
-              <span>
-                <strong>{t('Нажмите «Назначить»')}</strong>
-                <em>{t('Запись появится в файле .cst')}</em>
-              </span>
-            </li>
-          </ol>
-          {!rtl && (
-            <div className="pin-analysis-needed">
-              <span>
-                {preliminary
-                  ? t(
-                      t(
-                        'Порты прочитаны из текста Verilog (предварительно). Нажмите «Прочитать порты», чтобы проверить их по настоящему синтезу.',
-                      ),
-                    )
-                  : t(
-                      t(
-                        'Портов пока нет: проект ещё не проанализирован. Нажмите «Прочитать порты», и они появятся здесь, а после синтеза список обновляется сам.',
-                      ),
-                    )}
-              </span>
-              <button className="button subtle" disabled={busy} onClick={onSynthesize}>
-                <Play size={13} />
-                {busy ? t('Читаем порты…') : t('Прочитать порты')}
-              </button>
-            </div>
-          )}
-          {mobile && !file && !!signals.length && (
-            <div className="pin-analysis-needed">
-              <span>
-                {t('Файл {fileName} ещё не создан: без него назначения некуда записать.', {
-                  fileName,
+        <div className="pin-layout">
+          <section className="pin-signal-panel" aria-label={t('Порты и записи .cst')}>
+            <div className="pin-signal-heading">
+              <div>
+                <h2>{t('Порты')}</h2>
+                <code title={project.top}>{project.top}</code>
+              </div>
+              <span className="pin-count">
+                {t('{assigned} из {total} назначено', {
+                  assigned: visiblePorts.length - unassigned,
+                  total: visiblePorts.length,
                 })}
               </span>
-              <button className="button primary" onClick={createFile}>
-                {t('Создать {fileName}', { fileName })}
-              </button>
             </div>
-          )}
-          <div className={`pin-columns ${signals.length ? '' : 'empty'}`}>
-            <section className="pin-signal-panel" aria-label={t('Порты верхнего модуля')}>
-              <div className="pin-signal-heading">
-                <strong>{project.top}</strong>
-                <span>
-                  {t('{bits} бит портов · {count} назначений', {
-                    bits: signals.length,
-                    count: assigned.length,
-                  })}
-                </span>
-              </div>
-              <label className="pin-search">
-                <Search size={14} />
-                <input
-                  aria-label={t('Найти порт')}
-                  value={query}
-                  placeholder={t('Найти порт…')}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-              </label>
-              <div className="pin-signal-scroll">
-                <table className="pin-signal-table">
-                  <thead>
-                    <tr>
-                      <th>{t('Сигнал')}</th>
-                      <th>{t('Направление')}</th>
-                      <th>{t('Вывод')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {matching.map((signal) => {
-                      const locations = signalAssignments(signal.name);
-                      const linked =
-                        hoverPin !== null && assignedPins(locations).includes(hoverPin);
-                      return (
-                        <tr
-                          key={signal.name}
-                          className={`${current?.name === signal.name ? 'selected' : ''} ${linked || hoverSignal === signal.name ? 'linked' : ''}`}
-                          onMouseEnter={() => setHoverSignal(signal.name)}
-                          onMouseLeave={() => setHoverSignal(null)}
-                          onClick={(event) => {
-                            // The whole row picks the port; its own controls do their own job.
-                            if (!(event.target as Element).closest('button, select')) {
-                              choose(signal);
-                              if (mobile && file && locations.length <= 1) setPicking(signal);
-                            }
-                          }}
-                        >
-                          <td>
-                            <button
-                              aria-label={signal.name}
-                              aria-pressed={current?.name === signal.name}
-                              onClick={() => {
-                                choose(signal);
-                                if (mobile && file && locations.length <= 1) setPicking(signal);
-                              }}
-                            >
-                              <code>{signal.name}</code>
-                            </button>
-                          </td>
-                          <td>{directionLabels[signal.direction]}</td>
-                          <td>
-                            {locations.length <= 1 && file && mobile ? (
-                              <button
-                                type="button"
-                                className="button subtle pin-row-pick"
-                                aria-label={t('Вывод для {name}', { name: signal.name })}
-                                disabled={busy}
-                                onClick={() => setPicking(signal)}
-                              >
-                                <b>{locations[0]?.value || t('— нет')}</b>
-                                {locations.length === 1 &&
-                                  partForPin(Number(locations[0].value)) && (
-                                    <small>{partForPin(Number(locations[0].value))!.caption}</small>
-                                  )}
-                                <ChevronRight size={16} aria-hidden="true" />
-                              </button>
-                            ) : locations.length <= 1 && file ? (
-                              <select
-                                className="pin-row-select"
-                                aria-label={t('Вывод для {name}', { name: signal.name })}
-                                value={locations[0]?.value ?? ''}
-                                disabled={busy}
-                                onChange={(event) => changeInTable(signal, event.target.value)}
-                              >
-                                <option value="">{t('— нет')}</option>
-                                {packagePins
-                                  .filter(
-                                    (value) =>
-                                      !value.reserved &&
-                                      (!value.direction || value.direction === signal.direction),
-                                  )
-                                  .map((value) => {
-                                    const holder = occupantOf(value.number, signal.name);
-                                    return (
-                                      <option value={value.number} key={value.number}>
-                                        {value.number}
-                                        {holder ? ` · ${t('занят: {holder}', { holder })}` : ''}
-                                      </option>
-                                    );
-                                  })}
-                              </select>
-                            ) : (
-                              locations.map((value) => value.value).join(', ') || '—'
-                            )}
-                            {!mobile &&
-                              locations.length === 1 &&
-                              partForPin(Number(locations[0].value)) && (
-                                <small className="pin-part-tag">
-                                  {partForPin(Number(locations[0].value))!.caption}
-                                </small>
-                              )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                {!signals.length && (
-                  <p className="pin-empty">
-                    {t(
-                      t(
-                        'После анализа здесь появятся отдельные биты входов и выходов. Имена берутся из настоящего нетлиста Yosys.',
-                      ),
+            {!!signals.length && !rtl && (
+              <p className="pin-preliminary">{t('Предварительно, из Verilog')}</p>
+            )}
+            {!signals.length && !!visiblePorts.length && !rtl && (
+              <p className="pin-preliminary">
+                {t('Назначения загружены из .cst. Проверьте порты Verilog.')}
+              </p>
+            )}
+            {!!visiblePorts.length && (
+              <>
+                <div className="pin-filters">
+                  <div className="pin-search">
+                    <Search size={15} aria-hidden="true" />
+                    <input
+                      ref={portSearch}
+                      aria-label={t('Найти порт')}
+                      value={query}
+                      placeholder={t('Порт, номер, LED…')}
+                      onChange={(event) => {
+                        setQuery(event.target.value);
+                        resetPaging();
+                      }}
+                    />
+                    {query && (
+                      <button
+                        type="button"
+                        aria-label={t('Очистить поиск')}
+                        onClick={() => {
+                          portSearch.current?.focus();
+                          setQuery('');
+                          resetPaging();
+                        }}
+                      >
+                        <X size={14} aria-hidden="true" />
+                      </button>
                     )}
-                  </p>
-                )}
-              </div>
-              {(!!suggestions.length || !!ledPlan.length) && (
-                <section className="pin-suggest" aria-label={t('Подсказки')}>
-                  <div className="pin-suggest-title">
-                    <Lightbulb size={14} />
-                    <strong>{t('Подсказки по именам портов')}</strong>
                   </div>
-                  {!!ledPlan.length && (
+                  <button
+                    type="button"
+                    aria-pressed={activeFilter === 'unassigned'}
+                    onClick={() => {
+                      setPortFilter(activeFilter === 'unassigned' ? 'all' : 'unassigned');
+                      resetPaging();
+                    }}
+                  >
+                    {t('Без вывода')} <span>{unassigned}</span>
+                  </button>
+                  {!!cstSignals.length && (
                     <button
-                      className="button subtle"
-                      disabled={busy}
-                      title={ledPlan.map((item) => `${item.signal} → ${item.pin}`).join('\n')}
-                      onClick={() => applyPlan(ledPlan, t('Светодиоды по порядку'))}
+                      type="button"
+                      aria-pressed={activeFilter === 'cst'}
+                      onClick={() => {
+                        setPortFilter(activeFilter === 'cst' ? 'all' : 'cst');
+                        resetPaging();
+                      }}
                     >
-                      {t('Назначить LED по порядку')} · {ledPlan.length}
+                      {t('Из .cst')} <span>{cstSignals.length}</span>
                     </button>
                   )}
-                  {suggestions.slice(0, 6).map((item) => (
-                    <div className="pin-suggest-row" key={item.signal}>
-                      <span>
-                        <code>{item.signal}</code> → {t('вывод')} {item.pin}
-                        <small>{item.reason}</small>
-                      </span>
-                      <button
-                        className="button subtle"
-                        disabled={busy}
-                        onClick={() => applyPlan([item], item.signal)}
-                      >
-                        {t('Назначить')}
-                      </button>
-                    </div>
-                  ))}
-                  {suggestions.length > 1 && (
-                    <button
-                      className="button subtle"
-                      disabled={busy}
-                      onClick={() => applyPlan(suggestions, t('Все подсказки'))}
-                    >
-                      {t('Применить все подсказки')} · {suggestions.length}
-                    </button>
+                </div>
+                <div className="pin-signal-scroll" ref={signalScroll}>
+                  <SignalTable
+                    signals={visibleSignals}
+                    assignments={bySignal}
+                    records={records}
+                    current={current?.name}
+                    drafting={dirty}
+                    busy={busy}
+                    onSelect={selectRow}
+                    onPick={openPicker}
+                    onOpenRecord={openRecord}
+                  />
+                  {!matching.length && (
+                    <p className="pin-empty">
+                      {activeFilter === 'unassigned' && !query.trim()
+                        ? t('Все порты назначены.')
+                        : t('Ничего не найдено')}
+                    </p>
                   )}
-                </section>
-              )}
-              <section className="pin-edit-card" aria-label={t('Назначение выбранного порта')}>
-                {current ? (
-                  <>
-                    <div className="pin-edit-title pin-arrive" key={current.name}>
-                      <strong>{current.name}</strong>
-                      <span>
-                        {directionLabels[current.direction]}
-                        {selectedPin
-                          ? ` · ${selectedPin.io ?? t('служебный')} · Bank ${selectedPin.bank ?? '—'}`
-                          : ''}
-                      </span>
-                    </div>
-                    <div className="pin-edit-fields">
-                      <label>
-                        {t('Вывод')}
-                        <select
-                          aria-label={t('Вывод выбранного порта')}
-                          value={pin ?? ''}
-                          onChange={(event) => selectPin(Number(event.target.value))}
-                        >
-                          <option value="" disabled>
-                            {t('Выберите контакт')}
-                          </option>
-                          {packagePins
-                            .filter((value) => !value.reserved)
-                            .map((value) => (
-                              <option value={value.number} key={value.number}>
-                                {value.number} · {value.label}
-                              </option>
-                            ))}
-                        </select>
-                      </label>
-                      <label>
-                        {t('Подтяжка')}
-                        <select
-                          aria-label={t('Подтяжка входа')}
-                          value={pull}
-                          onChange={(event) => setPull(event.target.value as typeof pull)}
-                        >
-                          <option value="NONE">{t('Нет')}</option>
-                          <option value="UP">{t('К 1 (UP)')}</option>
-                          <option value="DOWN">{t('К 0 (DOWN)')}</option>
-                        </select>
-                      </label>
-                      <span className="pin-voltage">LVCMOS33 · {t('3,3 В')}</span>
-                    </div>
-                    {conflict && (
-                      <p className="pin-error" role="alert">
-                        {conflict}
-                      </p>
-                    )}
-                    {!conflict && swapWith && (
-                      <p className="pin-swap" role="status">
-                        {t(
-                          t(
-                            'Вывод {pin} сейчас у сигнала {swapWith}. При назначении они поменяются местами.',
-                          ),
-                          { pin: pin ?? '', swapWith },
-                        )}
-                      </p>
-                    )}
-                    <div className="pin-edit-actions">
-                      <button
-                        className="button primary"
-                        disabled={!pin || !!conflict || busy}
-                        onClick={() => commit()}
-                      >
-                        <Check size={14} />
-                        {t('Назначить')}
-                      </button>
-                      <button
-                        className="button subtle"
-                        disabled={!signalAssignments(current.name).length || busy}
-                        onClick={() => commit(true)}
-                      >
-                        <X size={14} />
-                        {t('Освободить')}
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <p className="pin-empty">
-                    {t(
-                      t(
-                        'Выберите порт в таблице. Наведите на контакт, чтобы увидеть его банк, функцию и текущее назначение.',
-                      ),
-                    )}
-                  </p>
-                )}
-                {error && (
-                  <p className="pin-error" role="alert">
-                    {error}
-                  </p>
-                )}
-                {message && (
-                  <p className="pin-message pin-arrive" key={message} role="status">
-                    <Check size={15} aria-hidden="true" />
-                    {message}
-                  </p>
-                )}
-              </section>
+                </div>
+              </>
+            )}
+            {!visiblePorts.length && (
+              <p className="pin-empty">
+                {rtl
+                  ? t('В верхнем модуле нет портов.')
+                  : t('Нажмите «Прочитать порты», чтобы получить список из верхнего модуля.')}
+              </p>
+            )}
+            {matching.length > pageSize && (
+              <nav className="pin-pagination" aria-label={t('Страницы портов')}>
+                <button
+                  type="button"
+                  className="button subtle"
+                  disabled={currentPage === 0}
+                  onClick={() => {
+                    resetPaging();
+                    setPage(currentPage - 1);
+                  }}
+                >
+                  {t('Назад')}
+                </button>
+                <span>
+                  {pageStart + 1}–{Math.min(pageStart + pageSize, matching.length)} /{' '}
+                  {matching.length}
+                </span>
+                <button
+                  type="button"
+                  className="button subtle"
+                  disabled={pageStart + pageSize >= matching.length}
+                  onClick={() => {
+                    resetPaging();
+                    setPage(currentPage + 1);
+                  }}
+                >
+                  {t('Далее')}
+                </button>
+              </nav>
+            )}
+            <div className="pin-extras">
               {!!issues.length && (
-                <details className="pin-issues" open>
+                <details className="pin-issues">
                   <summary>
-                    {t('Проверка назначений')} · {issues.length}
+                    {t('Проверка назначений')} <span>{issues.length}</span>
                   </summary>
                   <ul>
-                    {issues.slice(0, 24).map((issue, index) => (
+                    {issues.map((issue, index) => (
                       <li key={index}>{issue}</li>
                     ))}
                   </ul>
                 </details>
               )}
-            </section>
-            {picking && (
-              <PinPickerSheet
-                signal={picking.name}
-                current={
-                  /^\d+$/.test(signalAssignments(picking.name)[0]?.value ?? '')
-                    ? Number(signalAssignments(picking.name)[0].value)
-                    : null
-                }
-                choices={packagePins
-                  .filter(
-                    (value) =>
-                      !value.reserved &&
-                      (!value.direction || value.direction === picking.direction),
-                  )
-                  .map((value) => ({
-                    number: value.number,
-                    label: [value.io, ...value.functions].filter(Boolean).join('/'),
-                    role: partForPin(value.number)?.caption ?? '',
-                    holder: occupantOf(value.number, picking.name),
-                  }))}
-                onPick={(number) => {
-                  changeInTable(picking, number === null ? '' : String(number));
-                  setPicking(null);
-                }}
-                onClose={() => setPicking(null)}
-              />
-            )}
-            <section
-              className={`pin-map-panel ${fullMap ? 'full' : ''}`}
-              aria-label={t('Корпус и назначение')}
-            >
-              <div className="pin-map-tools">
-                <strong>GW2AR-18 · QN88</strong>
-                {mobile && (
-                  <button
-                    type="button"
-                    className="button subtle pin-map-toggle"
-                    onClick={() => (mapOpen ? setMapOpen(false) : openMap())}
-                  >
-                    {mapOpen ? (
-                      <X size={16} aria-hidden="true" />
-                    ) : (
-                      <Maximize2 size={16} aria-hidden="true" />
-                    )}
-                    {mapOpen ? t('Закрыть карту') : t('Открыть карту')}
-                  </button>
-                )}
-                {mobile ? (
-                  <div className="pin-bank-chips" role="group" aria-label={t('Фильтр I/O банка')}>
-                    {[null, 0, 1, 2, 3, 4, 5, 6, 7].map((value) => (
+              {(!!suggestions.length || !!ledPlan.length) && (
+                <details className="pin-suggest">
+                  <summary>{t('Подсказки по именам портов')}</summary>
+                  <div className="pin-suggest-content">
+                    {!!ledPlan.length && (
                       <button
-                        key={value ?? 'all'}
                         type="button"
-                        aria-pressed={bank === value}
-                        onClick={() => setBank(value)}
+                        className="button subtle"
+                        disabled={busy}
+                        onClick={() => applyPlan(ledPlan, t('Светодиоды по порядку'))}
                       >
-                        {value === null ? t('Все') : value}
+                        {t('Назначить LED по порядку')} · {ledPlan.length}
                       </button>
+                    )}
+                    {suggestions.map((item) => (
+                      <div className="pin-suggest-row" key={item.signal}>
+                        <span title={item.reason}>
+                          <code>{item.signal}</code> → {pinName(item.pin)}
+                        </span>
+                        <button
+                          type="button"
+                          className="button subtle"
+                          disabled={busy}
+                          onClick={() => applyPlan([item], item.signal)}
+                        >
+                          {t('Назначить')}
+                        </button>
+                      </div>
                     ))}
-                  </div>
-                ) : (
-                  <label>
-                    {t('Банк')}
-                    <select
-                      aria-label={t('Фильтр I/O банка')}
-                      value={bank ?? 'all'}
-                      onChange={(event) =>
-                        setBank(event.target.value === 'all' ? null : Number(event.target.value))
-                      }
-                    >
-                      <option value="all">{t('Все')}</option>
-                      {[0, 1, 2, 3, 4, 5, 6, 7].map((value) => (
-                        <option key={value} value={value}>
-                          Bank {value}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-              </div>
-              <div className="pin-package-container">
-                <CanvasViewport
-                  className="pin-package"
-                  width={1010}
-                  height={850}
-                  label={t('Назначение портов на корпус QN88, вид сверху')}
-                  focus={focusAt}
-                >
-                  {() => (
-                    <g transform="translate(172 82)">
-                      <rect
-                        x="138"
-                        y="138"
-                        width="424"
-                        height="424"
-                        rx="8"
-                        className="pin-chip-body"
-                      />
-                      <circle cx="152" cy="152" r="5" className="pin-one-mark" />
-                      <text x="350" y="265" textAnchor="middle" className="pin-chip-title">
-                        Tang Nano 20K
-                      </text>
-                      <text x="350" y="295" textAnchor="middle" className="pin-chip-subtitle">
-                        GW2AR-LV18QN88C8/I7
-                      </text>
-                      <text x="350" y="319" textAnchor="middle" className="pin-chip-subtitle">
-                        {t('Вид сверху · номера корпуса')}
-                      </text>
-                      {hoverPinInfo && (
-                        <text x="350" y="520" textAnchor="middle" className="pin-chip-signal">
-                          {`${t('Вывод')} ${hoverPinInfo.number}${signalOfPin(hoverPinInfo.number) ? ` · ${signalOfPin(hoverPinInfo.number)}` : ''}`}
-                        </text>
-                      )}
-                      {current && (
-                        <>
-                          <rect
-                            x="215"
-                            y="350"
-                            width="270"
-                            height="62"
-                            rx="8"
-                            className="pin-selected-signal"
-                          />
-                          <text x="350" y="376" textAnchor="middle" className="pin-chip-signal">
-                            {current.name}
-                          </text>
-                          <text x="350" y="397" textAnchor="middle" className="pin-chip-subtitle">
-                            {directionLabels[current.direction]}
-                            {pin ? ` → ${t('вывод')} ${pin}` : ` · ${t('выберите контакт')}`}
-                          </text>
-                        </>
-                      )}
-                      {current &&
-                        pin &&
-                        (() => {
-                          const position = pinPosition(pin);
-                          return (
-                            <path
-                              d={`M 350 412 L 350 456 L ${position.x} ${position.y}`}
-                              className="pin-connection"
-                            />
-                          );
-                        })()}
-                      {packagePins.map((value) => {
-                        const position = pinPosition(value.number),
-                          assignments = assigned.filter((command) =>
-                            assignedPins([command]).includes(value.number),
-                          ),
-                          part = partForPin(value.number);
-                        const disabled = value.reserved,
-                          faded = bank !== null && value.bank !== bank;
-                        const horizontal = position.side === 'left' || position.side === 'right';
-                        const width = horizontal ? 34 : 15,
-                          height = horizontal ? 15 : 34;
-                        const signalName = assignments[0]?.signal;
-                        const caption = part && !part.service ? part.caption : signalName ? '' : '';
-                        const linked =
-                          hoverPin === value.number ||
-                          (!!hoverSignal &&
-                            assignments.some((item) => item.signal === hoverSignal)) ||
-                          (!!current && assignments.some((item) => item.signal === current.name));
-                        const label = `${t('Вывод')} ${value.number}${value.bank !== undefined ? ` · Bank ${value.bank}` : ''} · ${value.label}${assignments.length ? ` · ${assignments.map((command) => command.signal).join(', ')}` : ''}`;
-                        // Datasheet naming: the FPGA pad and its special function, then what
-                        // the board wires to it, then the project signal assigned here.
-                        const padName = value.io
-                          ? [value.io, ...value.functions].join('/')
-                          : t('питание');
-                        const role =
-                          caption ||
-                          (part?.service || (value.reserved && value.io) ? value.label : '');
-                        const outward: { text: string; kind: string }[] = [
-                          ...(signalName ? [{ text: signalName, kind: 'signal' }] : []),
-                          ...(role ? [{ text: role, kind: 'role' }] : []),
-                          { text: padName, kind: value.io ? 'pad' : 'power' },
-                        ];
-                        // Text that ends at the pin is written outermost-first.
-                        const endsAtPin = position.side === 'left' || position.side === 'bottom';
-                        const tokens = endsAtPin ? [...outward].reverse() : outward;
-                        const tag = (
-                          <>
-                            {tokens.map((token, index) => (
-                              <tspan key={token.kind} className={`pin-tag-${token.kind}`}>
-                                {index > 0 ? '  ' : ''}
-                                {token.text}
-                              </tspan>
-                            ))}
-                          </>
-                        );
-                        const numberX =
-                          position.x +
-                          (position.side === 'left' ? -31 : position.side === 'right' ? 31 : 0);
-                        const numberY =
-                          position.y +
-                          (position.side === 'top' ? -25 : position.side === 'bottom' ? 34 : 4);
-                        return (
-                          <g
-                            key={value.number}
-                            data-no-pan
-                            role="button"
-                            tabIndex={disabled ? -1 : 0}
-                            aria-disabled={disabled}
-                            aria-label={label}
-                            aria-pressed={pin === value.number}
-                            className={`package-pin bank-${value.bank ?? 'none'} ${part ? `part-${part.kind}` : ''} ${disabled ? 'unavailable' : ''} ${faded ? 'faded' : ''} ${assignments.length ? 'assigned' : ''} ${pin === value.number ? 'chosen' : ''} ${linked ? 'linked' : ''}`}
-                            onMouseEnter={() => setHoverPin(value.number)}
-                            onMouseLeave={() => setHoverPin(null)}
-                            onFocus={() => setHoverPin(value.number)}
-                            onBlur={() => setHoverPin(null)}
-                            onClick={(event) => {
-                              // The pad picks the contact; its printed names open the explanation.
-                              if ((event.target as Element).closest('.pin-tag'))
-                                setExplained({ number: value.number, role, signal: signalName });
-                              if (!disabled) selectPin(value.number);
-                            }}
-                            onKeyDown={(event) => {
-                              if (!disabled && ['Enter', ' '].includes(event.key)) {
-                                event.preventDefault();
-                                selectPin(value.number);
-                              }
-                            }}
-                          >
-                            <title>
-                              {label}
-                              {value.io ? ` · ${value.io} ${value.functions.join('/')}` : ''}
-                            </title>
-                            {mobile && (
-                              <rect
-                                className="pin-hit"
-                                x={position.x - (horizontal ? width / 2 + 24 : 9.5)}
-                                y={position.y - (horizontal ? 9.5 : height / 2 + 24)}
-                                width={horizontal ? width + 24 : 19}
-                                height={horizontal ? 19 : height + 24}
-                              />
-                            )}
-                            <rect
-                              x={position.x - width / 2}
-                              y={position.y - height / 2}
-                              width={width}
-                              height={height}
-                              rx="2"
-                            />
-                            <text x={numberX} y={numberY} textAnchor="middle">
-                              {value.number}
-                            </text>
-                            {!!assignments.length && (
-                              <circle cx={position.x} cy={position.y} r="3" />
-                            )}
-                            {position.side === 'left' && (
-                              <text
-                                x={numberX - 16}
-                                y={position.y + 4}
-                                textAnchor="end"
-                                className="pin-tag"
-                              >
-                                {tag}
-                              </text>
-                            )}
-                            {position.side === 'right' && (
-                              <text
-                                x={numberX + 16}
-                                y={position.y + 4}
-                                textAnchor="start"
-                                className="pin-tag"
-                              >
-                                {tag}
-                              </text>
-                            )}
-                            {(position.side === 'top' || position.side === 'bottom') && (
-                              <text
-                                transform={`translate(${position.x + 4} ${
-                                  position.side === 'top' ? numberY - 14 : numberY + 12
-                                }) rotate(-90)`}
-                                textAnchor={position.side === 'top' ? 'start' : 'end'}
-                                className="pin-tag"
-                              >
-                                {tag}
-                              </text>
-                            )}
-                          </g>
-                        );
-                      })}
-                    </g>
-                  )}
-                </CanvasViewport>
-                {explained &&
-                  (() => {
-                    const target = packagePins.find((value) => value.number === explained.number)!;
-                    return (
-                      <Dialog
-                        key={target.number}
-                        className="dialog pin-explain-dialog"
-                        onClose={() => setExplained(null)}
+                    {suggestions.length > 1 && (
+                      <button
+                        type="button"
+                        className="button subtle"
+                        disabled={busy}
+                        onClick={() => applyPlan(suggestions, t('Все подсказки'))}
                       >
-                        <div className="pin-explain-head">
-                          <h2>{t('Что написано у вывода {number}', { number: target.number })}</h2>
+                        {t('Применить все подсказки')} · {suggestions.length}
+                      </button>
+                    )}
+                  </div>
+                </details>
+              )}
+            </div>
+          </section>
+
+          <section
+            className="pin-edit-card"
+            ref={editPanel}
+            aria-label={t('Назначение выбранного порта')}
+          >
+            {current ? (
+              <>
+                <header className="pin-edit-heading">
+                  <div className="pin-edit-title">
+                    <h2>{t('Назначение')}</h2>
+                    <code title={current.name}>{current.name}</code>
+                    <span>
+                      {current.direction === null ? t('Из .cst') : directions[current.direction]}
+                    </span>
+                  </div>
+                  {dirty && (
+                    <span className="pin-draft-state" role="status">
+                      {t('Черновик назначения')}
+                    </span>
+                  )}
+                </header>
+                <div className="pin-edit-main">
+                  <div className="pin-edit-controls">
+                    <div className="pin-edit-field">
+                      <span>{t('Текущий вывод')}</span>
+                      <strong
+                        className="pin-current-value"
+                        data-empty={!locations.length || undefined}
+                      >
+                        {oldPin !== null
+                          ? pinName(oldPin)
+                          : locations.map((item) => item.value).join(', ') || t('Без вывода')}
+                      </strong>
+                    </div>
+                    {!manual && (
+                      <>
+                        <ArrowRight className="pin-edit-arrow" size={16} aria-hidden="true" />
+                        <div className="pin-edit-field">
+                          <span>{t('Новый вывод')}</span>
                           <button
                             type="button"
-                            className="mini-button"
-                            aria-label={t('Закрыть пояснение')}
-                            onClick={() => setExplained(null)}
+                            className="pin-control"
+                            data-can-choose={!locations.length && !dirty ? true : undefined}
+                            aria-label={t('Вывод выбранного порта')}
+                            disabled={busy}
+                            onClick={() => openPicker(current.name)}
                           >
-                            <X size={16} />
+                            {pending && contact
+                              ? pinName(contact.number)
+                              : locations.length
+                                ? t('Выбрать другой')
+                                : t('Выбрать контакт')}
+                            <ChevronDown size={14} aria-hidden="true" />
                           </button>
                         </div>
-                        <dl>
-                          {explainPin(target, explained.role, explained.signal).map((item) => (
-                            <div key={item.term}>
-                              <dt>{item.term}</dt>
-                              <dd>{item.text}</dd>
-                            </div>
-                          ))}
-                        </dl>
-                        <div className="pin-explain-actions">
+                      </>
+                    )}
+                  </div>
+                  <div className="pin-edit-actions">
+                    {manual ? (
+                      <button
+                        type="button"
+                        className="button subtle"
+                        onClick={() => {
+                          if (record) openRecord(record);
+                          else setView('text');
+                        }}
+                      >
+                        {t('Текст .cst')}
+                      </button>
+                    ) : (
+                      <>
+                        {holder && contact && !holderConflict ? (
+                          <button
+                            type="button"
+                            className="button subtle"
+                            disabled={busy}
+                            onClick={releaseContact}
+                          >
+                            {t('Освободить вывод {pin}', { pin: contact.number })}
+                          </button>
+                        ) : locations.length > 0 && !dirty ? (
+                          <button
+                            type="button"
+                            className="button subtle"
+                            disabled={busy}
+                            onClick={() => commit(true)}
+                          >
+                            {t('Освободить')}
+                          </button>
+                        ) : null}
+                        {dirty && (
                           <button
                             type="button"
                             className="button primary"
-                            onClick={() => setExplained(null)}
+                            disabled={!!conflict || busy}
+                            onClick={() => commit()}
                           >
-                            {t('Понятно')}
+                            <Check size={15} aria-hidden="true" />
+                            {staleHolder
+                              ? t('Заменить запись')
+                              : holder
+                                ? t('Переназначить')
+                                : t('Назначить')}
                           </button>
-                        </div>
-                      </Dialog>
-                    );
-                  })()}
-              </div>
-              {fullMap && (
-                <div className="pin-map-bar" role="group" aria-label={t('Назначение на карте')}>
-                  <div className="pin-bar-signal">
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={t('Предыдущий сигнал')}
-                      onClick={() => stepSignal(-1)}
-                    >
-                      <ChevronLeft size={20} aria-hidden="true" />
-                    </button>
-                    <strong>{current ? current.name : t('Выберите сигнал')}</strong>
-                    <span>
-                      {current ? directionLabels[current.direction] : ''}
-                      {current && signalAssignments(current.name)[0]
-                        ? ` · ${t('сейчас')} ${signalAssignments(current.name)[0].value}`
-                        : ''}
-                    </span>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={t('Следующий сигнал')}
-                      onClick={() => stepSignal(1)}
-                    >
-                      <ChevronRight size={20} aria-hidden="true" />
-                    </button>
+                        )}
+                      </>
+                    )}
                   </div>
-                  <div className="pin-bar-pin">
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={t('Предыдущий вывод')}
-                      onClick={() => nudge(-1)}
-                    >
-                      <ChevronLeft size={20} aria-hidden="true" />
-                    </button>
-                    <div>
-                      {selectedPin ? (
-                        <>
-                          <strong>
-                            {t('Вывод')} {selectedPin.number}
-                          </strong>
+                </div>
+                {contact && (
+                  <div className="pin-contact-meta">
+                    {!manual && !cstOnly && (
+                      <details className="pin-electrical">
+                        <summary>{t('Параметры контакта')}</summary>
+                        <div className="pin-electrical-controls">
+                          <label className="pin-edit-field">
+                            <span>{t('Подтяжка')}</span>
+                            <select
+                              value={pull}
+                              aria-label={t('Подтяжка входа')}
+                              disabled={busy}
+                              onChange={(event) => {
+                                setSelected(current.name);
+                                setDraft({
+                                  signal: current.name,
+                                  pin: contact.number,
+                                  pull: event.target.value as PullMode,
+                                  pullEdited: true,
+                                });
+                                setFeedback(undefined);
+                              }}
+                            >
+                              <option value="NONE">{t('Нет')}</option>
+                              <option value="UP">{t('К 1 (UP)')}</option>
+                              <option value="DOWN">{t('К 0 (DOWN)')}</option>
+                            </select>
+                          </label>
                           <span>
                             {[
-                              selectedPin.io ?? t('служебный'),
-                              selectedPin.bank !== undefined ? `Bank ${selectedPin.bank}` : '',
-                              partForPin(selectedPin.number)?.caption ?? '',
-                              pin && signalOfPin(pin) ? `→ ${signalOfPin(pin)}` : t('свободен'),
+                              contact.io,
+                              contact.bank !== undefined ? `Bank ${contact.bank}` : '',
+                              'LVCMOS33',
                             ]
                               .filter(Boolean)
                               .join(' · ')}
                           </span>
-                        </>
-                      ) : (
-                        <span>{t('Коснитесь вывода на карте или листайте стрелками')}</span>
-                      )}
-                    </div>
+                          <button type="button" onClick={() => setInspected(contact.number)}>
+                            {t('О контакте')}
+                          </button>
+                        </div>
+                      </details>
+                    )}
+                    {cstOnly && (
+                      <button type="button" onClick={() => setInspected(contact.number)}>
+                        {t('О контакте')}
+                      </button>
+                    )}
                     <button
                       type="button"
-                      className="icon-button"
-                      aria-label={t('Следующий вывод')}
-                      onClick={() => nudge(1)}
+                      onClick={() => {
+                        setBank(null);
+                        setMapOpen(true);
+                        setMapFocus((previous) =>
+                          pinMapFocus(
+                            contact.number,
+                            mobile ? 1.9 : 1.35,
+                            Number(previous?.key ?? 0) + 1,
+                          ),
+                        );
+                        if (mobile)
+                          requestAnimationFrame(() =>
+                            mapPanel.current?.scrollIntoView({ block: 'start' }),
+                          );
+                      }}
                     >
-                      <ChevronRight size={20} aria-hidden="true" />
+                      {t('Показать на карте')}
                     </button>
-                  </div>
-                  {(conflict || error) && (
-                    <p className="pin-error" role="alert">
-                      {conflict || error}
-                    </p>
-                  )}
-                  {!conflict && !error && swapWith && (
-                    <p className="pin-swap" role="status">
-                      {t(
-                        'Вывод {pin} сейчас у сигнала {swapWith}. При назначении они поменяются местами.',
-                        { pin: pin ?? '', swapWith },
-                      )}
-                    </p>
-                  )}
-                  {message && !error && (
-                    <p className="pin-message" role="status">
-                      <Check size={15} aria-hidden="true" />
-                      {message}
-                    </p>
-                  )}
-                  <div className="pin-edit-actions">
-                    <button
-                      className="button primary"
-                      disabled={!current || !pin || !!conflict || busy}
-                      onClick={() => commit()}
-                    >
-                      <Check size={16} aria-hidden="true" />
-                      {t('Назначить')}
-                    </button>
-                    <button
-                      className="button subtle"
-                      disabled={!current || !signalAssignments(current.name).length || busy}
-                      onClick={() => commit(true)}
-                    >
-                      <X size={16} aria-hidden="true" />
-                      {t('Освободить')}
-                    </button>
-                  </div>
-                </div>
-              )}
-              <details className="pin-legend-fold">
-                <summary>{t('Цвета и обозначения')}</summary>
-                <div className="pin-legend" aria-label={t('Условные обозначения')}>
-                  <div>
-                    <strong>{t('Цвета контактов')}</strong>
-                    <ul>
-                      <li>
-                        <i className="pin-legend-free" />
-                        {t('Свободный контакт: цвет показывает банк')}
-                      </li>
-                      <li>
-                        <i className="pin-legend-assigned" />
-                        {t('Назначен: рядом подписан сигнал')}
-                      </li>
-                      <li>
-                        <i className="pin-legend-part" />
-                        {t('Подключён к детали платы (LED, кнопка, генератор, UART)')}
-                      </li>
-                      <li>
-                        <i className="pin-legend-reserved" />
-                        {t('Служебный: питание, JTAG, флеш. Назначать нельзя')}
-                      </li>
-                    </ul>
-                    <div className="pin-bank-swatches" aria-label={t('Цвета банков')}>
-                      {(
-                        [
-                          ['0–1', 'bank-a'],
-                          ['2', 'bank-b'],
-                          ['3', 'bank-c'],
-                          ['4–5', 'bank-d'],
-                          ['6–7', 'bank-e'],
-                        ] as const
-                      ).map(([name, tone]) => (
-                        <span key={name}>
-                          <i className={`pin-bank-chip ${tone}`} />
-                          {t('банк')} {name}
+                    {dirty && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDraft(null);
+                            setFeedback(undefined);
+                          }}
+                        >
+                          {t('Сбросить выбор')}
+                        </button>
+                        <span className="pin-write-target">
+                          {t('Запись в {file}', { file: fileName })}
                         </span>
-                      ))}
-                    </div>
+                      </>
+                    )}
                   </div>
-                  <div>
-                    <strong>{t('Что это значит')}</strong>
-                    <p>
-                      <b>{t('Банк')}</b>{' '}
-                      {t('— группа соседних контактов, у которых одно общее питание для сигналов.')}
-                    </p>
-                    <p>
-                      <b>LVCMOS33</b> {t('— обычный цифровой сигнал: 0 — это 0 В, 1 — это 3,3 В.')}
-                    </p>
-                  </div>
-                </div>
-              </details>
-            </section>
-          </div>
-          <footer className="pin-footer">
-            <span>
-              {t(
-                t(
-                  'Питание и JTAG недоступны для назначения. Дифференциальные пары редактируются в тексте .cst.',
-                ),
+                )}
+              </>
+            ) : (
+              <p className="pin-empty">{t('Выберите порт в списке, чтобы назначить вывод.')}</p>
+            )}
+            {feedbackText && (
+              <p
+                className={
+                  feedbackIsError ? 'pin-error' : holder && !feedback ? 'pin-swap' : 'pin-message'
+                }
+                role={feedbackIsError ? 'alert' : 'status'}
+              >
+                {feedbackText}
+              </p>
+            )}
+          </section>
+
+          <section className="pin-map-panel" ref={mapPanel} aria-label={t('Корпус и назначение')}>
+            <div className="pin-map-tools">
+              <div className="pin-map-title">
+                <h2>{t('Корпус QN88')}</h2>
+                <span>Tang Nano 20K</span>
+              </div>
+              {mobile && (
+                <button
+                  type="button"
+                  className="button subtle pin-map-toggle"
+                  aria-expanded={mapOpen}
+                  onClick={() => setMapOpen(!mapOpen)}
+                >
+                  {mapOpen ? t('Закрыть карту') : t('Открыть карту')}
+                </button>
               )}
-            </span>
-            <a
-              href="https://wiki.sipeed.com/hardware/en/tang/tang-nano-20k/nano-20k.html#Pin-diagram"
-              target="_blank"
-              rel="noreferrer"
-            >
-              {t('Схема платы')}
-            </a>
-          </footer>
-        </>
+              {(!mobile || mapOpen) && (
+                <label>
+                  {t('Банк')}
+                  <select
+                    aria-label={t('Фильтр I/O банка')}
+                    value={bank ?? ''}
+                    onChange={(event) =>
+                      setBank(event.target.value === '' ? null : Number(event.target.value))
+                    }
+                  >
+                    <option value="">{t('Все')}</option>
+                    {banks.map((value) => (
+                      <option key={value} value={value}>
+                        Bank {value}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            {(!mobile || mapOpen) && (
+              <>
+                <div className="pin-package-container">
+                  <PinPackageMap
+                    assignments={byPin}
+                    unmatchedOwners={unmatchedOwners}
+                    portsVerified={portsVerified}
+                    selectedPin={selectedPin}
+                    hasDraft={dirty}
+                    selectedSignal={current?.name}
+                    bank={bank}
+                    focus={mapFocus}
+                    onSelect={pickContact}
+                    onInspect={setInspected}
+                    mobile={mobile}
+                  />
+                </div>
+                <footer className="pin-map-footer">
+                  <span>
+                    <i className="pin-key-assigned" />
+                    {t('Назначен')}
+                  </span>
+                  {dirty && (
+                    <span>
+                      <i className="pin-key-draft" />
+                      {t('Черновик')}
+                    </span>
+                  )}
+                  {!!unmatchedOwners.size && (
+                    <span>
+                      <i className="pin-key-stale" />
+                      {portsVerified ? t('Устаревшая запись .cst') : t('Назначение из .cst')}
+                    </span>
+                  )}
+                  <span>
+                    <i className="pin-key-reserved" />
+                    {t('Служебный')}
+                  </span>
+                  <a
+                    href="https://wiki.sipeed.com/hardware/en/tang/tang-nano-20k/nano-20k.html#Pin-diagram"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {t('Схема выводов платы')}
+                  </a>
+                </footer>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+      {pickingSignal && (
+        <PinPickerSheet
+          signal={pickingSignal.name}
+          current={selectedPin}
+          choices={choices}
+          busy={busy}
+          onVerify={portsVerified ? undefined : onSynthesize}
+          onPick={(number) => {
+            pickContact(number);
+            setPicking(null);
+          }}
+          onClose={() => setPicking(null)}
+        />
+      )}
+      {inspectedPin && (
+        <Dialog
+          className="dialog pin-explain-dialog"
+          title={t('Что написано у вывода {number}', { number: inspectedPin.number })}
+          onClose={() => setInspected(null)}
+        >
+          <dl>
+            {explainPin(
+              inspectedPin,
+              partForPin(inspectedPin.number)?.caption ?? '',
+              byPin.get(inspectedPin.number)?.join(', '),
+            ).map((item) => (
+              <div key={item.term}>
+                <dt>{item.term}</dt>
+                <dd>{item.text}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="dialog-actions">
+            <button type="button" className="button subtle" onClick={() => setInspected(null)}>
+              <X size={14} aria-hidden="true" />
+              {t('Закрыть')}
+            </button>
+          </div>
+        </Dialog>
       )}
     </section>
   );

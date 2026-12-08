@@ -673,7 +673,12 @@
 @media (max-width: 600px) {
   .waveform-viewer {
     --wave-label-width: 128px;
-    --wave-value-width: 66px;
+    /* Wide enough for «На курсоре» on one line. */
+    --wave-value-width: 74px;
+  }
+  .waveform-value-heading {
+    white-space: nowrap;
+    overflow: hidden;
   }
   .waveform-toolbar {
     padding-left: 6px;

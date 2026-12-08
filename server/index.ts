@@ -21,6 +21,7 @@ import { workspace, dataDirectory } from './paths';
 import { DebuggerBackupStore, createDebuggerBackupRouter } from './debugger-backup-store';
 import { SyntaxManager } from './syntax';
 import { LabManager } from './lab';
+import { staticFiles } from './static-files';
 import { AccountStore, createAccountsRouter, ensureTeacher, resolveAccountsFile } from './accounts';
 
 const DEVELOPMENT_ORIGINS = new Set(['http://127.0.0.1:5173', 'http://localhost:5173']);
@@ -350,11 +351,16 @@ export function createApp(
     response.status(404).json({ error: 'Маршрут API не найден.' }),
   );
   if (production) {
-    app.use(express.static(path.join(workspace, 'dist')));
+    const dist = path.join(workspace, 'dist');
+    app.use(staticFiles(dist));
+    // The page names the scripts of the current build by their hashes: it must be asked for anew.
     app.get('/{*path}', (_request, response) =>
-      // `root` keeps the dotfile check relative to dist: an install path such as
-      // C:\Users\name\.apps\yosis must not turn every deep link into 404.
-      response.sendFile('index.html', { root: path.join(workspace, 'dist') }),
+      response.sendFile('index.html', {
+        // `root` keeps the dotfile check relative to dist: an install path such as
+        // C:\Users\name\.apps\yosis must not turn every deep link into 404.
+        root: dist,
+        headers: { 'Cache-Control': 'no-cache' },
+      }),
     );
   }
   const errors: ErrorRequestHandler = (error, _request, response, _next) => {
@@ -405,14 +411,21 @@ export async function startServer(signal?: AbortSignal) {
     path.join(dataDirectory, '.saylinx-builds'),
     allowsLocalQuartus(host, options),
   );
-  if (process.env.YOSIS_PREWARM !== '0') {
-    manager.prewarm();
-  }
   void Promise.all([manager.prune(), simulations.prune(), physical.prune(), saylinx.prune()]).catch(
     (error) => console.error('Не удалось очистить завершённые задания:', error),
   );
   const app = createApp(manager, production, simulations, physical, options, accounts, saylinx);
-  if (process.env.YOSIS_PREWARM !== '0') app.locals.prewarm();
+  if (process.env.YOSIS_PREWARM !== '0') {
+    // The first page asks at once whether the tools work: probe them now, while nobody is waiting.
+    const checked = Promise.all([manager.health(), simulations.health(), physical.health()]);
+    // The probes and the warm-up workers load the same WebAssembly. The probes go first, so the
+    // answer is not stuck behind nine warming workers; the pools follow as soon as it is out,
+    // two seconds later at most.
+    const cap = new Promise((done) => {
+      setTimeout(done, 2000).unref();
+    });
+    void Promise.race([checked, cap]).then(warmPools, warmPools);
+  }
   const server = app.listen(port, host, (error?: Error) => {
     if (error) {
       console.error(`Не удалось запустить API на порту ${port}: ${error.message}`);
@@ -430,6 +443,12 @@ export async function startServer(signal?: AbortSignal) {
     if (process.send && process.connected) process.send('ready');
   });
   let stopping: Promise<void> | undefined;
+  function warmPools() {
+    // A server that could not listen is closing: workers started now would outlive it.
+    if (stopping) return;
+    manager.prewarm();
+    app.locals.prewarm();
+  }
   const stop = () => {
     if (stopping) return stopping;
     stopping = (async () => {

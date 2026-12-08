@@ -383,6 +383,23 @@ export function downloadText(filename: string, text: string, mime = 'application
   downloadBlob(filename, new Blob([text], { type: mime }));
 }
 
+/** Opening a saved project changes the selection, even when its files have not been edited. */
+export async function getResumeProject(): Promise<ProjectSummary | undefined> {
+  return withDatabase(async (database) => {
+    const transaction = database.transaction(['summaries', 'meta'], 'readonly');
+    const done = transactionDone(transaction);
+    const summaries = transaction.objectStore('summaries');
+    const current = (await idbRequest(transaction.objectStore('meta').get('current'))) as
+      string | undefined;
+    const selected = current
+      ? await idbRequest<ProjectSummary | undefined>(summaries.get(current))
+      : undefined;
+    const projects = selected ? [] : await idbRequest<ProjectSummary[]>(summaries.getAll());
+    await done;
+    return selected ?? projects.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  });
+}
+
 export function downloadBlob(filename: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

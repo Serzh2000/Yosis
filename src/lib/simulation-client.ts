@@ -16,7 +16,7 @@ function pause(signal: AbortSignal): Promise<void> {
     const timer = setTimeout(() => {
       signal.removeEventListener('abort', abort);
       resolve();
-    }, 450);
+    }, 300);
     signal.addEventListener('abort', abort, { once: true });
   });
 }

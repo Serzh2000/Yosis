@@ -167,9 +167,15 @@ export function ProjectFiles(props: ProjectFilesProps) {
       </div>
       {props.children}
       <div className="sidebar-bottom">
-        <Cpu size={21} />
-        <strong>{boards[props.project.board].name}</strong>
-        <code>{props.project.board === 'saylinx' ? boards.saylinx.device : 'GW2A-18C'}</code>
+        <div className="project-board-head">
+          <span className="project-board-icon" aria-hidden="true">
+            <Cpu size={16} />
+          </span>
+          <div>
+            <strong>{boards[props.project.board].name}</strong>
+            <code>{props.project.board === 'saylinx' ? boards.saylinx.device : 'GW2A-18C'}</code>
+          </div>
+        </div>
         <p>
           {props.project.board === 'saylinx'
             ? t('.v и .sv — код, .qsf — выводы, .sdc — временные ограничения.')

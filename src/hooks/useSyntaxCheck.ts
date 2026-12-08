@@ -36,6 +36,7 @@ export function useSyntaxCheck(project: Project, enabled: boolean, synthesisBusy
       return () => controller.abort();
     }
     setState('waiting');
+    // Long enough to let a burst of typing finish, short enough to feel like the editor noticed.
     const timer = window.setTimeout(() => {
       setState('checking');
       void request<{ diagnostics: Diagnostic[]; error?: string }>('/api/syntax', {
@@ -62,7 +63,7 @@ export function useSyntaxCheck(project: Project, enabled: boolean, synthesisBusy
         .catch(() => {
           if (!controller.signal.aborted && run === generation.current) setState('unavailable');
         });
-    }, 1400);
+    }, 400);
     return () => {
       controller.abort();
       clearTimeout(timer);

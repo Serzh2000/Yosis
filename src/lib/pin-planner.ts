@@ -1,5 +1,6 @@
 import { validateProject } from '../../shared/project-validation';
 import type { Project, YosysNetlist } from '../../shared/types';
+import { expandPortDeclarations, parsePortDeclarations } from '../../shared/verilog-ports';
 import { boardPorts, portBitName } from './virtual-board';
 import packageData from './tangnano20k-pins.json';
 import { t } from './i18n';
@@ -70,6 +71,17 @@ export function plannerSignals(project: Project, rtl?: YosysNetlist): PlannerSig
   );
 }
 
+/** Match Yosys's scalar name for zero-based one-bit ports before synthesis as well. */
+export function plannerSourceSignals(project: Project): PlannerSignal[] | null {
+  const ports = parsePortDeclarations(project);
+  if (!ports) return null;
+  return expandPortDeclarations(
+    ports.map((port) =>
+      port.range?.width === 1 && port.range.low === 0 ? { ...port, range: null } : port,
+    ),
+  );
+}
+
 /** CST changes don't change the ports; HDL edits must be analysed again. */
 export function hasSameHdlSources(project: Project, snapshot: string): boolean {
   try {
@@ -97,15 +109,20 @@ export interface CstDirective {
   start: number;
   end: number;
 }
+const cstTokens = /"(?:\\.|[^"\\])*"|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g;
+
 /** Mask comments without changing offsets, including comments between command tokens. */
+function maskCstComments(content: string): string {
+  return content.replace(cstTokens, (token) =>
+    token.startsWith('"') ? token : token.replace(/[^\r\n]/g, ' '),
+  );
+}
+
 export function readCst(project: Project): CstDirective[] {
   return project.files
     .filter((file) => file.name.endsWith('.cst'))
     .flatMap((file) => {
-      const source = file.content.replace(
-        /"(?:\\.|[^"\\])*"|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g,
-        (token) => (token.startsWith('"') ? token : token.replace(/[^\r\n]/g, ' ')),
-      );
+      const source = maskCstComments(file.content);
       return [...source.matchAll(/\b(IO_LOC|IO_PORT|CLOCK_LOC)\s+"([^"\r\n]+)"\s+([^;]+);/gi)].map(
         (match) => ({
           kind: match[1].toUpperCase() as CstDirective['kind'],
@@ -130,12 +147,15 @@ export function assignedPins(directives: CstDirective[]): number[] {
         .filter(Number.isInteger),
     );
 }
-export function pinCompatibility(signal: PlannerSignal, pin: PackagePin): string | null {
+export function pinCompatibility(
+  signal: PlannerSignal | undefined,
+  pin: PackagePin,
+): string | null {
   if (pin.reserved)
     return t('Вывод {number} занят питанием, конфигурацией или программатором платы.', {
       number: pin.number,
     });
-  if (pin.direction && pin.direction !== signal.direction)
+  if (signal && pin.direction && pin.direction !== signal.direction)
     return t('Вывод {number}: {label}. Здесь нужен {kind} схемы.', {
       number: pin.number,
       label: pin.label,
@@ -144,10 +164,13 @@ export function pinCompatibility(signal: PlannerSignal, pin: PackagePin): string
   return null;
 }
 
-export interface PinEdit {
+interface CstPinEdit {
   signal: string;
   pin: number | null;
   file: string;
+}
+
+export interface PinEdit extends CstPinEdit {
   pull: 'NONE' | 'UP' | 'DOWN';
 }
 function properties(directives: CstDirective[], signal: string): Map<string, string> {
@@ -187,36 +210,152 @@ export function readPinProperties(
   }
 }
 
+/** Gowin accepts the scalar port x in the .cst as either x or x[0]. */
+export function constraintPort(name: string, signals: ReadonlyMap<string, PlannerSignal>) {
+  return signals.get(name) ?? (name.endsWith('[0]') ? signals.get(name.slice(0, -3)) : undefined);
+}
+
+function removePinDirectives(
+  project: Project,
+  directives: CstDirective[],
+  signal: string,
+  kinds: CstDirective['kind'][],
+) {
+  return project.files.map((file) => {
+    let content = file.content;
+    for (const command of directives
+      .filter(
+        (value) =>
+          value.file === file.name && value.signal === signal && kinds.includes(value.kind),
+      )
+      .sort((a, b) => b.start - a.start)) {
+      const segment = content.slice(command.start, command.end);
+      const newline = segment.includes('\r\n') ? '\r\n' : '\n';
+      const comments = [...segment.matchAll(cstTokens)]
+        .map((match) => match[0])
+        .filter((token) => !token.startsWith('"'));
+      const retained = comments.join(newline) + (comments.at(-1)?.startsWith('//') ? newline : '');
+      let start = command.start,
+        end = command.end;
+      const lineStart = content.lastIndexOf('\n', start - 1) + 1;
+      const lineEnd = content.indexOf('\n', end);
+      const remaining =
+        content.slice(lineStart, start) +
+        content.slice(end, lineEnd < 0 ? content.length : lineEnd);
+      if (!retained && !remaining.trim()) {
+        start = lineStart;
+        end = lineEnd < 0 ? content.length : lineEnd + 1;
+      }
+      content = content.slice(0, start) + retained + content.slice(end);
+    }
+    return { ...file, content };
+  });
+}
+
+function assertPinTarget(
+  directives: CstDirective[],
+  signal: string,
+  number: number,
+  port?: PlannerSignal,
+) {
+  const pin = packagePins.find((value) => value.number === number);
+  if (!pin) throw new Error(t('Такого вывода нет у QN88.'));
+  const incompatible = pinCompatibility(port, pin);
+  if (incompatible) throw new Error(incompatible);
+  const occupied = directives.find(
+    (value) =>
+      value.kind === 'IO_LOC' && value.signal !== signal && assignedPins([value]).includes(number),
+  );
+  if (occupied)
+    throw new Error(
+      t('Вывод {pin} уже назначен сигналу {signal} ({file}:{line}).', {
+        pin: number,
+        signal: occupied.signal,
+        file: occupied.file,
+        line: occupied.line,
+      }),
+    );
+}
+
+/** Edit the stored IO_LOC for a name known only from the constraint files. */
+export function applyCstPinEdit(project: Project, edit: CstPinEdit): Project {
+  const { signal, pin, file: destination } = edit;
+  if (/["\r\n\\]/.test(signal))
+    throw new Error(t('Это имя порта требует ручного назначения в .cst.'));
+  if (!/\.cst$/i.test(destination)) throw new Error(t('Выберите файл .cst.'));
+
+  const directives = readCst(project);
+  const locations = directives.filter((item) => item.kind === 'IO_LOC' && item.signal === signal);
+  if (locations.length > 1) throw new Error(t('{signal}: несколько IO_LOC.', { signal }));
+  const [location] = locations;
+  if (location && !/^\d+$/.test(location.value))
+    throw new Error(t('Парное или символьное назначение редактируйте в тексте .cst.'));
+  if (!location && !directives.some((item) => item.kind === 'IO_PORT' && item.signal === signal))
+    throw new Error(t('В .cst нет записи для {signal}.', { signal }));
+  if (pin !== null) assertPinTarget(directives, signal, pin);
+
+  if (pin !== null && location?.file === destination) {
+    const files = project.files.map((file) => {
+      if (file.name !== destination) return file;
+      const command = file.content.slice(location.start, location.end);
+      const number = /\d+(?=\s*;$)/.exec(maskCstComments(command));
+      if (!number) throw new Error(t('Проверьте назначение вывода {pin} в тексте .cst.', { pin }));
+      const start = location.start + number.index;
+      const end = start + number[0].length;
+      return { ...file, content: file.content.slice(0, start) + pin + file.content.slice(end) };
+    });
+    return validateProject({ ...project, files });
+  }
+
+  const files = removePinDirectives(project, directives, signal, ['IO_LOC']);
+  if (pin !== null) {
+    let file = files.find((item) => item.name === destination);
+    if (!file) {
+      file = { name: destination, content: '' };
+      files.push(file);
+    }
+    const newline = file.content.includes('\r\n') ? '\r\n' : '\n';
+    if (file.content && !file.content.endsWith('\n')) file.content += newline;
+    file.content += `IO_LOC "${signal}" ${pin};${newline}`;
+  }
+  return validateProject({ ...project, files });
+}
+
+/** Removes a single-pin record for a name absent from the synthesized top-level ports. */
+export function removeObsoletePinAssignment(
+  project: Project,
+  verifiedSignals: PlannerSignal[],
+  signal: string,
+  pin: number,
+): Project {
+  const directives = readCst(project);
+  const locations = directives.filter((item) => item.kind === 'IO_LOC' && item.signal === signal);
+  if (
+    constraintPort(signal, new Map(verifiedSignals.map((item) => [item.name, item]))) ||
+    locations.length !== 1 ||
+    !/^\d+$/.test(locations[0].value) ||
+    Number(locations[0].value) !== pin
+  ) {
+    throw new Error(t('Проверьте назначение вывода {pin} в тексте .cst.', { pin }));
+  }
+  const standard = properties(directives, signal).get('IO_TYPE');
+  if (standard && !/^LVCMOS33$/i.test(standard)) {
+    throw new Error(t('Проверьте назначение вывода {pin} в тексте .cst.', { pin }));
+  }
+  const files = removePinDirectives(project, directives, signal, ['IO_LOC', 'IO_PORT']);
+  return validateProject({ ...project, files });
+}
+
 /** Patch only this signal's commands; all other constraints and comments survive. */
 export function applyPinEdit(project: Project, signals: PlannerSignal[], edit: PinEdit): Project {
-  const signal = signals.find((value) => value.name === edit.signal);
+  const signal = constraintPort(edit.signal, new Map(signals.map((item) => [item.name, item])));
   if (!signal) throw new Error(t('Сигнал отсутствует в свежем верхнем модуле. Обновите порты.'));
   if (/["\r\n\\]/.test(edit.signal))
     throw new Error(t('Это имя порта требует ручного назначения в .cst.'));
   if (!/\.cst$/i.test(edit.file)) throw new Error(t('Выберите файл .cst.'));
   if (!['NONE', 'UP', 'DOWN'].includes(edit.pull)) throw new Error(t('Неизвестная подтяжка.'));
   const directives = readCst(project);
-  if (edit.pin !== null) {
-    const pin = packagePins.find((value) => value.number === edit.pin);
-    if (!pin) throw new Error(t('Такого вывода нет у QN88.'));
-    const incompatible = pinCompatibility(signal, pin);
-    if (incompatible) throw new Error(incompatible);
-    const occupied = directives.find(
-      (value) =>
-        value.kind === 'IO_LOC' &&
-        value.signal !== edit.signal &&
-        assignedPins([value]).includes(edit.pin!),
-    );
-    if (occupied)
-      throw new Error(
-        t('Вывод {pin} уже назначен сигналу {signal} ({file}:{line}).', {
-          pin: edit.pin,
-          signal: occupied.signal,
-          file: occupied.file,
-          line: occupied.line,
-        }),
-      );
-  }
+  if (edit.pin !== null) assertPinTarget(directives, edit.signal, edit.pin, signal);
   const attributes = properties(directives, edit.signal);
   if (attributes.has('IO_TYPE') && !/^LVCMOS33$/i.test(attributes.get('IO_TYPE')!))
     throw new Error(
@@ -234,36 +373,9 @@ export function applyPinEdit(project: Project, signals: PlannerSignal[], edit: P
     throw new Error(t('Парное или символьное назначение редактируйте в тексте .cst.'));
   attributes.set('IO_TYPE', 'LVCMOS33');
   attributes.set('PULL_MODE', edit.pull);
-  const replaceKinds = edit.pin === null ? ['IO_LOC'] : ['IO_LOC', 'IO_PORT'];
-  const files = project.files.map((file) => {
-    let content = file.content;
-    for (const command of directives
-      .filter(
-        (value) =>
-          value.file === file.name &&
-          value.signal === edit.signal &&
-          replaceKinds.includes(value.kind),
-      )
-      .sort((a, b) => b.start - a.start)) {
-      const segment = content.slice(command.start, command.end);
-      const comments = [...segment.matchAll(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g)]
-        .map((match) => match[0])
-        .join('\n');
-      let start = command.start,
-        end = command.end;
-      const lineStart = content.lastIndexOf('\n', start - 1) + 1;
-      const lineEnd = content.indexOf('\n', end);
-      const remaining =
-        content.slice(lineStart, start) +
-        content.slice(end, lineEnd < 0 ? content.length : lineEnd);
-      if (!comments && !remaining.trim()) {
-        start = lineStart;
-        end = lineEnd < 0 ? content.length : lineEnd + 1;
-      }
-      content = content.slice(0, start) + comments + content.slice(end);
-    }
-    return { ...file, content };
-  });
+  const replaceKinds: CstDirective['kind'][] =
+    edit.pin === null ? ['IO_LOC'] : ['IO_LOC', 'IO_PORT'];
+  const files = removePinDirectives(project, directives, edit.signal, replaceKinds);
   if (edit.pin !== null) {
     let file = files.find((value) => value.name === edit.file);
     if (!file) {
@@ -286,14 +398,16 @@ export function applyPinEdit(project: Project, signals: PlannerSignal[], edit: P
 
 export function plannerIssues(project: Project, signals: PlannerSignal[]): string[] {
   const directives = readCst(project).filter((value) => value.kind === 'IO_LOC'),
+    signalIndex = new Map(signals.map((item) => [item.name, item])),
     seenSignals = new Set<string>(),
     usedPins = new Map<number, string>(),
     issues: string[] = [];
   for (const assignment of directives) {
-    if (seenSignals.has(assignment.signal))
+    const signal = constraintPort(assignment.signal, signalIndex);
+    const name = signal?.name ?? assignment.signal;
+    if (seenSignals.has(name))
       issues.push(t('{signal}: несколько IO_LOC.', { signal: assignment.signal }));
-    seenSignals.add(assignment.signal);
-    const signal = signals.find((value) => value.name === assignment.signal);
+    seenSignals.add(name);
     if (!signal)
       issues.push(t('{signal}: нет такого порта в верхнем модуле.', { signal: assignment.signal }));
     const pins = assignedPins([assignment]);

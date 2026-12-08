@@ -1264,6 +1264,13 @@ kbd {
   height: 2px;
   background: var(--accent);
 }
+/* On a narrow phone the tab shrinks; its label is cut with an ellipsis, never folded. */
+.log-tab-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .diagnostic-count {
   padding: 1px 5px;
   font-size: 12px;
@@ -1510,9 +1517,6 @@ kbd {
   color: var(--accent-text);
   border-color: var(--accent);
 }
-.project-library-dialog {
-  width: 520px;
-}
 .saved-project-list {
   display: flex;
   flex-direction: column;
@@ -1521,61 +1525,140 @@ kbd {
   max-height: 330px;
   overflow: auto;
 }
-.saved-project-list > button {
-  display: flex;
+.saved-project-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 13px;
-  width: 100%;
-  padding: 13px 12px;
-  text-align: left;
-  background: var(--canvas);
+  gap: 4px;
+  padding: 5px;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: 8px;
+  background: var(--canvas);
 }
-.saved-project-list > button:hover {
-  background: var(--accent-soft);
+.saved-project-row[data-current] {
   border-color: var(--accent);
 }
-.saved-project-list > button > svg {
-  color: var(--accent);
+.saved-project-row > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 10px;
+  text-align: left;
+  border-radius: 5px;
 }
-.saved-project-list span {
+.saved-project-row > button:first-child:enabled:hover {
+  background: var(--accent-soft);
+}
+.saved-project-row > button:first-child > svg {
+  flex: none;
+  color: var(--accent-strong);
+}
+.saved-project-row > button:first-child > span {
   flex: 1;
+  min-width: 0;
 }
-.saved-project-list strong {
+.saved-project-row strong,
+.saved-project-row small {
   display: block;
-  font-size: 13px;
-  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.saved-project-list small {
-  display: block;
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 5px;
+.saved-project-row strong {
+  font-size: 14px;
+  font-weight: 600;
 }
-.guide-dialog {
-  width: 580px;
-}
-.guide-dialog ol {
-  padding-left: 21px;
+.saved-project-row small {
   font-size: 12px;
   color: var(--text-soft);
-  line-height: 1.85;
+  margin-top: 3px;
+}
+.saved-project-actions {
+  display: flex;
+  gap: 2px;
+  padding-inline-end: 2px;
+}
+.saved-project-actions > .icon-button {
+  width: 36px;
+  height: 36px;
+}
+@media (max-width: 480px), (pointer: coarse) {
+  .saved-project-actions > .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+  .saved-project-row > button:first-child {
+    gap: 7px;
+    padding-inline: 5px;
+  }
+  .saved-project-row > button:first-child > svg {
+    width: 16px;
+  }
+}
+@media (max-width: 360px) {
+  .saved-project-row > button:first-child > svg:first-child {
+    display: none;
+  }
+}
+.guide-dialog {
+  width: 600px;
+}
+/* The route in six steps, each with its own mark, as in the lab's "how to". */
+.guide-steps {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-soft);
 }
 .guide-dialog li {
-  margin-bottom: 13px;
-  padding-left: 3px;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.guide-dialog li:first-child {
+  padding-top: 0;
+}
+.guide-dialog li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.guide-step-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .guide-dialog strong {
   color: var(--text);
-  font-weight: 550;
+  font-weight: 600;
+}
+.guide-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-top: 20px;
 }
 .guide-shortcuts {
   display: flex;
-  gap: 20px;
+  flex-wrap: wrap;
+  gap: 6px 16px;
   font-size: 12px;
   color: var(--muted);
-  margin: 22px 0;
 }
 .guide-shortcuts kbd {
   padding: 3px 6px;
@@ -2031,6 +2114,37 @@ kbd {
 }
 .project-files .sidebar-bottom {
   margin-top: 28px;
+  margin-bottom: 16px;
+}
+/* The board reads as one card: a tile, then the name over the chip. */
+.project-board-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.project-board-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.project-board-head strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.project-board-head code {
+  font-feature-settings: normal;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.project-files .sidebar-bottom p {
+  line-height: 1.6;
+  margin-top: 12px;
 }
 .project-files .panel-label {
   padding: 15px 12px 12px;

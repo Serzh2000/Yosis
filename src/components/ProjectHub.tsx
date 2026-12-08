@@ -1,37 +1,39 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  BookOpen,
+  ArrowLeft,
+  ChevronRight,
   CircuitBoard,
+  CloudUpload,
   Download,
+  FileCode2,
   Folder,
+  FolderOpen,
   Link2,
   Plus,
   Save,
-  Upload,
   X,
-  CloudUpload,
-  FolderOpen,
 } from 'lucide-react';
 import type { BuildResult, Project } from '../../shared/types';
 import { downloadText, type ProjectSummary } from '../lib/projects';
 import { Dialog } from './Dialog';
 import { ExamplesDialog } from './ExamplesDialog';
+import { ProjectCreateChoices } from './ProjectCreateChoices';
 import { ProjectLibraryDialog } from './ProjectLibraryDialog';
 import { ProjectWizard } from './ProjectWizard';
-import { examples } from '../lib/examples';
 import { boards } from '../../shared/boards';
 import './project-hub.css';
 import { t } from '../lib/i18n';
 
+export type ProjectHubView = 'create' | 'examples' | 'library';
+
 export interface ProjectHubProps {
-  /** Saving projects and progress on the server lives with the other project actions. */
-  onServer?: () => void;
-  serverLabel?: string;
+  renderSync: (onBusyChange: (busy: boolean) => void) => ReactNode;
   project: Project;
   projects: ProjectSummary[];
   build: BuildResult | null;
   /** Сразу открыть мастер с этой заготовкой, например `schematic`. */
   initialStart?: string;
+  initialView?: ProjectHubView;
   buildFresh: boolean;
   onClose: () => void;
   onCreate: (project: Project) => Promise<void>;
@@ -47,34 +49,76 @@ export interface ProjectHubProps {
 
 /** One project window owns creation, examples, the library and current-project actions. */
 export function ProjectHub(props: ProjectHubProps) {
-  const [page, setPage] = useState<'create' | 'library' | 'current'>('create');
+  const [page, setPage] = useState<'create' | 'library' | 'current' | 'sync'>(
+    props.initialView === 'library' ? 'library' : 'create',
+  );
   const [start, setStart] = useState<string | null>(props.initialStart ?? null);
-  const [catalog, setCatalog] = useState(false);
+  const [catalog, setCatalog] = useState(props.initialView === 'examples');
   const [busy, setBusy] = useState(false);
-  const [name, setName] = useState(props.project.name);
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
-  const heading = useRef<HTMLHeadingElement>(null);
+  const [name, setName] = useState<string | null>(null);
+  // A report stays in the section whose button caused it, under that button.
+  const [report, setReport] = useState<{
+    section: 'save' | 'export';
+    text: string;
+    failed: boolean;
+  } | null>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const restoreFocus = useRef(false);
   const names = props.projects.map((project) => project.name);
   const exportName = props.project.name.replace(/[^A-Za-z0-9_-]/g, '_') || 'project';
+  useLayoutEffect(() => {
+    const pane = content.current;
+    if (!pane || !restoreFocus.current) return;
+    const heading = pane.querySelector<HTMLElement>(
+      '.project-hub-main:not([hidden]) h2, .project-hub-main:not([hidden]) h3',
+    );
+    // The server section arrives after the switch; the choice waits for its heading.
+    if (!heading && page === 'sync') return;
+    restoreFocus.current = false;
+    pane.scrollTo({ top: 0 });
+    heading?.setAttribute('tabindex', '-1');
+    (heading ?? pane).focus({ preventScroll: true });
+  });
   function navigate(next: typeof page) {
+    if (page === next) return;
+    restoreFocus.current = true;
     setPage(next);
-    setMessage('');
-    setError('');
-    heading.current?.focus();
+    setReport(null);
+    setName(null);
   }
-  async function run(action: () => Promise<void>, success: string) {
+  function chooseStart(next: string | null) {
+    restoreFocus.current = true;
+    setStart(next);
+  }
+  function showCatalog(visible: boolean) {
+    restoreFocus.current = true;
+    setCatalog(visible);
+  }
+  async function run(action: () => Promise<void>, success: string, section: 'save' | 'export') {
     setBusy(true);
-    setError('');
+    setReport(null);
     try {
       await action();
-      setMessage(success);
+      setReport({ section, text: success, failed: false });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('Не удалось выполнить действие.'));
+      setReport({
+        section,
+        text: cause instanceof Error ? cause.message : t('Не удалось выполнить действие.'),
+        failed: true,
+      });
     } finally {
       setBusy(false);
     }
   }
+  const reportOf = (section: 'save' | 'export') =>
+    report?.section === section && (
+      <p
+        className={report.failed ? 'dialog-error' : 'hub-message'}
+        role={report.failed ? 'alert' : 'status'}
+      >
+        {report.text}
+      </p>
+    );
   return (
     <Dialog
       className="project-hub"
@@ -83,252 +127,333 @@ export function ProjectHub(props: ProjectHubProps) {
       onClose={props.onClose}
       closeDisabled={busy}
       busy={busy}
-      initialFocus="[data-create-choice]"
+      initialFocus={
+        props.initialView === 'examples'
+          ? '.examples-search input'
+          : props.initialView === 'library' || props.initialStart
+            ? '[aria-pressed="true"]'
+            : '[data-create-choice]'
+      }
     >
       <header className="project-hub-heading">
-        <Folder size={22} />
-        <div>
-          <h2 id="project-hub-heading" ref={heading} tabIndex={-1}>
-            {t('Проекты')}
-          </h2>
-          <p>{t('Создайте своё устройство или продолжите сохранённое')}</p>
-        </div>
-        <nav className="project-hub-nav" aria-label={t('Разделы проектов')}>
-          {(
-            [
-              ['create', t('Создание'), Plus],
-              ['library', t('Мои проекты'), Folder],
-              ['current', t('Текущий проект'), Save],
-            ] as const
-          ).map(([id, label, Icon]) => (
-            <button
-              key={id}
-              aria-pressed={page === id}
-              disabled={busy}
-              onClick={() => navigate(id)}
-            >
-              <Icon size={15} />
-              {label}
-            </button>
-          ))}
-          {props.onServer && (
-            <button disabled={busy} onClick={props.onServer}>
-              <CloudUpload size={16} aria-hidden="true" />
-              {props.serverLabel ?? t('Синхронизация')}
-            </button>
-          )}
-        </nav>
+        <span className="project-hub-heading-icon">
+          <Folder size={19} aria-hidden="true" />
+        </span>
+        <h2 id="project-hub-heading">{t('Проекты')}</h2>
         <button
-          className="icon-button"
+          type="button"
+          className="button subtle project-hub-close"
           aria-label={t('Закрыть проекты')}
           disabled={busy}
           onClick={props.onClose}
         >
-          <X size={18} />
+          <ArrowLeft size={16} aria-hidden="true" />
+          <span>{t('Назад в студию')}</span>
+          <X size={19} aria-hidden="true" />
         </button>
       </header>
-      <div className="project-hub-content">
-        {page === 'create' &&
-          (start ? (
-            <ProjectWizard
-              key={start}
-              embedded
-              initialStart={start}
-              initialStep={1}
-              existingNames={names}
-              initialName={start === 'blank' ? undefined : `my-${start}`}
-              onBusyChange={setBusy}
-              onCreate={props.onCreate}
-              onClose={() => {
-                setStart(null);
-                heading.current?.focus();
-              }}
-            />
-          ) : catalog ? (
-            <ExamplesDialog
-              embedded
-              chooseLabel={t('Выбрать этот пример')}
-              onClose={() => setCatalog(false)}
-              onChoose={setStart}
-            />
-          ) : (
-            <section className="project-hub-start">
-              <h3>{t('С чего начнём?')}</h3>
-              <p>
-                {t(
-                  'Все варианты создают отдельный проект. Текущие исходники сохранятся в библиотеке.',
-                )}
-              </p>
-              <div className="project-hub-choices">
-                <button data-create-choice onClick={() => setStart('blank')}>
-                  <Plus size={28} />
-                  <strong>{t('С нуля')}</strong>
-                  <span>{t('Напишите Verilog и назначьте физические выводы платы.')}</span>
-                </button>
-                <button onClick={() => setStart('schematic')}>
-                  <CircuitBoard size={28} />
-                  <strong>{t('Из логических элементов')}</strong>
-                  <span>
-                    {t('Соберите схему на холсте. Приложение создаст Verilog для сборки.')}
-                  </span>
-                </button>
-                <button onClick={() => setCatalog(true)}>
-                  <BookOpen size={28} />
-                  <strong>{t('На основе примера')}</strong>
-                  <span>
-                    {t('{count} проектов с комментариями, заданиями и назначенными выводами.', {
-                      count: examples.length,
-                    })}
-                  </span>
-                </button>
-                <button onClick={() => setStart('saylinx')}>
-                  <CircuitBoard size={28} />
-                  <strong>{boards.saylinx.name}</strong>
-                  <span>{t('Проверка кнопок, светодиодов, зуммера и четырёх разрядов.')}</span>
-                </button>
-                <button
-                  onClick={() => {
+      <div className="project-hub-rail">
+        <nav className="project-hub-nav" aria-label={t('Разделы проектов')}>
+          {(
+            [
+              ['create', t('Создание'), Plus],
+              ['library', t('Мои проекты'), FolderOpen],
+              ['current', t('Текущий проект'), CircuitBoard],
+              ['sync', t('Синхронизация'), CloudUpload],
+            ] as const
+          ).map(([id, label, Icon]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={page === id}
+              disabled={busy}
+              onClick={() => navigate(id)}
+            >
+              <Icon size={18} aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="project-hub-open-project">
+          <small>{t('Открыт в студии')}</small>
+          <strong title={props.project.name}>{props.project.name}</strong>
+          <span>{boards[props.project.board].name}</span>
+        </div>
+      </div>
+      <div className="project-hub-content" ref={content} tabIndex={-1}>
+        {/* An open wizard stays mounted, so a walk to another section keeps its draft. */}
+        {(page === 'create' || !!start) && (
+          <div
+            className="project-hub-main"
+            hidden={page !== 'create'}
+            data-catalog={(page === 'create' && catalog && !start) || undefined}
+          >
+            {start ? (
+              <ProjectWizard
+                key={start}
+                embedded
+                initialStart={start}
+                initialStep={1}
+                existingNames={names}
+                initialName={start === 'blank' ? undefined : `my-${start}`}
+                onBusyChange={setBusy}
+                onCreate={props.onCreate}
+                onClose={() => chooseStart(null)}
+              />
+            ) : catalog ? (
+              <ExamplesDialog
+                embedded
+                chooseLabel={t('Выбрать этот пример')}
+                onClose={() => showCatalog(false)}
+                onChoose={chooseStart}
+              />
+            ) : (
+              <ProjectCreateChoices
+                onBlank={() => chooseStart('blank')}
+                onSchematic={() => chooseStart('schematic')}
+                onExamples={() => showCatalog(true)}
+                onSaylinx={() => chooseStart('saylinx')}
+                onImport={() => {
+                  props.onClose();
+                  props.onImport();
+                }}
+                onImportFolder={
+                  props.onImportFolder &&
+                  (() => {
                     props.onClose();
-                    props.onImport();
-                  }}
+                    props.onImportFolder?.();
+                  })
+                }
+              />
+            )}
+          </div>
+        )}
+        {page !== 'create' && (
+          <div className="project-hub-main">
+            {page === 'library' && (
+              <ProjectLibraryDialog
+                embedded
+                onBusyChange={setBusy}
+                projects={props.projects}
+                currentId={props.project.id}
+                onClose={props.onClose}
+                onOpen={props.onOpen}
+                onRename={props.onRename}
+                onDuplicate={props.onDuplicate}
+                onDelete={props.onDelete}
+                onImport={() => {
+                  props.onClose();
+                  props.onImport();
+                }}
+                onCreate={() => {
+                  setStart(null);
+                  setCatalog(false);
+                  navigate('create');
+                }}
+              />
+            )}
+            {page === 'current' && (
+              <section className="project-hub-current">
+                <h3 className="project-hub-title">{t('Текущий проект')}</h3>
+                <div className="project-hub-project">
+                  <div className="project-hub-project-name">
+                    <span className="project-hub-project-icon">
+                      <CircuitBoard size={24} aria-hidden="true" />
+                    </span>
+                    <strong>{props.project.name}</strong>
+                  </div>
+                  <dl>
+                    <div>
+                      <dt>{t('Плата')}</dt>
+                      <dd>{boards[props.project.board].name}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('Верхний модуль')}</dt>
+                      <dd>
+                        <code>{props.project.top}</code>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{t('Файлы')}</dt>
+                      <dd>{props.project.files.length}</dd>
+                    </div>
+                  </dl>
+                </div>
+                <section
+                  className="project-hub-project-section"
+                  aria-labelledby="project-save-heading"
                 >
-                  <Upload size={28} />
-                  <strong>{t('Импорт проекта')}</strong>
-                  <span>{t('Продолжите работу из сохранённого файла JSON.')}</span>
-                </button>
-                {props.onImportFolder && (
-                  <button
-                    onClick={() => {
-                      props.onClose();
-                      props.onImportFolder!();
+                  <h4 id="project-save-heading">{t('Сохранение проекта')}</h4>
+                  <form
+                    className="hub-rename"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (!name?.trim() || !props.project.id || name.trim() === props.project.name)
+                        return;
+                      const next = name.trim();
+                      const id = props.project.id;
+                      void run(
+                        async () => {
+                          await props.onRename(id, next);
+                          setName(null);
+                        },
+                        t('Название сохранено.'),
+                        'save',
+                      );
                     }}
                   >
-                    <FolderOpen size={28} />
-                    <strong>{t('Папка проекта Gowin')}</strong>
-                    <span>
-                      {t('Откройте папку с файлом .gprj или просто с файлами Verilog и .cst.')}
-                    </span>
-                  </button>
-                )}
-              </div>
-            </section>
-          ))}
-        {page === 'library' && (
-          <ProjectLibraryDialog
-            embedded
-            onBusyChange={setBusy}
-            projects={props.projects}
-            currentId={props.project.id}
-            onClose={props.onClose}
-            onOpen={props.onOpen}
-            onRename={props.onRename}
-            onDuplicate={props.onDuplicate}
-            onDelete={props.onDelete}
-            onImport={() => {
-              props.onClose();
-              props.onImport();
-            }}
-            onCreate={() => {
-              setStart(null);
-              setCatalog(false);
-              navigate('create');
-            }}
-          />
-        )}
-        {page === 'current' && (
-          <section className="project-hub-current">
-            <h3>{props.project.name}</h3>
-            <p>
-              {t('{count} файлов · верхний модуль', { count: props.project.files.length })}{' '}
-              <code>{props.project.top}</code> · {boards[props.project.board].name}
-            </p>
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void run(() => props.onRename(props.project.id!, name), t('Название сохранено.'));
-              }}
-            >
-              <label>
-                {t('Название проекта')}
-                <input
-                  required
-                  maxLength={100}
-                  value={name}
-                  disabled={busy}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </label>
-              <button type="submit" className="button subtle" disabled={busy}>
-                {t('Сохранить название')}
-              </button>
-            </form>
-            <div className="project-hub-actions">
-              <button
-                className="button subtle"
-                disabled={busy}
-                onClick={() => void run(props.onSave, t('Проект сохранён в браузере.'))}
-              >
-                <Save size={16} />
-                {t('Сохранить сейчас')}
-              </button>
-              <button
-                className="button subtle"
-                onClick={() =>
-                  downloadText(`${exportName}.json`, JSON.stringify(props.project, null, 2))
-                }
-              >
-                <Download size={16} />
-                {t('Экспорт проекта JSON')}
-              </button>
-              <button
-                className="button subtle"
-                onClick={() =>
-                  void run(
-                    () => navigator.clipboard.writeText(window.location.href),
-                    t('Ссылка скопирована. Для передачи исходников используйте экспорт проекта.'),
-                  )
-                }
-              >
-                <Link2 size={16} />
-                {t('Ссылка на вкладку')}
-              </button>
-              <button
-                className="button subtle"
-                disabled={!props.buildFresh || !props.build?.rtl}
-                onClick={() => downloadText('rtl.json', JSON.stringify(props.build?.rtl, null, 2))}
-              >
-                <Download size={16} />
-                {t('Нетлист RTL')}
-              </button>
-              <button
-                className="button subtle"
-                disabled={!props.buildFresh || !props.build?.technology}
-                onClick={() =>
-                  downloadText('technology.json', JSON.stringify(props.build?.technology, null, 2))
-                }
-              >
-                <Download size={16} />
-                {t('Нетлист Gowin')}
-              </button>
-            </div>
-            <p>
-              {t(
-                'Изменения сохраняются автоматически. Проекты этого браузера доступны в разделе «Мои проекты».',
-              )}
-            </p>
-          </section>
+                    <label htmlFor="project-rename-name">{t('Название проекта')}</label>
+                    <div className="hub-rename-row">
+                      <input
+                        id="project-rename-name"
+                        required
+                        maxLength={100}
+                        value={name ?? props.project.name}
+                        disabled={busy}
+                        onChange={(event) => setName(event.target.value)}
+                      />
+                      <button
+                        type="submit"
+                        className="button subtle"
+                        disabled={busy || !name?.trim() || name.trim() === props.project.name}
+                      >
+                        {t('Сохранить название')}
+                      </button>
+                    </div>
+                  </form>
+                  <div className="project-hub-autosave">
+                    <p>
+                      {t(
+                        'Изменения сохраняются автоматически. Проекты этого браузера доступны в разделе «Мои проекты».',
+                      )}
+                    </p>
+                    <button
+                      type="button"
+                      className="button subtle"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(props.onSave, t('Проект сохранён в браузере.'), 'save')
+                      }
+                    >
+                      <Save size={16} aria-hidden="true" />
+                      {t('Сохранить сейчас')}
+                    </button>
+                  </div>
+                  {reportOf('save')}
+                </section>
+                <section
+                  className="project-hub-project-section"
+                  aria-labelledby="project-export-heading"
+                >
+                  <h4 id="project-export-heading">{t('Экспорт и ссылки')}</h4>
+                  <div className="hub-actions">
+                    <button
+                      type="button"
+                      className="hub-action"
+                      aria-label={t('Экспорт проекта JSON')}
+                      disabled={busy}
+                      onClick={() =>
+                        downloadText(`${exportName}.json`, JSON.stringify(props.project, null, 2))
+                      }
+                    >
+                      <span className="hub-action-icon" aria-hidden="true">
+                        <Download size={17} />
+                      </span>
+                      <span className="hub-action-text">
+                        <strong>{t('Экспорт проекта JSON')}</strong>
+                        <small>
+                          {t('Исходники, назначения выводов и настройки в одном файле.')}
+                        </small>
+                      </span>
+                      <ChevronRight size={17} className="hub-action-arrow" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="hub-action"
+                      aria-label={t('Ссылка на вкладку')}
+                      disabled={busy}
+                      onClick={() =>
+                        void run(
+                          () => navigator.clipboard.writeText(window.location.href),
+                          t(
+                            'Ссылка скопирована. Для передачи исходников используйте экспорт проекта.',
+                          ),
+                          'export',
+                        )
+                      }
+                    >
+                      <span className="hub-action-icon" aria-hidden="true">
+                        <Link2 size={17} />
+                      </span>
+                      <span className="hub-action-text">
+                        <strong>{t('Ссылка на вкладку')}</strong>
+                        <small>{t('Копирует адрес открытой вкладки студии.')}</small>
+                      </span>
+                      <ChevronRight size={17} className="hub-action-arrow" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="hub-group">
+                    <p className="hub-group-title">
+                      <FileCode2 size={17} aria-hidden="true" />
+                      {t('Файлы синтеза')}
+                    </p>
+                    <div className="hub-actions">
+                      <button
+                        type="button"
+                        className="hub-action"
+                        aria-label={t('Нетлист RTL')}
+                        disabled={busy || !props.buildFresh || !props.build?.rtl}
+                        onClick={() =>
+                          downloadText('rtl.json', JSON.stringify(props.build?.rtl, null, 2))
+                        }
+                      >
+                        <span className="hub-action-icon" aria-hidden="true">
+                          <Download size={17} />
+                        </span>
+                        <span className="hub-action-text">
+                          <strong>{t('Нетлист RTL')}</strong>
+                          <small>
+                            {t('Схема из логических элементов и связей — результат синтеза.')}
+                          </small>
+                        </span>
+                        <ChevronRight size={17} className="hub-action-arrow" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="hub-action"
+                        aria-label={t('Нетлист Gowin')}
+                        disabled={busy || !props.buildFresh || !props.build?.technology}
+                        onClick={() =>
+                          downloadText(
+                            'technology.json',
+                            JSON.stringify(props.build?.technology, null, 2),
+                          )
+                        }
+                      >
+                        <span className="hub-action-icon" aria-hidden="true">
+                          <Download size={17} />
+                        </span>
+                        <span className="hub-action-text">
+                          <strong>{t('Нетлист Gowin')}</strong>
+                          <small>{t('Та же схема из элементов, которые есть в этой FPGA.')}</small>
+                        </span>
+                        <ChevronRight size={17} className="hub-action-arrow" aria-hidden="true" />
+                      </button>
+                    </div>
+                    {(!props.buildFresh || !props.build?.rtl) && (
+                      <small className="hub-note">
+                        {t('Файлы появятся после успешного синтеза этого проекта.')}
+                      </small>
+                    )}
+                  </div>
+                  {reportOf('export')}
+                </section>
+              </section>
+            )}
+            {page === 'sync' && props.renderSync(setBusy)}
+          </div>
         )}
       </div>
-      {message && (
-        <p className="hub-message" role="status">
-          {message}
-        </p>
-      )}
-      {error && (
-        <p className="dialog-error" role="alert">
-          {error}
-        </p>
-      )}
     </Dialog>
   );
 }

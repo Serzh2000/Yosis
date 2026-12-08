@@ -29,7 +29,7 @@ test('ports are described by the pupil’s signal names, most significant bit fi
 test('constants and unnamed wires are not shown as Yosys numbers', () => {
   assert.equal(describeBits(['1', '0', '0', '0'], nets), 'константа 0001');
   assert.equal(describeBits(['0', '0', '0'], nets), 'константа 0 (×3)');
-  assert.equal(describeBits([20, 21], nets), 'внутренний сигнал (2 бит)');
+  assert.equal(describeBits([20, 21], nets), 'внутренний сигнал (2 бита)');
   assert.equal(describeBits([10, 11, 'x'], nets), 'X, count[1:0]');
   assert.equal(describeBits([], nets), 'не подключено');
 });

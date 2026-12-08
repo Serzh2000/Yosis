@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react';
-import { Search, X } from 'lucide-react';
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Check, Circle, Link2, ScanLine, Search, TriangleAlert, X } from 'lucide-react';
 import { t } from '../lib/i18n';
+import { Dialog } from './Dialog';
+import './pin-picker.css';
 
 export interface PinChoice {
   number: number;
@@ -10,91 +12,228 @@ export interface PinChoice {
   role: string;
   /** The signal that holds the pin now, if another one does. */
   holder?: string;
+  status: 'current' | 'free' | 'occupied' | 'stale' | 'unverified' | 'multiple';
 }
 
-/**
- * Phone version of the pin drop-down: a sheet with a search box. Pins that the board gives a
- * name (LEDs, buttons, UART) come first, then free pins; taken pins say who holds them.
- */
+function pinStatus({ holder = '', status }: PinChoice) {
+  switch (status) {
+    case 'current':
+      return t('Текущий вывод');
+    case 'free':
+      return t('Свободен');
+    case 'occupied':
+      return t('Занят: {holder}', { holder });
+    case 'stale':
+      return t('Устарело: {holder}', { holder });
+    case 'unverified':
+      return t('Занят в .cst: {holder}', { holder });
+    case 'multiple':
+      return t('Несколько записей в .cst');
+  }
+}
+
+const statusIcons = {
+  current: Check,
+  free: Circle,
+  occupied: Link2,
+  stale: TriangleAlert,
+  unverified: TriangleAlert,
+  multiple: TriangleAlert,
+};
+
+/** Shared searchable picker. Frequently used board contacts precede generic free pins. */
 export function PinPickerSheet({
   signal,
   current,
   choices,
+  busy,
+  onVerify,
   onPick,
   onClose,
 }: {
   signal: string;
   current: number | null;
   choices: PinChoice[];
-  onPick: (number: number | null) => void;
+  busy: boolean;
+  onVerify?: () => void;
+  onPick: (number: number) => void;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState('');
+  const [freeOnly, setFreeOnly] = useState(false);
+  const search = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   const rows = useMemo(() => {
     const found = query.trim().toLowerCase();
-    const rank = (item: PinChoice) => (item.holder ? 2 : item.role ? 0 : 1);
+    const pinNumber = /^\d+$/.test(found) ? Number(found) : null;
+    const rank = (item: PinChoice) =>
+      item.status === 'current' ? 0 : item.role ? 1 : item.status === 'free' ? 2 : 3;
     return choices
-      .filter(
-        (item) =>
-          !found ||
-          `${item.number} ${item.label} ${item.role} ${item.holder ?? ''}`
-            .toLowerCase()
-            .includes(found),
-      )
+      .filter((item) => {
+        if (freeOnly && item.status !== 'free') return false;
+        if (pinNumber !== null) return item.number === pinNumber;
+        return `${item.number} ${item.label} ${item.role} ${item.holder ?? ''}`
+          .toLowerCase()
+          .includes(found);
+      })
       .sort((a, b) => rank(a) - rank(b) || a.number - b.number);
-  }, [choices, query]);
+  }, [choices, freeOnly, query]);
+
+  const verifyAvailable = !!onVerify && choices.some((item) => item.status === 'unverified');
+  const options = () => [
+    ...(list.current?.querySelectorAll<HTMLButtonElement>('button[data-pin]') ?? []),
+  ];
+
+  function changeQuery(value: string) {
+    setQuery(value);
+    if (list.current) list.current.scrollTop = 0;
+  }
+
+  function handleSearchKeys(event: KeyboardEvent<HTMLInputElement>) {
+    if (busy || event.nativeEvent.isComposing) return;
+    if (event.key === 'Enter' && rows.length === 1) {
+      event.preventDefault();
+      onPick(rows[0].number);
+    } else if (event.key === 'ArrowDown' && rows.length) {
+      event.preventDefault();
+      options()[0]?.focus();
+    }
+  }
+
+  function handleListKeys(event: KeyboardEvent<HTMLUListElement>) {
+    const target = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-pin]');
+    if (!target || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const buttons = options();
+    const active = buttons.indexOf(target);
+    const next =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? buttons.length - 1
+          : active + (event.key === 'ArrowUp' ? -1 : 1);
+    event.preventDefault();
+    if (next < 0) search.current?.focus();
+    else buttons[next]?.focus();
+  }
+
   return (
-    <>
-      <div className="pin-sheet-backdrop" onClick={onClose} aria-hidden="true" />
-      <div
-        className="pin-sheet"
-        role="dialog"
-        aria-label={t('Выберите вывод для {name}', { name: signal })}
+    <Dialog
+      className="dialog pin-picker"
+      backdropClassName="modal-backdrop pin-picker-backdrop"
+      title={t('Выберите вывод для {name}', { name: signal })}
+      initialFocus=".pin-picker-search input"
+      onClose={onClose}
+      busy={busy}
+    >
+      <button
+        type="button"
+        className="icon-button pin-picker-close"
+        aria-label={t('Закрыть')}
+        onClick={onClose}
       >
-        <div className="pin-sheet-head">
-          <strong>{t('Выберите вывод для {name}', { name: signal })}</strong>
-          <button type="button" className="icon-button" aria-label={t('Закрыть')} onClick={onClose}>
-            <X size={18} aria-hidden="true" />
+        <X size={18} aria-hidden="true" />
+      </button>
+      <div className="pin-picker-search">
+        <Search size={17} aria-hidden="true" />
+        <input
+          ref={search}
+          value={query}
+          onChange={(event) => changeQuery(event.target.value)}
+          placeholder={t('Номер, LED, S1, UART…')}
+          aria-label={t('Поиск вывода')}
+          onKeyDown={handleSearchKeys}
+        />
+        {!!query && (
+          <button
+            type="button"
+            className="pin-picker-clear"
+            aria-label={t('Очистить поиск')}
+            onClick={() => {
+              search.current?.focus();
+              changeQuery('');
+            }}
+          >
+            <X size={15} aria-hidden="true" />
           </button>
-        </div>
-        <label className="pin-sheet-search">
-          <Search size={16} aria-hidden="true" />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t('Номер, LED, S1, UART…')}
-            aria-label={t('Поиск вывода')}
-          />
-        </label>
-        <ul className="pin-sheet-list">
-          {current !== null && (
-            <li>
-              <button type="button" className="pin-sheet-free" onClick={() => onPick(null)}>
-                <X size={16} aria-hidden="true" />
-                {t('Снять вывод')}
-              </button>
-            </li>
-          )}
-          {rows.map((item) => (
-            <li key={item.number}>
-              <button
-                type="button"
-                className={item.number === current ? 'current' : ''}
-                aria-pressed={item.number === current}
-                onClick={() => onPick(item.number)}
-              >
-                <b>{item.number}</b>
-                <span>
-                  {item.role || item.label}
-                  {item.role ? <small>{item.label}</small> : null}
-                </span>
-                {item.holder && <em>{t('занят: {holder}', { holder: item.holder })}</em>}
-              </button>
-            </li>
-          ))}
-          {!rows.length && <li className="pin-sheet-empty">{t('Ничего не найдено')}</li>}
-        </ul>
+        )}
       </div>
-    </>
+      <div className="pin-picker-tools">
+        <button
+          type="button"
+          className="pin-picker-filter"
+          aria-pressed={freeOnly}
+          onClick={() => {
+            setFreeOnly(!freeOnly);
+            if (list.current) list.current.scrollTop = 0;
+          }}
+        >
+          <Circle size={12} aria-hidden="true" />
+          {t('Только свободные')}
+        </button>
+        {verifyAvailable && (
+          <button
+            type="button"
+            className="pin-picker-verify"
+            disabled={busy}
+            onClick={() => {
+              search.current?.focus();
+              onVerify?.();
+            }}
+          >
+            <ScanLine size={14} aria-hidden="true" />
+            {busy ? t('Читаем порты…') : t('Проверить порты')}
+          </button>
+        )}
+      </div>
+      {!!rows.length && (
+        <div className="pin-picker-columns" aria-hidden="true">
+          <span>{t('Вывод')}</span>
+          <span>{t('Состояние')}</span>
+        </div>
+      )}
+      {rows.length ? (
+        <ul ref={list} className="pin-picker-list" onKeyDown={handleListKeys}>
+          {rows.map((item) => {
+            const StatusIcon = statusIcons[item.status];
+            return (
+              <li key={item.number}>
+                <button
+                  type="button"
+                  data-pin={item.number}
+                  aria-pressed={item.number === current}
+                  disabled={busy}
+                  onClick={() => onPick(item.number)}
+                >
+                  <b>{item.number}</b>
+                  <span className="pin-picker-contact">
+                    {item.role || item.label}
+                    {item.role ? <small>{item.label}</small> : null}
+                  </span>
+                  <span className="pin-picker-status" data-pin-status={item.status}>
+                    <StatusIcon size={13} aria-hidden="true" />
+                    <span>{pinStatus(item)}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <div className="pin-picker-empty" role="status">
+          {freeOnly ? t('Нет свободных выводов по этому запросу.') : t('Ничего не найдено')}
+          {freeOnly && (
+            <button
+              type="button"
+              onClick={() => {
+                search.current?.focus();
+                setFreeOnly(false);
+              }}
+            >
+              {t('Показать все выводы')}
+            </button>
+          )}
+        </div>
+      )}
+    </Dialog>
   );
 }

@@ -1,5 +1,6 @@
 import type { Project } from '../../shared/types';
 import { t } from '../../shared/i18n';
+import { maskVerilogSource, moduleDeclarations } from './verilog-modules';
 
 /** One file of a folder the pupil picked: its path inside the folder and its text. */
 export interface FolderFile {
@@ -18,27 +19,33 @@ const withoutComments = (text: string) => text.replace(/\/\/[^\n]*|\/\*[\s\S]*?\
  * The top module of a set of sources: a module nothing else instantiates. A library file may
  * leave several such modules; the one with the largest design under it is the top.
  */
-export function guessTop(sources: string[]): string | undefined {
-  const text = sources.map(withoutComments).join('\n');
+export function guessTop(
+  sources: string[],
+  { uniqueRoot = false }: { uniqueRoot?: boolean } = {},
+): string | undefined {
+  const text = sources.map(maskVerilogSource).join('\n');
   const bodies = new Map<string, string>();
-  for (const match of text.matchAll(/\bmodule\s+([A-Za-z_]\w*)([\s\S]*?)\bendmodule\b/g))
-    bodies.set(match[1], match[2]);
+  const endmodule = /(?<![\w$\\])endmodule(?![\w$])/g;
+  for (const { name, start } of moduleDeclarations(text)) {
+    endmodule.lastIndex = start + name.length;
+    const end = endmodule.exec(text);
+    if (end) bodies.set(name, text.slice(start + name.length, end.index));
+  }
   const names = [...bodies.keys()];
   if (!names.length) return undefined;
+  const instance =
+    /(?<![\w$\\])\\?([A-Za-z_][\w$]*)(?![\w$])(?=\s*(?:#\s*\(|[A-Za-z_][\w$]*\s*[([]))/g;
   const children = new Map(
     names.map((name) => [
       name,
-      names.filter(
-        (other) =>
-          other !== name &&
-          new RegExp(`\\b${other}\\b\\s*(#\\s*\\(|[A-Za-z_]\\w*\\s*[(\\[])`).test(
-            bodies.get(name)!,
-          ),
-      ),
+      [...bodies.get(name)!.matchAll(instance)]
+        .map((match) => match[1])
+        .filter((other) => other !== name && bodies.has(other)),
     ]),
   );
   const used = new Set([...children.values()].flat());
   const roots = names.filter((name) => !used.has(name));
+  if (uniqueRoot) return roots.length === 1 ? roots[0] : undefined;
   const size = (name: string, seen = new Set<string>()): number => {
     if (seen.has(name)) return 0;
     seen.add(name);

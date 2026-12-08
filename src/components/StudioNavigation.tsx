@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEventHandler } from 'react';
 import {
   Activity,
+  BookOpen,
   ChevronDown,
   ChevronRight,
   CircuitBoard,
@@ -18,6 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useIsMobile } from '../hooks/useIsMobile';
+import { LEARN_ROOT } from '../learn/routes';
 import { getTabDestination } from '../lib/accessibility';
 import { localStore, STORAGE_KEYS } from '../lib/storage';
 import {
@@ -27,7 +29,7 @@ import {
   type WorkTab,
 } from '../lib/studio-tabs';
 import type { BoardId } from '../../shared/boards';
-import { t } from '../lib/i18n';
+import { countLabel, t, withUrlLanguage } from '../lib/i18n';
 
 export type { WorkspaceStatus };
 const tabIcons: Record<WorkTab, LucideIcon> = {
@@ -66,6 +68,7 @@ export interface StudioNavigationProps {
   tab: WorkTab;
   board?: BoardId;
   onChange: (tab: WorkTab) => void;
+  onLearn?: MouseEventHandler<HTMLAnchorElement>;
   fileManagerOpen: boolean;
   /** The file panel is only relevant on source-text tabs; the toggle keeps its slot either way. */
   filesAvailable?: boolean;
@@ -83,6 +86,7 @@ export function StudioNavigation({
   tab,
   board = 'tangnano20k',
   onChange,
+  onLearn,
   fileManagerOpen,
   filesAvailable = true,
   onToggleFiles,
@@ -96,6 +100,18 @@ export function StudioNavigation({
   const [opened, setOpened] = useState(savedOpen);
   useEffect(() => setMoreOpen(false), [tab, mobile]);
   const tabs = useRef<HTMLElement>(null);
+  const learnLink = (
+    <a
+      className="sh-tab sh-learn-link"
+      href={withUrlLanguage(LEARN_ROOT)}
+      aria-label={t('Учебник')}
+      title={t('Учебник Logra')}
+      onClick={onLearn}
+    >
+      <BookOpen size={18} aria-hidden="true" />
+      <span>{t('Учебник')}</span>
+    </a>
+  );
   const availableTabs = workspaceTabs.filter(
     (item) => boardSupportsTab(board, item.id) && (item.id !== 'design' || schematicAvailable),
   );
@@ -175,6 +191,7 @@ export function StudioNavigation({
         {moreOpen && (
           <div className="sh-sheet" role="dialog" aria-label={t('Ещё')}>
             <span className="sh-sheet-grip" aria-hidden="true" />
+            {learnLink}
             <div className="sh-sheet-tabs" role="tablist" aria-label={t('Рабочие вкладки')}>
               {rest.map((item) => tabButton(item.id, true))}
             </div>
@@ -221,6 +238,7 @@ export function StudioNavigation({
   }
   return (
     <div className="sh-nav">
+      {learnLink}
       <nav
         className="sh-tabs"
         aria-label={t('Рабочие вкладки')}
@@ -292,7 +310,11 @@ export function StudioNavigation({
                     <span>{item.label}</span>
                     {id === 'constraints' && constraintsCount > 0 && (
                       <small
-                        aria-label={t('{count} файлов ограничений', { count: constraintsCount })}
+                        aria-label={countLabel(constraintsCount, [
+                          'файл ограничений',
+                          'файла ограничений',
+                          'файлов ограничений',
+                        ])}
                       >
                         {constraintsCount}
                       </small>

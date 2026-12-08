@@ -1,0 +1,272 @@
+.server-sync-dialog {
+  width: min(780px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+}
+
+.server-sync {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+  container: server-sync / inline-size;
+}
+
+.server-sync h3,
+.server-sync h4,
+.server-sync p {
+  margin: 0;
+}
+
+/* Inside the project window the title takes the size of every section's title. */
+.server-sync h3,
+.server-sync-dialog > h2 {
+  color: var(--text);
+  font-size: var(--hub-title, 24.5px);
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.server-sync h3 {
+  margin-block-end: 4px;
+}
+
+.server-sync h4 {
+  color: var(--text);
+  font-size: 1.125rem;
+  line-height: 1.35;
+  font-weight: 650;
+}
+
+.server-sync p {
+  max-width: 68ch;
+  color: var(--text-soft);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+.server-sync-intro {
+  display: grid;
+  gap: 6px;
+}
+
+.server-sync-session,
+.server-sync-current {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 13px;
+}
+
+.server-sync-session {
+  min-height: 66px;
+  padding-block: 11px;
+  border-block: 1px solid var(--border);
+}
+
+.server-sync-session > svg,
+.server-sync-current > svg,
+.server-sync-empty > svg {
+  color: var(--muted);
+}
+
+.server-sync-session > div,
+.server-sync-current > div {
+  display: grid;
+  gap: 1px;
+  overflow-wrap: anywhere;
+}
+
+.server-sync-session span,
+.server-sync-current span {
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+}
+
+.server-sync-session strong,
+.server-sync-current strong,
+.server-sync-project-open strong {
+  font-weight: 650;
+}
+
+.server-sync-section-heading,
+.server-sync-course {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.server-sync-projects {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.server-sync-current {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--panel-raised);
+}
+
+.server-sync-project-list {
+  padding: 0;
+  margin: 0;
+  border-block: 1px solid var(--border);
+  list-style: none;
+}
+
+.server-sync-project-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 54px;
+  padding-inline: 6px;
+}
+
+.server-sync-project-row + .server-sync-project-row {
+  border-top: 1px solid var(--border);
+}
+
+.server-sync-project-open {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto 17px;
+  grid-template-areas: 'icon details date arrow';
+  align-items: center;
+  gap: 2px 10px;
+  min-width: 0;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.server-sync-project-open:enabled:hover {
+  background: var(--panel-raised);
+}
+
+.server-sync-project-open:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.server-sync-project-open > svg:first-child {
+  grid-area: icon;
+  color: var(--muted);
+}
+
+.server-sync-project-open > span {
+  grid-area: details;
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.server-sync-project-open small,
+.server-sync-project-open time {
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+}
+
+.server-sync-project-open time {
+  grid-area: date;
+}
+
+.server-sync-project-open > svg:last-child {
+  grid-area: arrow;
+  color: var(--muted);
+}
+
+.server-sync-remove:enabled:hover,
+.server-sync .button.server-sync-danger {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.server-sync-empty {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding-block: 12px;
+}
+
+.server-sync-empty > div,
+.server-sync-course > div:first-child {
+  display: grid;
+  gap: 4px;
+}
+
+.server-sync-loading {
+  padding-block: 12px;
+}
+
+.server-sync-course {
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
+}
+
+.server-sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.server-sync-actions .button,
+.server-sync .button {
+  min-height: 34px;
+  white-space: normal;
+  text-align: start;
+}
+
+.server-sync .button svg {
+  flex: none;
+}
+
+.server-sync-confirm {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+}
+
+.server-sync-footer {
+  justify-content: flex-end;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.server-sync p.server-sync-status {
+  color: var(--success);
+}
+
+@container server-sync (max-width: 520px) {
+  .server-sync-current,
+  .server-sync-session {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .server-sync-current > button,
+  .server-sync-session > button {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .server-sync-project-open {
+    grid-template-columns: 20px minmax(0, 1fr) 17px;
+    grid-template-areas:
+      'icon details arrow'
+      '. date .';
+  }
+}

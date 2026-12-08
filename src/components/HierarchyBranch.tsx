@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Boxes, ChevronDown, ChevronRight } from 'lucide-react';
 import type { HierarchyNode } from '../lib/netlist';
-import { t } from '../lib/i18n';
+import { countLabel, t } from '../lib/i18n';
 
 export function HierarchyBranch({
   node,
@@ -40,7 +40,7 @@ export function HierarchyBranch({
         <button
           className="tree-module"
           onClick={() => onSelect(node.moduleName)}
-          title={`${node.moduleName} · ${t('{count} элементов', { count: node.resources.total })}`}
+          title={`${node.moduleName} · ${countLabel(node.resources.total, ['элемент', 'элемента', 'элементов'])}`}
         >
           <Boxes size={14} />
           <span>{node.name}</span>

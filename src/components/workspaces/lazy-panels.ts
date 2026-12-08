@@ -1,4 +1,5 @@
 import { lazy } from 'react';
+import { importTextbook } from '../../lib/i18n';
 
 /** Тяжёлые панели грузятся по первому обращению: здесь собраны все точки разделения кода. */
 export const Schematic = lazy(() =>
@@ -14,11 +15,16 @@ export const LabPanel = lazy(() =>
   import('../lab/LabPanel').then((module) => ({ default: module.LabPanel })),
 );
 export const LearningPanel = lazy(() =>
-  import('../LearningPanel').then((module) => ({ default: module.LearningPanel })),
+  // Уроки собирают тексты при загрузке модулей: их перевод должен приехать раньше.
+  importTextbook(() => import('../LearningPanel')).then((module) => ({
+    default: module.LearningPanel,
+  })),
 );
 export const SourceEditor = lazy(() =>
   import('../SourceEditor').then((module) => ({ default: module.SourceEditor })),
 );
+/** Редактор заранее: Monaco с ним весит 3 МБ, и эта загрузка не должна ждать открытия проекта. */
+export const preloadEditor = () => import('../SourceEditor');
 export const MissionTour = lazy(() =>
   import('../MissionTour').then((module) => ({ default: module.MissionTour })),
 );

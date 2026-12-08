@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { language, languageFor, registerEnglish, setLanguage, t, tx } from '../shared/i18n';
+import {
+  countLabel,
+  language,
+  languageFor,
+  registerEnglish,
+  setLanguage,
+  t,
+  tx,
+} from '../shared/i18n';
 import { english } from '../src/i18n/en';
+import { content } from '../src/i18n/en-content';
 import { loadLanguage, readLanguage, switchLanguage } from '../src/lib/i18n';
 import { localStore, STORAGE_KEYS } from '../src/lib/storage';
 
@@ -23,7 +32,8 @@ test('the browser language picks the interface language', () => {
 });
 
 test('the English dictionary is clean: translated, no Cyrillic left, placeholders kept', () => {
-  for (const [ru, en] of Object.entries(english)) {
+  // The textbook's translation is a piece of its own; it is held to the same rules.
+  for (const [ru, en] of [...Object.entries(english), ...Object.entries(content)]) {
     assert.ok(en.trim(), ru);
     assert.doesNotMatch(en, /[А-Яа-яЁё]/, `${ru} → ${en}`);
     assert.deepEqual(
@@ -42,6 +52,28 @@ test('a context picks the meaning of an ambiguous word, Russian is unaffected', 
   assert.equal(tx('другой контекст', 'Вход'), 'Input');
   setLanguage('ru');
   assert.equal(tx('вход в аккаунт', 'Вход'), 'Вход');
+});
+
+test('a count takes its word in the right form, in both languages', () => {
+  const elements = ['элемент', 'элемента', 'элементов'] as const;
+  const bits = ['бит', 'бита', 'бит'] as const;
+  setLanguage('ru');
+  assert.equal(countLabel(1, elements), '1 элемент');
+  assert.equal(countLabel(2, elements), '2 элемента');
+  assert.equal(countLabel(5, elements), '5 элементов');
+  assert.equal(countLabel(0, elements), '0 элементов');
+  // Eleven to fourteen take the many form, as does every number ending in them.
+  assert.equal(countLabel(11, bits), '11 бит');
+  assert.equal(countLabel(21, bits), '21 бит');
+  assert.equal(countLabel(22, bits), '22 бита');
+  // English reads the singular from `one|`; the other forms fall back to the plain entry.
+  registerEnglish({ 'one|бит': 'bit', бит: 'bits', бита: 'bits' });
+  setLanguage('en');
+  assert.equal(countLabel(1, bits), '1 bit');
+  assert.equal(countLabel(2, bits), '2 bits');
+  // A word without English entries stays as written.
+  assert.equal(countLabel(0, elements), '0 элементов');
+  setLanguage('ru');
 });
 
 test('a failed English import falls back to Russian and the saved choice can be retried', async (ctx) => {

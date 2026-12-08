@@ -4,6 +4,7 @@ import {
   Check,
   CheckCheck,
   Circle,
+  CircleAlert,
   LoaderCircle,
   PanelBottomClose,
   PanelBottomOpen,
@@ -60,16 +61,18 @@ export function BuildLogs({
             }}
           >
             <Terminal size={14} />
-            {t('Журнал сборки')}
+            <span className="log-tab-label">{t('Журнал сборки')}</span>
           </button>
           <button
-            className={logTab === 'diagnostics' ? 'active' : ''}
+            className={`log-tab-diagnostics ${logTab === 'diagnostics' ? 'active' : ''}`}
+            aria-label={`${t('Диагностика')} ${diagnosticCount}`}
             onClick={() => {
               setLogTab('diagnostics');
               setLogsOpen(!logsOpen || logTab !== 'diagnostics');
             }}
           >
-            {t('Диагностика')}
+            <CircleAlert size={14} />
+            <span className="log-tab-label">{t('Диагностика')}</span>
             <span className={`diagnostic-count ${diagnosticCount ? 'has-errors' : ''}`}>
               {diagnosticCount}
             </span>
@@ -128,7 +131,7 @@ export function BuildLogs({
                   }
                 >
                   <span className="diagnostic-level">
-                    {diagnostic.severity === 'error' ? 'Ошибка' : t('Предупреждение')}
+                    {diagnostic.severity === 'error' ? t('Ошибка') : t('Предупреждение')}
                   </span>
                   <span className="diagnostic-message">{diagnostic.message}</span>
                   {diagnostic.file && (

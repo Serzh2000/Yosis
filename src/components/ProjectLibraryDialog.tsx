@@ -1,8 +1,21 @@
-import { useState } from 'react';
-import { Check, CircuitBoard, Copy, Folder, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Check, CircuitBoard, Copy, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
 import type { ProjectSummary } from '../lib/projects';
+import { language, t } from '../lib/i18n';
 import { Dialog } from './Dialog';
-import { t } from '../lib/i18n';
+import './project-library.css';
+
+const actions = [
+  { kind: 'rename', title: 'Переименовать', label: 'Переименовать {name}', Icon: Pencil },
+  { kind: 'duplicate', title: 'Создать копию', label: 'Создать копию {name}', Icon: Copy },
+  { kind: 'delete', title: 'Удалить', label: 'Удалить {name}', Icon: Trash2 },
+] as const;
+type ActionKind = (typeof actions)[number]['kind'];
+
+const fileLabels: Partial<Record<Intl.LDMLPluralRule, string>> = {
+  one: '{count} файл',
+  few: '{count} файла',
+};
 
 export function ProjectLibraryDialog({
   projects,
@@ -29,13 +42,24 @@ export function ProjectLibraryDialog({
   embedded?: boolean;
   onBusyChange?: (busy: boolean) => void;
 }) {
-  const [action, setAction] = useState<{
-    kind: 'rename' | 'duplicate' | 'delete';
-    project: ProjectSummary;
-  } | null>(null);
+  const headingId = useId();
+  const Heading = embedded ? 'h3' : 'h2';
+  const [action, setAction] = useState<{ kind: ActionKind; project: ProjectSummary } | null>(null);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const create = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (action || trigger.current === null) return;
+    (trigger.current.isConnected ? trigger.current : create.current)?.focus();
+    trigger.current = null;
+  }, [action]);
+
+  const locale = language();
+  const filePlural = new Intl.PluralRules(locale);
+  const shortDate = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
+
   async function run(operation: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -51,34 +75,54 @@ export function ProjectLibraryDialog({
       onBusyChange?.(false);
     }
   }
+
   return (
     <Dialog
       embedded={embedded}
-      className="dialog project-library-dialog"
-      labelledBy="library-heading"
+      className={embedded ? 'project-library' : 'dialog project-library'}
+      labelledBy={headingId}
       onClose={onClose}
       closeDisabled={busy}
       busy={busy}
     >
-      <div className="dialog-heading">
-        <Folder size={21} />
-        <h2 id="library-heading">{t('Ваши проекты')}</h2>
-        <button
-          className="icon-button"
-          aria-label={t('Закрыть проекты')}
-          disabled={busy}
-          onClick={onClose}
-        >
-          <X size={18} />
-        </button>
-      </div>
-      <p>
-        {t(
-          'Каждый проект сохраняется отдельно в этом браузере. Название можно менять, не теряя исходники.',
+      <header className="project-library-heading">
+        <div>
+          <Heading id={headingId}>{embedded ? t('Мои проекты') : t('Ваши проекты')}</Heading>
+          <p>{t('В этой библиотеке хранятся проекты, сохранённые в браузере.')}</p>
+        </div>
+        {!embedded && (
+          <button
+            type="button"
+            className="icon-button project-library-close"
+            aria-label={t('Закрыть проекты')}
+            disabled={busy}
+            onClick={onClose}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
         )}
-      </p>
-      {action ? (
+        {!action && (
+          <div className="project-library-controls">
+            <button type="button" className="button subtle" disabled={busy} onClick={onImport}>
+              <Upload size={16} aria-hidden="true" />
+              {t('Импорт JSON')}
+            </button>
+            <button
+              type="button"
+              className="button primary"
+              ref={create}
+              disabled={busy}
+              onClick={onCreate}
+            >
+              <Plus size={17} aria-hidden="true" />
+              {t('Новый проект')}
+            </button>
+          </div>
+        )}
+      </header>
+      {action && (
         <form
+          className="project-library-form"
           onSubmit={(event) => {
             event.preventDefault();
             void run(() =>
@@ -90,13 +134,13 @@ export function ProjectLibraryDialog({
             );
           }}
         >
-          <h3>
+          <h4>
             {action.kind === 'delete'
               ? t('Удалить «{name}»?', { name: action.project.name })
               : action.kind === 'rename'
                 ? t('Переименовать проект')
                 : t('Создать копию проекта')}
-          </h3>
+          </h4>
           {action.kind === 'delete' ? (
             <p>{t('Исходники этого проекта будут удалены из библиотеки браузера.')}</p>
           ) : (
@@ -116,6 +160,7 @@ export function ProjectLibraryDialog({
             <button
               type="button"
               className="button subtle"
+              autoFocus={action.kind === 'delete'}
               disabled={busy}
               onClick={() => {
                 setAction(null);
@@ -124,7 +169,11 @@ export function ProjectLibraryDialog({
             >
               {t('Отмена')}
             </button>
-            <button type="submit" className="button primary" disabled={busy}>
+            <button
+              className={`button ${action.kind === 'delete' ? 'project-library-danger' : 'primary'}`}
+              type="submit"
+              disabled={busy}
+            >
               {action.kind === 'delete'
                 ? t('Удалить проект')
                 : action.kind === 'rename'
@@ -133,74 +182,94 @@ export function ProjectLibraryDialog({
             </button>
           </div>
         </form>
-      ) : (
-        <div className="saved-project-list">
-          {projects.map((saved) => (
-            <div className="saved-project-row" key={saved.id}>
-              <button disabled={busy} onClick={() => void run(() => onOpen(saved.id))}>
-                <CircuitBoard size={22} />
-                <span>
-                  <strong>{saved.name}</strong>
-                  <small>
-                    {t('{count} файлов', { count: saved.fileCount })} · {saved.top}
-                  </small>
-                </span>
-                {saved.id === currentId && <Check size={17} />}
-              </button>
-              <div className="saved-project-actions">
-                {(['rename', 'duplicate', 'delete'] as const).map((kind) => (
-                  <button
-                    className="icon-button"
-                    disabled={busy}
-                    key={kind}
-                    title={
-                      kind === 'rename'
-                        ? t('Переименовать')
-                        : kind === 'duplicate'
-                          ? t('Создать копию')
-                          : t('Удалить')
-                    }
-                    aria-label={`${kind === 'rename' ? t('Переименовать') : kind === 'duplicate' ? t('Создать копию') : t('Удалить')} ${saved.name}`}
-                    onClick={() => {
-                      setAction({ kind, project: saved });
-                      setName(
-                        kind === 'duplicate'
-                          ? t('{name} — копия', { name: saved.name }).slice(0, 100)
-                          : saved.name,
-                      );
-                      setError('');
-                    }}
-                  >
-                    {kind === 'rename' ? (
-                      <Pencil size={15} />
-                    ) : kind === 'duplicate' ? (
-                      <Copy size={15} />
-                    ) : (
-                      <Trash2 size={15} />
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-          {!projects.length && <p>{t('Создайте первый проект.')}</p>}
-        </div>
       )}
+      <div className="project-library-content" hidden={!!action} aria-busy={busy}>
+        {projects.length > 0 ? (
+          <>
+            <div className="project-library-columns" aria-hidden="true">
+              <span>{t('Проект')}</span>
+              <span>{t('Изменён')}</span>
+              <span>{t('Действия')}</span>
+            </div>
+            <ul className="saved-project-list" aria-labelledby={headingId}>
+              {projects.map((saved) => {
+                const active = saved.id === currentId;
+                const updated = new Date(saved.updatedAt);
+                const fieldsId = `${headingId}-${saved.id}`;
+                return (
+                  <li
+                    className="saved-project-row"
+                    data-current={active || undefined}
+                    key={saved.id}
+                  >
+                    <button
+                      type="button"
+                      title={saved.name}
+                      aria-label={t('Открыть {name}', { name: saved.name })}
+                      aria-current={active ? true : undefined}
+                      aria-describedby={fieldsId}
+                      disabled={busy}
+                      onClick={() => void run(() => onOpen(saved.id))}
+                    >
+                      <CircuitBoard size={20} aria-hidden="true" />
+                      <span>
+                        <strong>{saved.name}</strong>
+                        <small id={fieldsId}>
+                          {t(fileLabels[filePlural.select(saved.fileCount)] ?? '{count} файлов', {
+                            count: saved.fileCount,
+                          })}{' '}
+                          <span aria-hidden="true">·</span> <code>{saved.top}</code>
+                        </small>
+                      </span>
+                      {active && (
+                        <span className="project-library-active" aria-hidden="true">
+                          <Check size={15} />
+                          <span>{t('Текущий проект')}</span>
+                        </span>
+                      )}
+                    </button>
+                    <span className="project-library-date">
+                      {Number.isFinite(updated.valueOf()) && (
+                        <time dateTime={updated.toISOString()}>{shortDate.format(updated)}</time>
+                      )}
+                    </span>
+                    <div className="saved-project-actions">
+                      {actions.map(({ kind, title, label, Icon }) => (
+                        <button
+                          className="icon-button"
+                          type="button"
+                          data-action={kind}
+                          disabled={busy}
+                          key={kind}
+                          title={t(title)}
+                          aria-label={t(label, { name: saved.name })}
+                          onClick={(event) => {
+                            trigger.current = event.currentTarget;
+                            setAction({ kind, project: saved });
+                            setName(
+                              kind === 'duplicate'
+                                ? t('{name} — копия', { name: saved.name }).slice(0, 100)
+                                : saved.name,
+                            );
+                            setError('');
+                          }}
+                        >
+                          <Icon size={17} aria-hidden="true" />
+                        </button>
+                      ))}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        ) : (
+          <p className="project-library-empty">{t('Создайте первый проект.')}</p>
+        )}
+      </div>
       {error && (
         <div className="dialog-error" role="alert">
           {error}
-        </div>
-      )}
-      {!action && (
-        <div className="dialog-actions">
-          <button className="button subtle" disabled={busy} onClick={onImport}>
-            <Upload size={15} />
-            {t('Импорт JSON')}
-          </button>
-          <button className="button primary" disabled={busy} onClick={onCreate}>
-            <Plus size={16} />
-            {t('Новый проект')}
-          </button>
         </div>
       )}
     </Dialog>

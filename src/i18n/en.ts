@@ -5,13 +5,15 @@ import { chip } from './en-chip';
 import { run } from './en-run';
 import { lab } from './en-lab';
 import { learn } from './en-learn';
-import { content } from './en-content';
 import { examples } from './en-examples';
 import { server } from './en-server';
 
 /**
- * Все английские тексты интерфейса. Ключ — русская фраза, как она написана в коде (`t('…')`).
+ * Английские тексты интерфейса. Ключ — русская фраза, как она написана в коде (`t('…')`).
  * Чего здесь нет, показывается по-русски: перевод добавляется по частям, по файлу на область.
+ *
+ * Перевода учебника (`en-content`) здесь нет: это больше половины словаря, и он грузится своим
+ * куском, когда открывают учебник или урок (см. `loadTextbookEnglish` в `src/lib/i18n.ts`).
  */
 export const english: Record<string, string> = {
   ...designer,
@@ -19,7 +21,6 @@ export const english: Record<string, string> = {
   ...run,
   ...lab,
   ...learn,
-  ...content,
   ...examples,
   ...server,
   // Общие названия (вкладки, меню) заданы оболочкой и не должны переопределяться областями.

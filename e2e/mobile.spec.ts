@@ -17,8 +17,14 @@ const noSideScroll = (page: Page) =>
 /** Opens the app and makes a new project through the wizard (a sheet on a phone). */
 async function newProject(page: Page, kind: string) {
   await page.goto('/');
+  await expect(page.getByRole('main').getByRole('heading', { name: 'С чего начнём?' })).toBeVisible(
+    FIRST,
+  );
+  expect(await noSideScroll(page)).toBe(true);
+  await page.getByRole('button', { name: 'Создать проект', exact: true }).click();
   const hub = page.getByRole('dialog', { name: 'Проекты' });
   await expect(hub).toBeVisible(FIRST);
+  expect(await noSideScroll(page)).toBe(true);
   await hub.getByText(kind).first().click();
   await hub.getByRole('button', { name: 'Далее' }).click();
   await hub.getByRole('button', { name: 'Создать проект' }).last().click();
@@ -28,11 +34,6 @@ async function newProject(page: Page, kind: string) {
 test('phone: projects window, bottom navigation, constructor sheets', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/');
-
-  // The projects window opens first and fits the screen.
-  await expect(page.getByRole('dialog', { name: 'Проекты' })).toBeVisible(FIRST);
-  expect(await noSideScroll(page)).toBe(true);
 
   // A project made of logic blocks: the wizard works as a full-screen sheet.
   await newProject(page, 'Из логических элементов');
@@ -49,7 +50,7 @@ test('phone: projects window, bottom navigation, constructor sheets', async ({ p
   }
 
   // The rest is behind "Ещё".
-  for (const name of ['Выводы', 'RTL', 'Gowin', 'Кристалл', 'Подключение', 'Обучение']) {
+  for (const name of ['Выводы', 'RTL', 'Gowin', 'Кристалл', 'Подключение', 'Уроки в студии']) {
     await bar.getByRole('button', { name: 'Ещё' }).click();
     const sheet = page.getByRole('dialog', { name: 'Ещё' });
     await sheet.getByRole('tab', { name: new RegExp(`^${name}`) }).click();
@@ -77,53 +78,46 @@ test('phone: projects window, bottom navigation, constructor sheets', async ({ p
   expect(errors).toEqual([]);
 });
 
-test('phone: pin picker sheet and full-screen map with a bottom action bar', async ({ page }) => {
+test('phone: searchable pin picker and map share the same assignment editor', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await newProject(page, 'С нуля');
 
   const bar = page.getByRole('navigation', { name: 'Рабочие вкладки' });
   await bar.getByRole('tab', { name: 'Выводы' }).click();
+  await expect(page.getByText('0 из 8 назначено')).toBeVisible();
 
-  // The sheet replaces the native drop-down: search, pick, the row shows the pin.
-  const rowPick = page.getByRole('button', { name: /^Вывод для / }).first();
+  const rowPick = page.getByRole('button', { name: 'Вывод для reset' });
   await rowPick.click(FIRST);
-  const picker = page.getByRole('dialog', { name: /^Выберите вывод для / });
+  const picker = page.getByRole('dialog', { name: 'Выберите вывод для reset' });
   await expect(picker).toBeVisible();
-  await picker.getByRole('textbox').fill('1');
-  await picker.locator('.pin-sheet-list button:not(.pin-sheet-free)').first().click();
+  await picker.getByRole('textbox', { name: 'Поиск вывода' }).fill('S2');
+  await picker.getByRole('button', { name: /^87\b/ }).click();
   await expect(picker).toBeHidden();
-  await expect(rowPick).toHaveText(/\d+/);
+  await expect(rowPick).toContainText('Выбрать');
 
+  const editor = page.getByRole('region', { name: 'Назначение выбранного порта' });
+  const assign = editor.getByRole('button', { name: 'Назначить', exact: true });
+  await expect(assign).toBeEnabled();
+  expect((await assign.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await assign.click();
+  await expect(rowPick).toContainText('87');
   await page.getByRole('button', { name: 'Открыть карту' }).click();
-  const map = page.locator('.pin-map-panel.full');
+  const map = page.getByRole('group', {
+    name: 'Назначение портов на корпус QN88, вид сверху',
+    exact: true,
+  });
   await expect(map).toBeVisible();
-  // Banks are chips, not a drop-down.
-  const chips = page.getByRole('group', { name: 'Фильтр I/O банка' });
-  await chips.getByRole('button', { name: '3', exact: true }).click();
-  await expect(chips.getByRole('button', { name: '3', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await chips.getByRole('button', { name: 'Все' }).click();
-
-  const box = await map.boundingBox();
-  expect(box!.height).toBeGreaterThan(800);
-  const actions = page.getByRole('group', { name: 'Назначение на карте' });
-  await expect(actions).toBeVisible();
-
-  // A near miss is fixed with the arrows; the chosen pin is named in the bar.
-  await actions.getByRole('button', { name: 'Следующий вывод' }).click();
-  await expect(actions.getByText(/^Вывод \d+/)).toBeVisible();
-  await actions.getByRole('button', { name: 'Следующий вывод' }).click();
-  const assign = actions.getByRole('button', { name: 'Назначить' });
-  await expect(assign).toBeVisible();
-  const target = await assign.boundingBox();
-  expect(target!.height).toBeGreaterThanOrEqual(44);
+  const previousPin = map.getByRole('button', { name: /^Вывод 88 ·/ });
+  await previousPin.locator('rect.pin-pad').click();
+  await expect(previousPin).toHaveAttribute('aria-pressed', 'true');
+  await expect(rowPick).toContainText('87');
+  await assign.click();
+  await expect(rowPick).toContainText('88');
   expect(await noSideScroll(page)).toBe(true);
 
   await page.getByRole('button', { name: 'Закрыть карту' }).click();
-  await expect(map).toHaveCount(0);
+  await expect(map).toBeHidden();
   expect(errors).toEqual([]);
 });
 

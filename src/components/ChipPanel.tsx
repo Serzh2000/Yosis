@@ -11,7 +11,7 @@ import { getProjectSnapshot } from '../lib/projects';
 import { HelpTrigger } from './HelpCard';
 import { ChipMap } from './ChipMap';
 import './physical.css';
-import { t } from '../lib/i18n';
+import { countLabel, t } from '../lib/i18n';
 
 interface Props {
   project: Project;
@@ -140,7 +140,7 @@ export function ChipPanel({
           setPlacement(result.placed);
           setArtifactName('placement.json');
         }
-        if (['queued', 'running'].includes(result.status)) timer = setTimeout(poll, 900);
+        if (['queued', 'running'].includes(result.status)) timer = setTimeout(poll, 300);
       } catch (cause) {
         if (!abort.signal.aborted && generation.current === currentGeneration) {
           setError(cause instanceof Error ? cause.message : String(cause));
@@ -443,10 +443,12 @@ export function ChipPanel({
               {selectedTile ? (
                 <>
                   <p>
-                    {t('{cells} ячеек · {pips} переходов трассировки', {
-                      cells: selectedTile.cells.length,
-                      pips: selectedTile.routingPips,
-                    })}
+                    {countLabel(selectedTile.cells.length, ['ячейка', 'ячейки', 'ячеек'])} ·{' '}
+                    {countLabel(selectedTile.routingPips, [
+                      'переход трассировки',
+                      'перехода трассировки',
+                      'переходов трассировки',
+                    ])}
                   </p>
                   <ul className="chip-cell-list">
                     {selectedTile.cells.slice(0, 200).map((cell) => (
