@@ -1,6 +1,8 @@
 import type { Project } from '../../shared/types';
 import { MAX_LEARNING_DRAFT_CHARS } from '../../shared/learning-backup-limits';
 import { guidedLessons } from './learning-course';
+import { guidedLessonInHdl } from './learning-course-sv';
+import type { Hdl } from './hdl';
 import type { LessonVerdict } from './lessons';
 
 export type LearningDrafts = Record<string, string>;
@@ -29,9 +31,19 @@ export function parseLearningDrafts(input: unknown): LearningDrafts {
   );
 }
 
-export function learningProject(lessonId: string, drafts: LearningDrafts): Project | null {
-  const exercise = guidedLessons.find((lesson) => lesson.id === lessonId)?.exercise;
-  if (!exercise) return null;
+/**
+ * The project of a lesson in the chosen language, with the learner's draft in. The saved marks
+ * are validated against the Verilog form: its hash does not depend on the language the learner
+ * reads, so a solution keeps its credit across a switch.
+ */
+export function learningProject(
+  lessonId: string,
+  drafts: LearningDrafts,
+  hdl: Hdl = 'verilog',
+): Project | null {
+  const raw = guidedLessons.find((lesson) => lesson.id === lessonId);
+  if (!raw?.exercise) return null;
+  const exercise = guidedLessonInHdl(raw, hdl).exercise!;
   return {
     ...exercise.project,
     files: exercise.project.files.map((file, index) =>

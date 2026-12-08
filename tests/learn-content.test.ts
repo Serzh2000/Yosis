@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { books } from '../src/learn/content/books';
 import { flattenBook } from '../src/learn/content/schema';
 import { checkBook } from '../src/learn/content/validate';
+import { wideListings } from './learn-listings';
 
 test('every book of the shelf passes its integrity rules', () => {
   for (const book of books) assert.deepEqual(checkBook(book), [], book.id);
@@ -24,4 +25,8 @@ test('the schematic book has circuits to draw and a bench to wire', () => {
   const kinds = flattenBook(book).map(({ page }) => page.task?.kind);
   assert.ok(kinds.filter((kind) => kind === 'circuit').length >= 4);
   assert.ok(kinds.includes('build'));
+});
+
+test('every listing fits its card in Russian', () => {
+  for (const book of books) assert.deepEqual(wideListings(book), [], book.id);
 });

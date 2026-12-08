@@ -33,8 +33,8 @@ function checkPage(book: BookDef, page: PageDef, problems: string[]) {
     if (book.mode !== 'verilog') problems.push(`${where}: a sim task belongs to a verilog book`);
     if (task.exercise) {
       if (task.exercise.cases.length === 0) problems.push(`${where}: sim task without checks`);
-      if (!task.exercise.project.files.some((file) => file.name.endsWith('.v')))
-        problems.push(`${where}: sim task without a Verilog starter`);
+      if (!task.exercise.project.files.some((file) => /\.v$|\.sv$/.test(file.name)))
+        problems.push(`${where}: sim task without a Verilog or a SystemVerilog starter`);
     } else {
       const lesson = guidedLessons.find((item) => item.id === task.lessonId);
       if (!lesson?.exercise)

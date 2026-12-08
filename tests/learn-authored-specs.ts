@@ -16,7 +16,9 @@ const file = process.env.LEARN_FILE?.trim();
 let own: { specs: Array<VerilogLessonSpec | SchematicLessonSpec | BenchLessonSpec> } | undefined;
 if (file) {
   if (!/^(verilog|schematic)-[a-z]$|^bench-(verilog|schematic)$/.test(file))
-    throw new Error(`LEARN_FILE=${file}: expected verilog-a … schematic-j or bench-verilog`);
+    throw new Error(
+      `LEARN_FILE=${file}: expected verilog-a … verilog-n, schematic-a … schematic-k or bench-verilog`,
+    );
   own = (await import(`../src/learn/content/authored/${file}.ts`)) as typeof own;
 }
 const mine = <T extends { id: string }>(all: T[], kind: string) =>

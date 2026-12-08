@@ -24,6 +24,11 @@ export interface QuizSpec {
   answer: number;
   /** Why the right option is right (shown after any answer). */
   explain: string;
+  /**
+   * A clue for a wrong option, by its index: it leads the learner to the reasoning and never
+   * names the right answer. Without a clue the learner is asked to read the theory again.
+   */
+  feedback?: Record<number, string>;
 }
 
 /**
@@ -48,7 +53,10 @@ export interface LessonBase {
  * clock lists one case per combination of inputs, `cycle` 0, 1, 2, …
  */
 export interface Checks {
-  /** The output port of `top` that the cases are about. */
+  /**
+   * The output port of `top` that the cases are about, or several in braces — `{valid, data}` —
+   * read as one word, the first name being its most significant bits.
+   */
   output: string;
   cases: LessonCase[];
   /**
@@ -70,6 +78,32 @@ export interface VerilogLessonSpec extends LessonBase {
     solution: string;
     /** Two or three hints, from a nudge to almost the answer. */
     hints: string[];
+  };
+}
+
+/**
+ * The SystemVerilog form of a Verilog lesson: only what is not derived from the Verilog text by
+ * rule. A page of theory, a quiz or a starter that has no twin is shown converted (`logic` for
+ * `reg` and `wire`, `always_ff` and `always_comb` for `always @`). Written here is what the rule
+ * cannot do: a text that explains `reg` or `always`, an automaton worth an `enum`, a latch.
+ */
+export interface VerilogTwin {
+  title?: string;
+  /** By the number of the page of theory; a page may bring its text, its listing or both. */
+  theory?: ({ md?: string; code?: string } | undefined)[];
+  quiz?: {
+    question?: string;
+    /** As many as in Verilog, in the same order: the answer stays. */
+    options?: string[];
+    explain?: string;
+    feedback?: Record<number, string>;
+  };
+  practice?: {
+    text?: string;
+    /** A whole file, with the same ports as the Verilog starter. */
+    starter?: string;
+    solution?: string;
+    hints?: string[];
   };
 }
 

@@ -29,7 +29,7 @@ function circuitExercise(inputs: string[], cases: LessonCase[]): CircuitExercise
   doc.nodes.push(out);
   return {
     project: {
-      name: 'Схема из урока',
+      name: t('Схема из урока'),
       top: 'top',
       board: 'tangnano20k',
       files: [{ name: 'top.ysch', content: JSON.stringify(doc, null, 2) }],

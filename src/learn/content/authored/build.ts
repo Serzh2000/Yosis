@@ -6,8 +6,24 @@ import {
   newLibraryNode,
   type CircuitDocument,
 } from '../../../../shared/schematic';
-import type { BenchState, Block, ChapterDef, Exercise, LessonDef, PageDef } from '../schema';
-import type { BenchLessonSpec, LessonBase, SchematicLessonSpec, VerilogLessonSpec } from './types';
+import { topFile, type Hdl } from '../../../lib/hdl';
+import { toSystemVerilog } from '../../../lib/systemverilog';
+import type {
+  BenchState,
+  Block,
+  BlockTwin,
+  ChapterDef,
+  Exercise,
+  LessonDef,
+  PageDef,
+} from '../schema';
+import type {
+  BenchLessonSpec,
+  LessonBase,
+  SchematicLessonSpec,
+  VerilogLessonSpec,
+  VerilogTwin,
+} from './types';
 import { t } from '../../../lib/i18n';
 import { partById, resolvePart } from '../../../lib/lab/catalog';
 import { partPower } from '../../../lib/lab/supply';
@@ -39,13 +55,33 @@ export function simulationConfig(
 
 /* The pages of a lesson: its explanations, its quiz, its practice. */
 
-function theoryPages(spec: LessonBase): PageDef[] {
+/** The SystemVerilog twin of a page of theory: what the twin brings, and nothing else. */
+function theoryTwin(own: NonNullable<VerilogTwin['theory']>[number]): PageDef['sv'] {
+  const blocks: Record<number, BlockTwin> = {};
+  if (own?.md) blocks[0] = { kind: 'text', md: own.md };
+  if (own?.code) blocks[1] = { kind: 'code', code: own.code };
+  return Object.keys(blocks).length ? { blocks } : undefined;
+}
+
+/** The SystemVerilog twin of a quiz: the fields it brings; the rest is converted by rule. */
+function quizTwin(own: VerilogTwin['quiz']): BlockTwin | undefined {
+  if (!own || !(own.question || own.options || own.explain || own.feedback)) return undefined;
+  return { kind: 'quiz', options: own.options ?? [], ...own };
+}
+
+function theoryPages(spec: LessonBase, twin: Pick<VerilogTwin, 'theory' | 'quiz'> = {}): PageDef[] {
   const pages: PageDef[] = spec.theory.map((page, at) => {
     const blocks: Block[] = [{ kind: 'text', md: page.md }];
     if (page.code) blocks.push({ kind: 'code', code: page.code, language: 'verilog' });
-    return { id: `${spec.id}-t${at + 1}`, title: page.title, blocks };
+    return {
+      id: `${spec.id}-t${at + 1}`,
+      title: page.title,
+      blocks,
+      sv: theoryTwin(twin.theory?.[at]),
+    };
   });
-  if (spec.quiz)
+  if (spec.quiz) {
+    const own = quizTwin(twin.quiz);
     pages.push({
       id: `${spec.id}-quiz`,
       title: t('Проверь себя'),
@@ -56,23 +92,33 @@ function theoryPages(spec: LessonBase): PageDef[] {
           options: spec.quiz.options,
           answer: spec.quiz.answer,
           explain: spec.quiz.explain,
+          feedback: spec.quiz.feedback,
         },
       ],
       task: { kind: 'quiz', text: t('Выбери верный ответ.') },
+      sv: own ? { blocks: { 0: own } } : undefined,
     });
+  }
   return pages;
 }
 
 /* Verilog */
 
-export function verilogExercise(spec: VerilogLessonSpec, source = spec.practice.starter): Exercise {
+/** The practice of a lesson: its comments are in the language of the interface, its file in the chosen language. */
+export function verilogExercise(
+  spec: VerilogLessonSpec,
+  source = localizedListing(spec.practice.starter),
+  hdl: Hdl = 'verilog',
+): Exercise {
   const { practice } = spec;
   return {
     project: {
-      name: `Урок ${spec.id}`,
+      name: t('Урок {id}', { id: spec.id }),
       top: 'top',
       board: 'tangnano20k',
-      files: [{ name: 'top.v', content: source }],
+      files: [
+        { name: topFile(hdl), content: hdl === 'verilog' ? source : toSystemVerilog(source) },
+      ],
     },
     config: simulationConfig(practice.cases, practice.config),
     cases: practice.cases,
@@ -80,7 +126,62 @@ export function verilogExercise(spec: VerilogLessonSpec, source = spec.practice.
   };
 }
 
-export function verilogLesson(spec: VerilogLessonSpec): LessonDef {
+/** The practice in SystemVerilog: the starter of the twin, or the Verilog one converted by rule. */
+function svExercise(spec: VerilogLessonSpec, own: VerilogTwin['practice']): Exercise {
+  return verilogExercise(
+    spec,
+    localizedListing(own?.starter ?? spec.practice.starter),
+    'systemverilog',
+  );
+}
+
+/**
+ * A listing as the learner reads it: every comment of it is translated on its own, so the code
+ * stays exactly as it is and only the words after `//` change with the language.
+ */
+export function localizedListing(code: string): string {
+  return code
+    .split('\n')
+    .map((line) => {
+      const at = line.indexOf('//');
+      return at < 0 || !/[А-Яа-яЁё]/.test(line)
+        ? line
+        : line.slice(0, at) + t(line.slice(at).trim());
+    })
+    .join('\n');
+}
+
+/** The solution on the review page: without the file header, which says only the lesson name. */
+function shownSolution(solution: string): string {
+  return localizedListing(solution.replace(/^\/\/ Урок:[^\n]*\n/, ''));
+}
+
+/** The worked answer of a practice. It stays closed until the practice page is done. */
+function reviewPage(lessonId: string, solution: string, twin?: string): PageDef {
+  return {
+    id: `${lessonId}-review`,
+    title: t('Разбор'),
+    blocks: [
+      {
+        kind: 'text',
+        md: t(
+          'Сравни своё решение с этим. Совпасть до буквы оно не обязано: важно, что оба проходят проверку.',
+        ),
+      },
+      {
+        kind: 'code',
+        code: shownSolution(solution),
+        language: 'verilog',
+        insertable: true,
+        unlockedBy: `${lessonId}-practice`,
+      },
+    ],
+    sv: { blocks: { 1: { kind: 'code', code: toSystemVerilog(shownSolution(twin ?? solution)) } } },
+  };
+}
+
+export function verilogLesson(spec: VerilogLessonSpec, twin: VerilogTwin = {}): LessonDef {
+  const own = twin.practice;
   const practice: PageDef = {
     id: `${spec.id}-practice`,
     title: t('Попробуй сам'),
@@ -91,12 +192,18 @@ export function verilogLesson(spec: VerilogLessonSpec): LessonDef {
       exercise: verilogExercise(spec),
       hints: spec.practice.hints,
     },
+    sv: { text: own?.text, exercise: svExercise(spec, own), hints: own?.hints },
   };
   return {
     id: spec.id,
     title: spec.title,
     minutes: spec.minutes,
-    pages: [...theoryPages(spec), practice],
+    pages: [
+      ...theoryPages(spec, twin),
+      practice,
+      reviewPage(spec.id, spec.practice.solution, own?.solution),
+    ],
+    sv: twin.title ? { title: twin.title } : undefined,
   };
 }
 
@@ -157,7 +264,7 @@ export function schematicExercise(
   const { practice } = spec;
   return {
     project: {
-      name: `Урок ${spec.id}`,
+      name: t('Урок {id}', { id: spec.id }),
       top: 'top',
       board: 'tangnano20k',
       files: [{ name: 'top.ysch', content: JSON.stringify(doc, null, 2) }],

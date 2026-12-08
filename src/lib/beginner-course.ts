@@ -730,7 +730,7 @@ const verilog: GuidedLesson[] = [
         t(
           'Шина — это несколько проводов с общим именем. Запись [3:0] означает «четыре провода с номерами 3, 2, 1, 0». Число проводов называют разрядностью. Номера идут справа налево: нулевой бит самый правый.',
         ),
-        t('input [3:0] data;      // четыре провода\nassign y = data[3:2];  // два левых'),
+        t('// четыре провода\ninput [3:0] data;\n// два левых\nassign y = data[3:2];'),
       ),
       explain(
         'select',
@@ -764,7 +764,7 @@ const verilog: GuidedLesson[] = [
         t(
           'Фигурные скобки склеивают сигналы в один широкий. {a, b} — сначала a (он будет слева), затем b. Если a один бит, а b два бита, получится три бита.',
         ),
-        t('assign y = {a, b};   // слева a, справа b'),
+        t('// слева a, справа b\nassign y = {a, b};'),
       ),
       quiz('concat-quiz', t('Проверка'), t("a = 1, b = 2'b01. Чему равно {a, b}?"), [
         ["3'b101", t('Верно: единица a, а справа 01.')],
@@ -850,7 +850,9 @@ const verilog: GuidedLesson[] = [
         t(
           'Ячейку, которая запоминает бит, описывают так: reg объявляет сигнал, который хранит значение; always @(posedge clk) говорит, что внутри — действия по положительному фронту. Знак <= читается «запомни». Такую ячейку называют триггером; несколько триггеров рядом — регистр.',
         ),
-        t('reg q;\nalways @(posedge clk) begin\n    q <= d;   // на каждом фронте запомни d\nend'),
+        t(
+          'reg q;\nalways @(posedge clk) begin\n    // на каждом фронте запомни d\n    q <= d;\nend',
+        ),
       ),
       quiz(
         'reg-quiz',
@@ -968,7 +970,7 @@ const verilog: GuidedLesson[] = [
         t(
           'Параметр — число, заданное в начале модуля. Его можно поменять в одном месте, и поменяется всё, где он используется. Как ручка громкости: покрутил, и звук изменился везде. Так делают модули гибкими.',
         ),
-        "module top #(parameter [3:0] VALUE = 4'd0) (output [3:0] y);\n    assign y = VALUE;\nendmodule",
+        "module top #(\n    parameter [3:0] VALUE = 4'd0\n) (\n    output [3:0] y\n);\n    assign y = VALUE;\nendmodule",
       ),
       quiz('param-quiz', t('Проверка'), t('Зачем нужен параметр?'), [
         [t('Чтобы менять число в одном месте'), t('Верно. Остальной код его только читает.')],
@@ -1044,15 +1046,15 @@ const verilog: GuidedLesson[] = [
         t(
           'Если написать имя, которого нет (например, b вместо a), симулятор скажет, что не может найти такой провод. Смотри на имя в обратных кавычках: именно оно неизвестно.',
         ),
-        "assign y = ~b;\n\nerror: Unable to bind wire/reg/memory `b' in `top'",
+        "assign y = ~b;\n\nerror: Unable to bind wire/reg/memory\n       `b' in `top'",
       ),
       explain(
         'wire',
         t('Запись в провод внутри always'),
         t(
-          'Внутри always можно записывать только в reg. Если выход объявлен как обычный провод, а в always в него пишут, будет сообщение, что это «не valid l-value for a procedural assignment». Исправление: объяви выход как output reg.',
+          "Внутри always можно записывать только в reg. Если выход объявлен как обычный провод, а в always в него пишут, симулятор пишет: `error: 'y' is not a valid l-value for a procedural assignment` — «в y нельзя присваивать внутри always». Исправление: объяви выход как output reg.",
         ),
-        "always @(posedge clk) y <= a;\n\nerror: 'y' is not a valid l-value for a procedural assignment.\n       'y' is declared here as a wire.",
+        "always @(posedge clk) y <= a;\n\nerror: 'y' is not a valid l-value for a\n       procedural assignment.\n       'y' is declared here as a wire.",
       ),
       quiz(
         'error-quiz',

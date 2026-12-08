@@ -259,14 +259,14 @@ export const content: Record<string, string> = {
   'Попробуй сам': 'Try it yourself',
   'Собери схему': 'Build the circuit',
   'Собери на столе': 'Build it on the bench',
-  'В. Комбинационная логика': 'C. Combinational logic',
-  'Г. Арифметика и сравнение': 'D. Arithmetic and comparison',
-  'Д. Память и такт': 'E. Memory and the clock',
-  'Е. Счётчики, частоты и импульсы': 'F. Counters, frequencies and pulses',
-  'Ж. Конечные автоматы': 'G. Finite state machines',
-  'З. Модули, параметры, массивы': 'H. Modules, parameters, arrays',
-  'И. Плата: кнопки, светодиоды, выводы': 'I. The board: buttons, LEDs, pins',
-  'К. Небольшие проекты': 'J. Small projects',
+  'Ж. Комбинационная логика': 'G. Combinational logic',
+  'З. Арифметика и сравнение': 'H. Arithmetic and comparison',
+  'И. Память и такт': 'I. Memory and the clock',
+  'К. Счётчики, частоты и импульсы': 'J. Counters, frequencies and pulses',
+  'Л. Конечные автоматы': 'K. Finite state machines',
+  'М. Модули, параметры, массивы': 'L. Modules, parameters, arrays',
+  'Н. Плата: кнопки, светодиоды, выводы': 'M. The board: buttons, LEDs, pins',
+  'Т. Небольшие проекты': 'T. Small projects',
   'Первые схемы': 'First circuits',
   'Логические элементы': 'Logic gates',
   'Выбор и распределение': 'Selection and distribution',
@@ -643,8 +643,8 @@ export const content: Record<string, string> = {
     'a b | carry sum\n0 0 |   0     0\n0 1 |   0     1\n1 0 |   0     1\n1 1 |   1     0',
   'a b cin | перенос сумма\n0 0  0  |   0      0\n0 1  0  |   0      1\n1 1  0  |   1      0\n0 0  1  |   0      1\n1 1  1  |   1      1':
     'a b cin | carry sum\n0 0  0  |   0     0\n0 1  0  |   0     1\n1 1  0  |   1     0\n0 0  1  |   0     1\n1 1  1  |   1     1',
-  '0111 + 1000 = 1111   (7 + 8 = 15)\n1111 + 0001 = 0000   (15 + 1 = 16, лишний бит потерян)':
-    '0111 + 1000 = 1111   (7 + 8 = 15)\n1111 + 0001 = 0000   (15 + 1 = 16, extra bit lost)',
+  '0111 + 1000 = 1111\n1111 + 0001 = 0000\n\n7 + 8 = 15\n15 + 1 = 16: лишний бит потерян':
+    '0111 + 1000 = 1111\n1111 + 0001 = 0000\n\n7 + 8 = 15\n15 + 1 = 16: extra bit lost',
   '0101 - 0011 = 0010   (5 - 3 = 2)\n0011 - 0101 = 1110   (3 - 5 = 14, заём)':
     '0101 - 0011 = 0010   (5 - 3 = 2)\n0011 - 0101 = 1110   (3 - 5 = 14, borrow)',
   'Полусумматор из вентилей': 'A half adder from gates',
@@ -997,18 +997,18 @@ export const content: Record<string, string> = {
   'В параметре «Ширина двоичного числа» поставь 6 бит; направление «Двоичный → BCD».':
     'In the "Binary number width" parameter set 6 bits; the direction "Binary → BCD".',
   'n подключи к A, выход Y (8 бит) — к y.': 'Connect n to A, the output Y (8 bits) to y.',
-  'clk ____|‾‾‾‾|____|‾‾‾‾|____|‾‾‾‾|____\n           ^         ^         ^   фронты\nD   ___|‾‾‾‾‾‾‾‾‾‾‾|________|‾‾‾‾‾‾‾\nQ   ________|‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾|____\n            Q берёт D только на фронте':
-    'clk ____|‾‾‾‾|____|‾‾‾‾|____|‾‾‾‾|____\n           ^         ^         ^   edges\nD   ___|‾‾‾‾‾‾‾‾‾‾‾|________|‾‾‾‾‾‾‾\nQ   ________|‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾|____\n            Q takes D only on an edge',
-  'D[3:0]  0101   1111   ----   0011\nclk     _|‾|_  _|‾|_  _|‾|_  _|‾|_\nQ[3:0]  ????   0101   1111   1111   0011\n               новое значение видно после фронта':
-    'D[3:0]  0101   1111   ----   0011\nclk     _|‾|_  _|‾|_  _|‾|_  _|‾|_\nQ[3:0]  ????   0101   1111   1111   0011\n               the new value is visible after the edge',
+  'clk ____|‾‾‾‾|____|‾‾‾‾|____|‾‾‾‾|____\n        ^         ^         ^  фронты\nD   ________|‾‾‾‾‾‾‾‾‾‾|_______|‾‾‾‾‾\nQ   ______________|‾‾‾‾‾‾‾‾‾|________\n        Q берёт D только на фронте':
+    'clk ____|‾‾‾‾|____|‾‾‾‾|____|‾‾‾‾|____\n        ^         ^         ^  edges\nD   ________|‾‾‾‾‾‾‾‾‾‾|_______|‾‾‾‾‾\nQ   ______________|‾‾‾‾‾‾‾‾‾|________\n        Q takes D only on an edge',
+  'D[3:0]  0101   1111   ----   0011\nclk     _|‾|_  _|‾|_  _|‾|_  _|‾|_\nQ[3:0]  ????   0101   1111   1111   0011\n\nновое значение видно после фронта':
+    'D[3:0]  0101   1111   ----   0011\nclk     _|‾|_  _|‾|_  _|‾|_  _|‾|_\nQ[3:0]  ????   0101   1111   1111   0011\n\nthe new value is visible after the edge',
   ' J K | Q после фронта\n 0 0 | Q  (хранит)\n 1 0 | 1\n 0 1 | 0\n 1 1 | не Q (переключает)':
     ' J K | Q after the edge\n 0 0 | Q  (holds)\n 1 0 | 1\n 0 1 | 0\n 1 1 | not Q (toggles)',
   ' S R | Q после фронта\n 0 0 | Q  (хранит)\n 1 0 | 1\n 0 1 | 0\n 1 1 | 0  (R сильнее)':
     ' S R | Q after the edge\n 0 0 | Q  (holds)\n 1 0 | 1\n 0 1 | 0\n 1 1 | 0  (R is stronger)',
-  'btn   ____|‾‾‾‾‾‾‾‾‾‾‾‾|______|‾‾‾‾‾\npulse ____|‾|_________________|‾|______\n          ^ один такт            ^ один такт':
-    'btn   ____|‾‾‾‾‾‾‾‾‾‾‾‾|______|‾‾‾‾‾\npulse ____|‾|_________________|‾|______\n          ^ one clock            ^ one clock',
-  'btn ──► [ D-триггер 1 ] ──► [ D-триггер 2 ] ──► Q\n                 clk ▲                  clk ▲\n\nclk    _|‾|_|‾|_|‾|_|‾|_\nbtn      0   1   1   1\nQ        0   0   0   1   (с опозданием на фронт)':
-    'btn ──► [ D flip-flop 1 ] ──► [ D flip-flop 2 ] ──► Q\n                 clk ▲                    clk ▲\n\nclk    _|‾|_|‾|_|‾|_|‾|_\nbtn      0   1   1   1\nQ        0   0   0   1   (one edge late)',
+  'btn   ____|‾‾‾‾‾‾‾‾‾‾‾‾|______|‾‾‾‾‾\npulse ____|‾|_________________|‾|______\n          ^ один такт         ^ один такт':
+    'btn   ____|‾‾‾‾‾‾‾‾‾‾‾‾|______|‾‾‾‾‾\npulse ____|‾|_________________|‾|______\n          ^ one clock         ^ one clock',
+  'btn ──► [ D1 ] ──► [ D2 ] ──► Q\n      clk ▲      clk ▲\n\nD1 и D2 — два D-триггера\n\nclk    _|‾|_|‾|_|‾|_|‾|_\nbtn      0   1   1   1\nQ        0   0   0   1\n\nQ — с опозданием на один фронт':
+    'btn ──► [ D1 ] ──► [ D2 ] ──► Q\n      clk ▲      clk ▲\n\nD1 and D2 are D flip-flops\n\nclk    _|‾|_|‾|_|‾|_|‾|_\nbtn      0   1   1   1\nQ        0   0   0   1\n\nQ is one edge late',
   'D-триггер: запомнить бит': 'D flip-flop: remember a bit',
   'Память на один бит': 'One bit of memory',
   'Схемы из логических элементов не помнят ничего: стоит изменить вход, и выход меняется следом. Чтобы схема могла **запомнить** значение, нужен **триггер**. Самый простой из них — **D-триггер**: у него вход данных **D**, вход такта **CLK** и выход **Q**.\n\n**Такт** (clk, от английского clock, «часы») — сигнал, который всё время переключается 0, 1, 0, 1… Переход от 0 к 1 называют **положительным фронтом**. Только на фронте D-триггер смотрит на вход D и записывает его значение в Q. Между фронтами Q не меняется, что бы ни делалось с D.':
@@ -1248,8 +1248,8 @@ export const content: Record<string, string> = {
     'clock:  1  2  3  4  5  6\nreset: 0  0  1  0  0  0\nQ:     1  2  0  1  2  3',
   'такт:   1   2   3   4   5\nLOAD:   0   0   1   0   0\nD:      10  10  10  10  10\nQ:      1   2   10  11  12':
     'clock:  1   2   3   4   5\nLOAD:   0   0   1   0   0\nD:      10  10  10  10  10\nQ:      1   2   10  11  12',
-  'Q ──► [ +1 ] ──► D\n▲                 │\n└── регистр ◄─────┘ (по фронту clk)':
-    'Q ──► [ +1 ] ──► D\n▲                 │\n└── register ◄────┘ (on the edge of clk)',
+  'Q ──► [ +1 ] ──► D\n▲                │\n└── регистр ◄────┘ (по фронту clk)':
+    'Q ──► [ +1 ] ──► D\n▲                │\n└── register ◄────┘ (on the edge of clk)',
   'такт: 1 2 3 4 5 6 7 8\nQ:    1 0 1 0 1 0 1 0': 'clock: 1 2 3 4 5 6 7 8\nQ:     1 0 1 0 1 0 1 0',
   'Q:      0 1 2 3 4 5 6 7\nбит 0:  0 1 0 1 0 1 0 1   (÷2)\nбит 1:  0 0 1 1 0 0 1 1   (÷4)\nбит 2:  0 0 0 0 1 1 1 1   (÷8)':
     'Q:      0 1 2 3 4 5 6 7\nbit 0:  0 1 0 1 0 1 0 1   (÷2)\nbit 1:  0 0 1 1 0 0 1 1   (÷4)\nbit 2:  0 0 0 0 1 1 1 1   (÷8)',
@@ -1519,7 +1519,7 @@ export const content: Record<string, string> = {
   'такт  Q\n  1   0000   (сброс)\n  2   0001\n  3   0011\n  4   0111\n  5   1111\n  6   1110\n  7   1100\n  8   1000\n  9   0000   <- круг':
     'clock  Q\n  1   0000   (reset)\n  2   0001\n  3   0011\n  4   0111\n  5   1111\n  6   1110\n  7   1100\n  8   1000\n  9   0000   <- the circle',
   'такт  Q\n  1   0001   (сброс)\n  2   0010\n  3   0100\n  4   1001   <- 1 xor 0 = 1 входит справа\n  5   0011\n  6   0110\n  7   1101\n  8   1010':
-    'clock  Q\n  1   0001   (reset)\n  2   0010\n  3   0100\n  4   1001   <- 1 xor 0 = 1 enters on the right\n  5   0011\n  6   0110\n  7   1101\n  8   1010',
+    'clock  Q\n  1   0001   (reset)\n  2   0010\n  3   0100\n  4   1001   <- 1 xor 0 = 1 enters right\n  5   0011\n  6   0110\n  7   1101\n  8   1010',
   'Сдвиговый регистр блоком': 'A shift register as a block',
   'Цепочка триггеров': 'A chain of flip-flops',
   '**Триггер** запоминает один бит. Если выход одного триггера подать на вход следующего, а такт (**clk**, сигнал-метроном) подать на все сразу, получится **сдвиговый регистр**: на каждом такте каждый бит переходит на соседний триггер, а в начало входит новый бит.\n\nВ конструкторе вся цепочка есть готовым блоком **«Сдвиговый регистр»**. У него вход `SI` (новый бит), вход `CLK` (такт) и выход `Q`, на котором видны сразу все биты, например четыре.':
@@ -1767,8 +1767,8 @@ export const content: Record<string, string> = {
     'Feed SO and the slice to "Exclusive OR", and its output to SI. Bring out Q to y.',
   's  btn | следующее s\n0   0  |   0\n0   1  |   1\n1   0  |   1\n1   1  |   0\n\nграф:  (0) --btn=1--> (1)\n       (1) --btn=1--> (0)\n       при btn=0 остаёмся на месте':
     's  btn | next s\n0   0  |   0\n0   1  |   1\n1   0  |   1\n1   1  |   0\n\ngraph:  (0) --btn=1--> (1)\n        (1) --btn=1--> (0)\n        with btn=0 we stay in place',
-  '          +--------------+\n  входы --+--> следующее  |\n          |    состояние +--> D [регистр] Q --+--> выход\n     +----+--> (элементы) |        ^          |\n     |    +--------------+      такт clk      |\n     +----------------------------------------+':
-    '          +--------------+\n  inputs -+--> next       |\n          |    state     +--> D [register] Q --+--> output\n     +----+--> (gates)   |        ^            |\n     |    +--------------+      clock clk      |\n     +------------------------------------------+',
+  '          +-------------+\n  входы --+-> следующее |\n          | состояние   +-> D [регистр] Q\n   +------+->           |       |\n   |      +-------------+       +-> выход\n   |                            |\n   +----------------------------+':
+    '          +-------------+\ninputs  --+-> next      |\n          | state       +-> D [register] Q\n   +------+->           |       |\n   |      +-------------+       +-> output\n   |                            |\n   +----------------------------+',
   'граф:  (s=0) --x=0--> (s=0)\n       (s=0) --x=1--> (s=1)\n       (s=1) --любой x--> (s=1)\n\nвыход: y = НЕ s':
     'graph:  (s=0) --x=0--> (s=0)\n       (s=0) --x=1--> (s=1)\n       (s=1) --any x--> (s=1)\n\noutput: y = NOT s',
   'граф:\n  A --x=0--> A      A --x=1--> B\n  B --x=0--> A      B --x=1--> C\n  C --x=0--> A      C --x=1--> C\n\ny = 1 только в состоянии C':
@@ -1778,10 +1778,10 @@ export const content: Record<string, string> = {
   "b' = x\na' = (b И НЕ x) ИЛИ (a И НЕ b И x)\ny  = a И b":
     "b' = x\na' = (b AND NOT x) OR (a AND NOT b AND x)\ny  = a AND b",
   'граф:\n  (0) --call=0--> (0)\n  (0) --call=1--> (1)\n  (1) --done=0--> (1)\n  (1) --done=1--> (0)   (если call = 0)\n\nпри call = 1 и done = 1 одновременно\nпобеждает call: остаёмся в (1)':
-    'graph:\n  (0) --call=0--> (0)\n  (0) --call=1--> (1)\n  (1) --done=0--> (1)\n  (1) --done=1--> (0)   (if call = 0)\n\nwith call = 1 and done = 1 at the same time\ncall wins: we stay in (1)',
+    'graph:\n  (0) --call=0--> (0)\n  (0) --call=1--> (1)\n  (1) --done=0--> (1)\n  (1) --done=1--> (0)   (if call = 0)\n\nwith call = 1 and done = 1 together\ncall wins: we stay in (1)',
   "s' = call ИЛИ (s И НЕ done)\ny  = s": "s' = call OR (s AND NOT done)\ny  = s",
-  'граф:\n  (0) -go-> (1) -go-> (2) -go-> (3) -go-> (0)\n  при go = 0 состояние не меняется':
-    'graph:\n  (0) -go-> (1) -go-> (2) -go-> (3) -go-> (0)\n  with go = 0 the state does not change',
+  'граф:\n  (0) -go-> (1) -go-> (2) -go-> (3)\n   ^                             |\n   +-----------------------------+\n  при go = 0 состояние не меняется':
+    'graph:\n  (0) -go-> (1) -go-> (2) -go-> (3)\n   ^                             |\n   +-----------------------------+\n  with go = 0 the state does not change',
   'состояние:  0    1    2    3\nкод ab:     00   01   10   11\ny:          0    0    1    0':
     'state:     0    1    2    3\ncode ab:  00   01   10   11\ny:        0    0    1    0',
   "b' = b XOR go\na' = a XOR (b И go)\ny  = a И НЕ b":
@@ -1993,8 +1993,8 @@ export const content: Record<string, string> = {
     'digit | g f e d c b a\n  0   | 0 1 1 1 1 1 1\n  1   | 0 0 0 0 1 1 0\n  2   | 1 0 1 1 0 1 1\n  8   | 1 1 1 1 1 1 1\n 10…15| 0 0 0 0 0 0 0',
   'код | цифра | g f e d c b a\n 9  |   9   | 1 1 0 1 1 1 1\n 10 |   A   | 1 1 1 0 1 1 1\n 11 |   b   | 1 1 1 1 1 0 0\n 15 |   F   | 1 1 1 0 0 0 1':
     'code | digit | g f e d c b a\n 9  |   9   | 1 1 0 1 1 1 1\n 10 |   A   | 1 1 1 0 1 1 1\n 11 |   b   | 1 1 1 1 1 0 0\n 15 |   F   | 1 1 1 0 0 0 1',
-  'число  | на выход led_n\n0101   | 1010  (горят 2-й и 4-й светодиоды справа)\n0000   | 1111  (ничего не горит)\n1111   | 0000  (горят все)':
-    'number  | to output led_n\n0101   | 1010  (the 2nd and 4th LEDs from the right are lit)\n0000   | 1111  (nothing is lit)\n1111   | 0000  (all are lit)',
+  'число  | на выход led_n\n0101   | 1010\n0000   | 1111\n1111   | 0000\n\n1010: горят 2-й и 4-й светодиоды справа\n1111: ничего не горит\n0000: горят все':
+    'number  | to output led_n\n0101   | 1010\n0000   | 1111\n1111   | 0000\n\n1010: the 2nd and 4th LEDs from the right\n1111: nothing is lit\n0000: all are lit',
   'n | y (3 бита)\n0 | 000\n1 | 001\n2 | 011\n3 | 111':
     'n | y (3 bits)\n0 | 000\n1 | 001\n2 | 011\n3 | 111',
   'n   | y (8 бит)\n000 | 00000001\n001 | 00000010\n101 | 00100000\n111 | 10000000':
@@ -2184,14 +2184,14 @@ export const content: Record<string, string> = {
     'output | meaning\n 00   | a = b\n 01   | a < b\n 10   | a > b',
   'цифра | gfedcba\n  0   | 0111111\n  1   | 0000110\n  2   | 1011011\n  3   | 1001111\n  4   | 1100110\n  5   | 1101101\n  6   | 1111101\n  7   | 0000111\n  8   | 1111111\n  9   | 1101111':
     'digit | gfedcba\n  0   | 0111111\n  1   | 0000110\n  2   | 1011011\n  3   | 1001111\n  4   | 1100110\n  5   | 1101101\n  6   | 1111101\n  7   | 0000111\n  8   | 1111111\n  9   | 1101111',
-  'адрес: 0   1   2   3    4    5    6    7  8    9\nслово: 63  6   91  79   102  109  125  7  127  111':
-    'address: 0   1   2   3    4    5    6    7  8    9\nword:    63  6   91  79   102  109  125  7  127  111',
+  'адрес: 0   1   2   3   4\nслово: 63  6   91  79  102\n\nадрес: 5   6   7   8   9\nслово: 109 125 7   127 111':
+    'address: 0   1   2   3   4\nword: 63  6   91  79  102\n\naddress: 5   6   7   8   9\nword: 109 125 7   127 111',
   'такт:    0  1  2  3  4  5  6  7\nsensor:  0  0  0  1  0  0  0  0\nтревога: 0  0  0  1  1  1  1  1':
     'clock:   0  1  2  3  4  5  6  7\nsensor:  0  0  0  1  0  0  0  0\nalarm:   0  0  0  1  1  1  1  1',
   'такт:  3  4  5  6  7\nx:     1  0  0  0  0\nQ:    001 010 100 000 000\ny:     1  1  1  0  0':
     'clock: 3  4  5  6  7\nx:     1  0  0  0  0\nQ:    001 010 100 000 000\ny:     1  1  1  0  0',
   'x:     0 1 0 0 1 1 1 0 0\nprev:  0 0 1 0 0 1 1 1 0\ny:     0 0 0 0 0 0 1 1 1   (после такта)':
-    'x:     0 1 0 0 1 1 1 0 0\nprev:  0 0 1 0 0 1 1 1 0\ny:     0 0 0 0 0 0 1 1 1   (after the clock)',
+    'x:     0 1 0 0 1 1 1 0 0\nprev:  0 0 1 0 0 1 1 1 0\ny:     0 0 0 0 0 0 1 1 1   (a clock later)',
   'такт  d     сумма\n  2    3       3\n  3    3       6\n  4    4      10\n  5    0      10\n  6    9       3   (19 − 16)':
     'clock  d     sum\n  2    3       3\n  3    3       6\n  4    4      10\n  5    0      10\n  6    9       3   (19 − 16)',
   'Голосование «2 из 3» с охраной': 'A "2 of 3" vote with a guard',
@@ -2811,8 +2811,8 @@ export const content: Record<string, string> = {
   'Форма записи: условие ? значение_если_да : значение_если_нет.':
     'The form: condition ? value_if_yes : value_if_no.',
   'Правильная строка: assign y = (a < b) ? a : b;': 'The correct line: assign y = (a < b) ? a : b;',
-  'a = 1 0 1 1\n      ↓ влево на 1\ny = 0 1 1 1   (старшая 1 ушла в младший разряд)':
-    'a = 1 0 1 1\n      ↓ left by 1\ny = 0 1 1 1   (the high 1 went into the low place)',
+  'a = 1 0 1 1\n      ↓ влево на 1\ny = 0 1 1 1\n(старшая 1 ушла в младший разряд)':
+    'a = 1 0 1 1\n      ↓ left by 1\ny = 0 1 1 1\n(the high 1 went into the low place)',
   "a = 4'b0110 (это 6)\na << 1 = 1100 (это 12)\na >> 1 = 0011 (это 3)":
     "a = 4'b0110 (this is 6)\na << 1 = 1100 (this is 12)\na >> 1 = 0011 (this is 3)",
   's = 00  ->  a << 0 (без сдвига)\ns = 01  ->  a << 1\ns = 10  ->  a << 2\ns = 11  ->  a << 3':
@@ -2986,25 +2986,25 @@ export const content: Record<string, string> = {
   "Знак «не больше» в Verilog записывается как <=. Девятка в четыре бита: 4'd9.":
     'The "not greater than" sign in Verilog is written <=. Nine in four bits: 4\'d9.',
   "Правильная строка: assign y = (a <= 4'd9);": "The correct line: assign y = (a <= 4'd9);",
-  'clk: _|‾|_|‾|_|‾|_\n       ^   ^   ^   передние фронты':
-    'clk: _|‾|_|‾|_|‾|_\n       ^   ^   ^   rising edges',
-  'clk: _|‾‾|__|‾‾|__|‾‾|__\nd:   __|‾‾‾‾‾‾|_____|‾|____\nq:   ____|‾‾‾‾‾‾‾‾‾‾|______\n         ^ ^         ^\n      фронты, на которых q обновился':
-    'clk: _|‾‾|__|‾‾|__|‾‾|__\nd:   __|‾‾‾‾‾‾|_____|‾|____\nq:   ____|‾‾‾‾‾‾‾‾‾‾|______\n         ^ ^         ^\n      edges on which q was updated',
+  'clk: _|‾|_|‾|_|‾|_\n      ^   ^   ^   передние фронты':
+    'clk: _|‾|_|‾|_|‾|_\n      ^   ^   ^   rising edges',
+  'clk: _|‾‾|__|‾‾|__|‾‾|__\nd:   __|‾‾‾‾‾‾|_____|‾|____\nq:   _______|‾‾‾‾‾|________\n      ^     ^     ^\n   фронты, на которых q обновился':
+    'clk: _|‾‾|__|‾‾|__|‾‾|__\nd:   __|‾‾‾‾‾‾|_____|‾|____\nq:   _______|‾‾‾‾‾|________\n      ^     ^     ^\n   edges on which q was updated',
   'такт:  0     1     2     3\nen:    1     0     0     1\nd:     5     F     3     3\nq:     5     5     5     3':
     'clock: 0     1     2     3\nen:    1     0     0     1\nd:     5     F     3     3\nq:     5     5     5     3',
   'такт:   0  1  2  3  4  5\nreset:  1  0  0  0  1  0\nd:      1  1  0  1  1  1\nq:      0  1  0  1  0  1':
     'clock:  0  1  2  3  4  5\nreset: 1  0  0  0  1  0\nd:     1  1  0  1  1  1\nq:     0  1  0  1  0  1',
   "// синхронный\nalways @(posedge clk)\n    if (reset) q <= 1'b0; else q <= d;\n\n// асинхронный\nalways @(posedge clk or posedge reset)\n    if (reset) q <= 1'b0; else q <= d;":
     "// synchronous\nalways @(posedge clk)\n    if (reset) q <= 1'b0; else q <= d;\n\n// asynchronous\nalways @(posedge clk or posedge reset)\n    if (reset) q <= 1'b0; else q <= d;",
-  'clk:   _|‾‾|__|‾‾|__|‾‾|__\nreset: ______|‾|_________\nасинхр. q: ‾‾‾‾‾‾‾‾|______   (упал сразу)\nсинхр.  q: ‾‾‾‾‾‾‾‾‾‾‾‾‾‾   (не заметил)':
-    'clk:   _|‾‾|__|‾‾|__|‾‾|__\nreset: ______|‾|_________\nasync q: ‾‾‾‾‾‾‾‾|______   (dropped at once)\nsync  q: ‾‾‾‾‾‾‾‾‾‾‾‾‾‾   (did not notice)',
+  'clk:       _|‾‾|__|‾‾|__|‾‾|__\nreset:     ___|‾|________\nасинхр. q: ‾‾‾|___________\nсинхр.  q: ‾‾‾‾‾‾‾‾‾‾‾‾‾‾\n\nпервый упал сразу, второй не заметил':
+    'clk:       _|‾‾|__|‾‾|__|‾‾|__\nreset:     ___|‾|________\nasync q:   ‾‾‾|___________\nsync  q:   ‾‾‾‾‾‾‾‾‾‾‾‾‾‾\n\nthe first drops at once, the second not',
   't = 1:  0 -> 1 -> 0 -> 1 ...\nt = 0:  значение держится':
     't = 1:  0 -> 1 -> 0 -> 1 ...\nt = 0:  the value holds',
   'кнопка: ___|‾‾‾‾‾‾‾‾‾|___\nнужно:     ^ одно переключение':
     'button: ___|‾‾‾‾‾‾‾‾‾|___\nneeded:     ^ one toggle',
-  'такт:  0 1 2 3 4 5 6\nbtn:   0 0 1 1 1 0 0\nprev:  0 0 0 1 1 1 0\nbtn&~prev: 0 0 1 0 0 0 0':
-    'clock: 0 1 2 3 4 5 6\nbtn:   0 0 1 1 1 0 0\nprev:  0 0 0 1 1 1 0\nbtn&~prev: 0 0 1 0 0 0 0',
-  'такт: 0 1 2 3 4 5 6 7\nsig:  0 0 1 1 1 0 1 1\npulse:0 0 1 0 0 0 1 0':
+  'такт:      0 1 2 3 4 5 6\nbtn:       0 0 1 1 1 0 0\nprev:      0 0 0 1 1 1 0\nbtn&~prev: 0 0 1 0 0 0 0':
+    'clock:     0 1 2 3 4 5 6\nbtn:       0 0 1 1 1 0 0\nprev:      0 0 0 1 1 1 0\nbtn&~prev: 0 0 1 0 0 0 0',
+  'такт:  0 1 2 3 4 5 6 7\nsig:   0 0 1 1 1 0 1 1\npulse: 0 0 1 0 0 0 1 0':
     'clock: 0 1 2 3 4 5 6 7\nsig:   0 0 1 1 1 0 1 1\npulse: 0 0 1 0 0 0 1 0',
   'D-триггер: запомнить по фронту': 'D flip-flop: remember on the edge',
   'До сих пор выход схемы зависел только от того, что на входах прямо сейчас. Но чтобы считать нажатия или хранить число, схеме нужна **память**: способность помнить то, что было раньше.\n\nСамая маленькая ячейка памяти называется **D-триггер**. У неё есть вход данных `d`, выход `q` и вход такта `clk` (от английского clock, «часы»). Такт — это сигнал, который всё время переключается 0, 1, 0, 1 с постоянной скоростью. Момент, когда он переходит из 0 в 1, называется **передним фронтом**.':
@@ -3300,8 +3300,8 @@ export const content: Record<string, string> = {
     'period 16 clocks, duty = 4:\n\ncounter: 0 1 2 3 4 5 6 ... 15 0 1 2 3 4\npwm:     1 1 1 1 0 0 0 ...  0 1 1 1 1 0',
   'такт:  0    1    2    3    4    5\nring:  0001 0010 0100 1000 0001 0010':
     'clock: 0    1    2    3    4    5\nring:  0001 0010 0100 1000 0001 0010',
-  "if (reset)\n    ring <= 4'b0001;       // единица на старте\nelse if (en)\n    ring <= {ring[2:0], ring[3]};":
-    "if (reset)\n    ring <= 4'b0001;       // one at the start\nelse if (en)\n    ring <= {ring[2:0], ring[3]};",
+  "if (reset)\n    // единица на старте\n    ring <= 4'b0001;\nelse if (en)\n    ring <= {ring[2:0], ring[3]};":
+    "if (reset)\n    // one at the start\n    ring <= 4'b0001;\nelse if (en)\n    ring <= {ring[2:0], ring[3]};",
   'Десятичный счётчик 0…9': 'Decimal counter 0…9',
   'Счётчик не обязан считать до 15': 'A counter does not have to count to 15',
   'Четыре бита умеют считать от 0 до 15, а потом сами возвращаются в 0. Но человеку удобнее десять цифр: 0, 1, … 9. Часы, секундомер и индикатор на плате показывают именно такие цифры.\n\nПоэтому счётчик нужно **подрезать**: когда он дошёл до 9, следующим значением должен стать 0, а не 10.':
@@ -3545,20 +3545,20 @@ export const content: Record<string, string> = {
     'An ordinary shift << loses the high bit. It must be returned to the low one.',
   'Новое значение склеивается из двух частей: {ring[2:0], ring[3]}: три нижних бита идут вверх, а старший бит приходит вниз.':
     'The new value is concatenated from two parts: {ring[2:0], ring[3]}: the lower three bits go up, and the high bit comes down.',
-  '            btn = 1\n  +--------+ ------------> +--------+\n  |  OFF   |               |   ON   |\n  | led = 0| <------------ | led = 1|\n  +--------+     btn = 1   +--------+\n\nбез нажатия (btn = 0) автомат остаётся где был':
-    '            btn = 1\n  +--------+ ------------> +--------+\n  |  OFF   |               |   ON   |\n  | led = 0| <------------ | led = 1|\n  +--------+     btn = 1   +--------+\n\nwithout a press (btn = 0) the machine stays where it was',
-  'поток x:   1 0 1 0 1 1 0\nответ y:   0 0 1 0 1 0 0\n               ^   ^\n          закончилась 101 (первый раз и второй)':
-    'stream x:   1 0 1 0 1 1 0\nanswer y:   0 0 1 0 1 0 0\n                ^   ^\n          101 finished (the first and the second time)',
-  'IDLE  --x=1--> GOT1\nIDLE  --x=0--> IDLE\nGOT1  --x=1--> GOT1    (две единицы: хвост всё равно "1")\nGOT1  --x=0--> GOT10\nGOT10 --x=1--> FOUND   (y = 1)\nGOT10 --x=0--> IDLE\nFOUND --x=1--> GOT1    (101, затем 1: хвост "1")\nFOUND --x=0--> GOT10   (101, затем 0: хвост "10")\n\nreset из любого состояния ведёт в IDLE':
-    'IDLE  --x=1--> GOT1\nIDLE  --x=0--> IDLE\nGOT1  --x=1--> GOT1    (two ones: the tail is still "1")\nGOT1  --x=0--> GOT10\nGOT10 --x=1--> FOUND   (y = 1)\nGOT10 --x=0--> IDLE\nFOUND --x=1--> GOT1    (101, then 1: the tail "1")\nFOUND --x=0--> GOT10   (101, then 0: the tail "10")\n\nreset from any state leads to IDLE',
-  'поток:  1 0 1 0 1 1\n        1 0 1 0        <- ждали 1, пришёл 0: попытка сорвана\n            1 0 1 1    <- но хвост "10" уже начало новой\nответ:  0 0 0 0 0 1':
-    'stream:  1 0 1 0 1 1\n         1 0 1 0        <- waited for 1, got 0: attempt failed\n             1 0 1 1    <- but the tail "10" is already the start of a new one\nanswer:  0 0 0 0 0 1',
-  'IDLE   --x=1--> GOT1\nIDLE   --x=0--> IDLE\nGOT1   --x=1--> GOT1     (две единицы: хвост всё равно "1")\nGOT1   --x=0--> GOT10\nGOT10  --x=1--> GOT101\nGOT10  --x=0--> IDLE     (хвоста нет)\nGOT101 --x=1--> FOUND    (y = 1)\nGOT101 --x=0--> GOT10    (хвост "10")\nFOUND  --x=1--> GOT1     (хвост "1")\nFOUND  --x=0--> GOT10    (хвост "10")':
-    'IDLE   --x=1--> GOT1\nIDLE   --x=0--> IDLE\nGOT1   --x=1--> GOT1     (two ones: the tail is still "1")\nGOT1   --x=0--> GOT10\nGOT10  --x=1--> GOT101\nGOT10  --x=0--> IDLE     (no tail)\nGOT101 --x=1--> FOUND    (y = 1)\nGOT101 --x=0--> GOT10    (the tail "10")\nFOUND  --x=1--> GOT1     (the tail "1")\nFOUND  --x=0--> GOT10    (the tail "10")',
+  '            btn = 1\n  +--------+ ------------> +--------+\n  |  OFF   |               |   ON   |\n  | led = 0| <------------ | led = 1|\n  +--------+     btn = 1   +--------+\n\nбез нажатия (btn = 0) автомат\nостаётся где был':
+    '            btn = 1\n  +--------+ ------------> +--------+\n  |  OFF   |               |   ON   |\n  | led = 0| <------------ | led = 1|\n  +--------+     btn = 1   +--------+\n\nwithout a press (btn = 0) the machine\nstays where it was',
+  'поток x:   1 0 1 0 1 1 0\nответ y:   0 0 1 0 1 0 0\n               ^   ^\n\n101 закончилась: первый и второй раз':
+    'stream x:   1 0 1 0 1 1 0\nanswer y:   0 0 1 0 1 0 0\n                ^   ^\n\n101 finished: first time and second',
+  'IDLE  --x=1--> GOT1\nIDLE  --x=0--> IDLE\nGOT1  --x=1--> GOT1\n    (две единицы: хвост всё равно "1")\nGOT1  --x=0--> GOT10\nGOT10 --x=1--> FOUND\n    (y = 1)\nGOT10 --x=0--> IDLE\nFOUND --x=1--> GOT1\n    (101, затем 1: хвост "1")\nFOUND --x=0--> GOT10\n    (101, затем 0: хвост "10")\n\nreset из любого состояния ведёт в IDLE':
+    'IDLE  --x=1--> GOT1\nIDLE  --x=0--> IDLE\nGOT1  --x=1--> GOT1\n    (two ones: the tail is still "1")\nGOT1  --x=0--> GOT10\nGOT10 --x=1--> FOUND\n    (y = 1)\nGOT10 --x=0--> IDLE\nFOUND --x=1--> GOT1\n    (101, then 1: the tail "1")\nFOUND --x=0--> GOT10\n    (101, then 0: the tail "10")\n\nreset from any state leads to IDLE',
+  'поток:  1 0 1 0 1 1\n        1 0 1 0   <- ждали 1, пришёл 0\n            1 0 1 1   <- хвост "10" уже\n                     начало новой попытки\nответ:  0 0 0 0 0 1':
+    'stream:  1 0 1 0 1 1\n         1 0 1 0   <- waited for 1, got 0\n             1 0 1 1   <- the tail "10"\n             already a new attempt\nanswer:  0 0 0 0 0 1',
+  'IDLE   --x=1--> GOT1\nIDLE   --x=0--> IDLE\nGOT1   --x=1--> GOT1\n    (две единицы: хвост всё равно "1")\nGOT1   --x=0--> GOT10\nGOT10  --x=1--> GOT101\nGOT10  --x=0--> IDLE\n    (хвоста нет)\nGOT101 --x=1--> FOUND\n    (y = 1)\nGOT101 --x=0--> GOT10\n    (хвост "10")\nFOUND  --x=1--> GOT1\n    (хвост "1")\nFOUND  --x=0--> GOT10\n    (хвост "10")':
+    'IDLE   --x=1--> GOT1\nIDLE   --x=0--> IDLE\nGOT1   --x=1--> GOT1\n    (two ones: the tail is still "1")\nGOT1   --x=0--> GOT10\nGOT10  --x=1--> GOT101\nGOT10  --x=0--> IDLE\n    (no tail)\nGOT101 --x=1--> FOUND\n    (y = 1)\nGOT101 --x=0--> GOT10\n    (the tail "10")\nFOUND  --x=1--> GOT1\n    (the tail "1")\nFOUND  --x=0--> GOT10\n    (the tail "10")',
   'Мур:   assign y = (state == FOUND);\nМили:  assign y = (state == GOT10) && x;':
     'Moore:  assign y = (state == FOUND);\nMealy:  assign y = (state == GOT10) && x;',
-  '          take   x   state после фронта   Мур(FOUND)  Мили(GOT10 и x)\nтакт A:     0    1       GOT10                0            1\nтакт B:     1    1       GOT1                 0 -> 1 *     0\n\n* Мур поднимает выход уже после того, как принял бит.':
-    '          take   x   state after the edge   Moore(FOUND)  Mealy(GOT10 and x)\nclock A:    0    1       GOT10                  0              1\nclock B:    1    1       GOT1                   0 -> 1 *       0\n\n* Moore raises the output only after it has accepted the bit.',
+  '         take  x  state  Мур  Мили\nтакт A:  0     1  GOT10  0     1\nтакт B:  1     1  GOT1   0→1*  0\n\n* Мур поднимает выход на такт позже:\n  сначала принял бит, потом ответил.':
+    '         take  x  state Moore Mealy\nclock A: 0     1  GOT10  0     1\nclock B: 1     1  GOT1   0→1*  0\n\n* Moore raises its output a clock later:\n  it takes the bit first, then answers.',
   'SUM0  --coin5-->  SUM5\nSUM0  --coin10--> SUM10\nSUM5  --coin5-->  SUM10\nSUM5  --coin10--> PAID   (dispense = 1)\nSUM10 --coin5-->  PAID\nSUM10 --coin10--> PAID\nPAID  --любой---> SUM0\nнет монеты: остаёмся где были':
     'SUM0  --coin5-->  SUM5\nSUM0  --coin10--> SUM10\nSUM5  --coin5-->  SUM10\nSUM5  --coin10--> PAID   (dispense = 1)\nSUM10 --coin5-->  PAID\nSUM10 --coin10--> PAID\nPAID  --any----> SUM0\nno coin: we stay where we were',
   'состояние | coin5 | coin10\nSUM0      | SUM5  | SUM10\nSUM5      | SUM10 | PAID\nSUM10     | PAID  | PAID\nPAID      | SUM0 (всегда)':
@@ -3571,10 +3571,10 @@ export const content: Record<string, string> = {
     'clock 0:  0001\nclock 1:  0010\nclock 2:  0100\nclock 3:  1000\nclock 4:  0001   (the circle closed)',
   'шаг (state)   y\n    0        11\n    1        01\n    2        00\n    3        10\nдальше снова шаг 0':
     'step (state)   y\n    0         11\n    1         01\n    2         00\n    3         10\nthen step 0 again',
-  'req   ____/~~~~~~~~~~~~~~~\\____\nack   _________/~~~~~~~\\_____\n          ^ запрос  ^ ответ  ^ запрос снят, затем ответ снят':
-    'req   ____/~~~~~~~~~~~~~~~\\____\nack   _________/~~~~~~~\\_____\n          ^ request  ^ answer  ^ request lowered, then answer lowered',
-  'IDLE --req=1-->           WORK\nWORK --req=0-->           IDLE   (клиент передумал)\nWORK --req=1, ready=1--> ACK    (ack = 1)\nACK  --req=0-->           IDLE\n\nв IDLE и WORK ack = 0; из ACK ждём только падения req':
-    'IDLE --req=1-->           WORK\nWORK --req=0-->           IDLE   (the client changed its mind)\nWORK --req=1, ready=1--> ACK    (ack = 1)\nACK  --req=0-->           IDLE\n\nin IDLE and WORK ack = 0; from ACK we wait only for req to drop',
+  'req   ____/~~~~~~~~~~~~~~~\\____\nack   _________/~~~~~~~\\_____\n          ^  ^            ^\n    запрос ответ      оба сняты':
+    'req   ____/~~~~~~~~~~~~~~~\\____\nack   _________/~~~~~~~\\_____\n          ^  ^            ^\n    request answer    both low',
+  'IDLE --req=1--> WORK\nWORK --req=0--> IDLE\n    (клиент передумал)\nWORK --req=1, ready=1--> ACK\n    (ack = 1)\nACK  --req=0--> IDLE\n\nв IDLE и WORK ack = 0; из ACK ждём\nтолько падения req':
+    'IDLE --req=1--> WORK\nWORK --req=0--> IDLE\n    (the client changed its mind)\nWORK --req=1, ready=1--> ACK\n    (ack = 1)\nACK  --req=0--> IDLE\n\nin IDLE and WORK ack = 0; from ACK\nwe wait only for req to drop',
   'Автомат из двух состояний: кнопка-переключатель': 'A two-state machine: a toggle button',
   'Что такое конечный автомат': 'What a finite state machine is',
   'Схема, у которой есть **память о прошлом**, ведёт себя по-разному в зависимости от того, что с ней уже было. Такую схему удобно описывать как **конечный автомат** (по-английски FSM, finite state machine): у него есть список **состояний**, и в каждый момент он находится ровно в одном из них.\n\nНа каждом фронте тактового сигнала автомат смотрит на входы и решает, остаться в своём состоянии или перейти в другое. Это правило называется **переходом**. Выход зависит от состояния: пока автомат в состоянии «включено», светодиод горит.\n\nСамый маленький полезный автомат имеет два состояния. Он помнит, горит ли светодиод, и каждое нажатие кнопки переворачивает это.':
@@ -4094,10 +4094,10 @@ export const content: Record<string, string> = {
     'The block: always @(posedge clk) begin if (we) mem[addr] <= din; end',
   'led_n = 0  ->  светодиод горит\nled_n = 1  ->  светодиод погашен':
     'led_n = 0  ->  the LED is lit\nled_n = 1  ->  the LED is off',
-  'wire state = a & b;      // 1: пора гореть\nassign led_n = ~state;   // на ножку уходит 0':
-    'wire state = a & b;      // 1: time to light\nassign led_n = ~state;   // 0 goes to the pin',
-  'assign led_n[0] = ~a;   // первый светодиод\nassign led_n[1] = ~b;   // второй светодиод':
-    'assign led_n[0] = ~a;   // the first LED\nassign led_n[1] = ~b;   // the second LED',
+  '// 1: пора гореть\nwire state = a & b;\n// на ножку уходит 0\nassign led_n = ~state;':
+    '// 1: time to light\nwire state = a & b;\n// 0 goes to the pin\nassign led_n = ~state;',
+  '// первый светодиод\nassign led_n[0] = ~a;\n// второй светодиод\nassign led_n[1] = ~b;':
+    '// the first LED\nassign led_n[0] = ~a;\n// the second LED\nassign led_n[1] = ~b;',
   'wire [5:0] count = a + b;   // 0, 1 или 2': 'wire [5:0] count = a + b;   // 0, 1 or 2',
   'count = 000010   (две кнопки)\nled_n = 111101   (горит светодиод 1)':
     'count = 000010   (two buttons)\nled_n = 111101   (LED 1 is lit)',
@@ -4640,8 +4640,8 @@ export const content: Record<string, string> = {
   'Несколько проводов под одним именем': 'Several wires under one name',
   'Шина — это несколько проводов с общим именем. Запись [3:0] означает «четыре провода с номерами 3, 2, 1, 0». Число проводов называют разрядностью. Номера идут справа налево: нулевой бит самый правый.':
     'A bus is several wires with a common name. The notation [3:0] means "four wires numbered 3, 2, 1, 0". The number of wires is called the width. The numbers go from right to left: bit zero is the rightmost.',
-  'input [3:0] data;      // четыре провода\nassign y = data[3:2];  // два левых':
-    'input [3:0] data;      // four wires\nassign y = data[3:2];  // the two left ones',
+  '// четыре провода\ninput [3:0] data;\n// два левых\nassign y = data[3:2];':
+    '// four wires\ninput [3:0] data;\n// the two left ones\nassign y = data[3:2];',
   'Один бит или часть': 'One bit or a part',
   'Чтобы взять один провод, пиши data[2]. Чтобы взять несколько подряд, укажи диапазон: data[3:2] — это биты 3 и 2.':
     'To take one wire, write data[2]. To take several in a row, give a range: data[3:2] is bits 3 and 2.',
@@ -4660,8 +4660,8 @@ export const content: Record<string, string> = {
   'Склеиваем сигналы': 'Joining signals',
   'Фигурные скобки склеивают сигналы в один широкий. {a, b} — сначала a (он будет слева), затем b. Если a один бит, а b два бита, получится три бита.':
     'Curly braces join signals into one wide signal. {a, b} is first a (it will be on the left), then b. If a is one bit and b is two bits, you get three bits.',
-  'assign y = {a, b};   // слева a, справа b':
-    'assign y = {a, b};   // a on the left, b on the right',
+  '// слева a, справа b\nassign y = {a, b};':
+    '// a on the left, b on the right\nassign y = {a, b};',
   "a = 1, b = 2'b01. Чему равно {a, b}?": "a = 1, b = 2'b01. What is {a, b} equal to?",
   'Верно: единица a, а справа 01.': 'Correct: the one from a, and 01 on the right.',
   'Так получилось бы у {b, a}. Первым в скобках идёт самый левый сигнал.':
@@ -4709,8 +4709,8 @@ export const content: Record<string, string> = {
   'Ячейка памяти в Verilog': 'A memory cell in Verilog',
   'Ячейку, которая запоминает бит, описывают так: reg объявляет сигнал, который хранит значение; always @(posedge clk) говорит, что внутри — действия по положительному фронту. Знак <= читается «запомни». Такую ячейку называют триггером; несколько триггеров рядом — регистр.':
     'A cell that remembers a bit is described like this: reg declares a signal that keeps a value; always @(posedge clk) says that inside are actions on the positive edge. The <= sign reads "remember". Such a cell is called a flip-flop; several flip-flops side by side are a register.',
-  'reg q;\nalways @(posedge clk) begin\n    q <= d;   // на каждом фронте запомни d\nend':
-    'reg q;\nalways @(posedge clk) begin\n    q <= d;   // on every edge remember d\nend',
+  'reg q;\nalways @(posedge clk) begin\n    // на каждом фронте запомни d\n    q <= d;\nend':
+    'reg q;\nalways @(posedge clk) begin\n    // on every edge remember d\n    q <= d;\nend',
   'Когда q получает новое значение в always @(posedge clk)?':
     'When does q get a new value in always @(posedge clk)?',
   'Только по положительному фронту clk': 'Only on the positive edge of clk',
@@ -4816,8 +4816,8 @@ export const content: Record<string, string> = {
   'Если написать имя, которого нет (например, b вместо a), симулятор скажет, что не может найти такой провод. Смотри на имя в обратных кавычках: именно оно неизвестно.':
     'If you write a name that does not exist (for example, b instead of a), the simulator will say it cannot find such a wire. Look at the name in the back quotes: that is the one that is unknown.',
   'Запись в провод внутри always': 'Writing to a wire inside always',
-  'Внутри always можно записывать только в reg. Если выход объявлен как обычный провод, а в always в него пишут, будет сообщение, что это «не valid l-value for a procedural assignment». Исправление: объяви выход как output reg.':
-    'Inside always you can only write to a reg. If the output is declared as an ordinary wire and always writes to it, you will get the message that it is "not valid l-value for a procedural assignment". The fix: declare the output as output reg.',
+  "Внутри always можно записывать только в reg. Если выход объявлен как обычный провод, а в always в него пишут, симулятор пишет: `error: 'y' is not a valid l-value for a procedural assignment` — «в y нельзя присваивать внутри always». Исправление: объяви выход как output reg.":
+    'Inside always you can only write to a reg. If the output is declared as an ordinary wire and always writes to it, the simulator says: `error: \'y\' is not a valid l-value for a procedural assignment` — "y cannot be assigned inside always". The fix: declare the output as output reg.',
   'Найди причину': 'Find the cause',
   "Симулятор пишет: Unable to bind wire/reg/memory `led'. Что это значит?":
     "The simulator prints: Unable to bind wire/reg/memory `led'. What does this mean?",
@@ -4839,16 +4839,16 @@ export const content: Record<string, string> = {
   'Только в строке 3': 'Only in line 3',
   'Нередко ошибка выше: например, забытая ; в конце предыдущей строки.':
     'Often the error is above: for example, a forgotten ; at the end of the previous line.',
-  '1. Осмотр мастерской': '1. A tour of the workshop',
+  'В. Осмотр мастерской': 'C. A tour of the workshop',
   'Что такое ПЛИС, где писать схему и как проверить её без платы.':
     'What an FPGA is, where you write a circuit and how to check it without a board.',
-  '2. Логика и данные': '2. Logic and data',
+  'Г. Логика и данные': 'D. Logic and data',
   'Входы, выходы, логические элементы, шины и выбор сигналов.':
     'Inputs, outputs, logic gates, buses and signal selection.',
-  '3. Время и память': '3. Time and memory',
+  'Д. Время и память': 'E. Time and memory',
   'Тактовый фронт, регистр, сброс, разрешение и счётчик.':
     'The clock edge, a register, reset, enable and a counter.',
-  '4. Устройство из блоков': '4. A device made of blocks',
+  'Е. Устройство из блоков': 'F. A device made of blocks',
   'Автомат состояний, физические выводы, активные уровни и частота.':
     'A state machine, physical pins, active levels and frequency.',
   'Свои testbench': 'Your own testbenches',
@@ -5033,8 +5033,8 @@ export const content: Record<string, string> = {
   'Обозначь границы устройства': 'Mark the boundaries of the device',
   'module top (...) начинает описание блока. input — сигнал входит в блок; output — выходит. endmodule закрывает блок. Названия выбираешь ты: top — верхний модуль проекта.':
     'module top (...) starts the description of a block. input means the signal enters the block; output means it leaves. endmodule closes the block. You choose the names: top is the top module of the project.',
-  'module top(input wire button, output wire led_n);\n    // Здесь будет схема\nendmodule':
-    'module top(input wire button, output wire led_n);\n    // The circuit will go here\nendmodule',
+  'module top (\n    input wire button,\n    output wire led_n\n);\n    // Здесь будет схема\nendmodule':
+    'module top (\n    input wire button,\n    output wire led_n\n);\n    // The circuit will go here\nendmodule',
   'Проведи связь': 'Make the connection',
   'assign непрерывно связывает выход с выражением справа. У такого соединения нет памяти и ему не нужен тактовый сигнал. Суффикс _n у led_n напоминает: LED платы включается уровнем 0. Кнопка button даёт 1 при нажатии. В .cst уже назначены S1 и LED0.':
     "assign continuously connects the output with the expression on the right. Such a connection has no memory and needs no clock. The suffix _n in led_n reminds you: the board's LED turns on at level 0. The button gives 1 when pressed. In the .cst, S1 and LED0 are already assigned.",
@@ -5356,4 +5356,1652 @@ export const content: Record<string, string> = {
   'Код {n}': 'Code {n}',
   'Число {n}': 'Number {n}',
   'Позиция {n}': 'Position {n}',
+  '- **Свои тестбенчи.** Пиши проверки для симулятора сам: задержки, условия и поиск ошибок.\n- **Миссии с платой.** Дребезг кнопок, синхронизация и пошаговая загрузка на настоящее железо.\n- **Библиотека примеров.** Готовые проекты с комментариями и назначениями выводов: разбери чужую схему и переделай под себя.\n- **Свои устройства.** Придумай задачу из жизни и собери её: от светофора до игровых кнопок.':
+    '- **Your own testbenches.** Write checks for the simulator yourself: delays, conditions and hunting for mistakes.\n- **Missions with the board.** Button bounce, synchronization and loading onto real hardware step by step.\n- **The example library.** Ready projects with comments and pin assignments: take someone else’s circuit apart and remake it for yourself.\n- **Your own devices.** Think of a task from everyday life and build it: from a traffic light to game buttons.',
+  'Курс закончился: ты умеешь описывать устройства на Verilog, проверять их симулятором и собирать битстрим для платы. Вот куда идти дальше.':
+    'The course is over: you can describe devices in Verilog, check them with the simulator and build a bitstream for the board. Here is where to go next.',
+  'Что дальше': 'What comes next',
+  '- **ПЛИС (FPGA).** Микросхема, внутренние соединения которой можно настраивать.\n- **LUT.** Таблица истинности: маленькая память, которая для любой комбинации входов выдаёт записанный бит. Из LUT собрана вся логика.\n- **Триггер.** Ячейка на один бит, которая запоминает по фронту такта.\n- **Регистр.** Несколько триггеров, которые читают и пишут вместе: так хранят числа.\n- **Такт и фронт.** Такт — сигнал, который ровно переключается 0, 1, 0, 1. Передний фронт — момент перехода из 0 в 1.\n- **RTL.** Описание схемы из элементов и связей, которое получилось из кода.\n- **Синтез.** Превращение кода в схему.\n- **Размещение.** Раскладка элементов по настоящим местам внутри ПЛИС и соединение их дорожками.\n- **Битстрим.** Файл конфигурации: то, что загружают в плату.\n- **Симулятор.** Программа, которая считает схему по тактам и показывает сигналы.\n- **Тестбенч.** Описание проверки для симулятора: какие входы подать и что ждать.\n- **ШИМ (PWM).** Быстрое включение и выключение, где яркостью управляет доля времени, когда сигнал равен 1.\n- **UART.** Простой обмен байтами по двум проводам: TX передаёт, RX принимает.\n- **SPI и I²C.** Два распространённых способа говорить с микросхемами по нескольким проводам.':
+    '- **FPGA.** A chip whose internal connections can be configured.\n- **LUT.** A truth table: a tiny memory that returns a stored bit for every combination of inputs. All the logic is built from LUTs.\n- **Flip-flop.** A one-bit cell that remembers on a clock edge.\n- **Register.** Several flip-flops that read and write together: this is how numbers are stored.\n- **Clock and edge.** The clock is a signal that switches 0, 1, 0, 1 at an even rate. The rising edge is the moment it goes from 0 to 1.\n- **RTL.** The description of the circuit, as gates and wires, that came out of the code.\n- **Synthesis.** Turning the code into a circuit.\n- **Place and route.** Putting the parts into real places inside the FPGA and joining them with wires.\n- **Bitstream.** The configuration file: what is loaded into the board.\n- **Simulator.** A program that steps the circuit clock by clock and shows the signals.\n- **Testbench.** A description of a check for the simulator: which inputs to apply and what to expect.\n- **PWM.** Fast switching on and off, where the share of time the signal is 1 sets the brightness.\n- **UART.** A simple exchange of bytes over two wires: TX sends, RX receives.\n- **SPI and I²C.** Two common ways of talking to chips over a few wires.',
+  'Слова, которые стоит знать': 'Words worth knowing',
+  '- **Забыл объявить провод.** Симулятор пишет про неизвестное имя. Объяви `wire` рядом с остальными.\n- **Ширины не совпадают.** Выход на четыре бита, а на входе один бит: лишние биты получат нули, и схема сделает не то. Проверь ширину шин.\n- **Появилась защёлка.** В комбинационном `always` выход не получает значение на каком-то пути. Дай ему значение по умолчанию.\n- **Два источника на один сигнал.** В один `reg` пишут из двух блоков `always`. Оставь один.\n- **В симуляции работает, на плате нет.** Проверь назначение выводов: без него сигнал никуда не уходит.\n- **Светодиод как будто не мигает.** Такт 27 МГц слишком быстрый: нужен делитель частоты.\n- **Кнопка срабатывает несколько раз.** Дребезг контактов: нужен счётчик стабильности или синхронизатор.':
+    '- **A wire was never declared.** The simulator reports an unknown name. Declare a `wire` next to the others.\n- **Widths do not match.** The output is four bits and the input is one bit: the extra bits get zeros and the design does the wrong thing. Check the bus widths.\n- **A latch appeared.** In a combinational `always` the output gets no value on some path. Give it a default value.\n- **Two sources for one signal.** Two `always` blocks write into one `reg`. Keep one.\n- **Works in simulation, not on the board.** Check the pin assignments: without them the signal goes nowhere.\n- **The LED seems not to blink.** The 27 MHz clock is too fast: you need a frequency divider.\n- **A button fires several times.** Contact bounce: you need a stability counter or a synchronizer.',
+  'Частые ошибки': 'Common mistakes',
+  'В студии этим занимаются кнопка «Синтезировать», вкладки RTL, Gowin, «Выводы», «Кристалл» и «Подключение». Загрузка в SRAM работает до отключения питания: после него плата вернётся к схеме из флеш-памяти.':
+    'In the studio this is done by the “Synthesize” button and the RTL, Gowin, “Pins”, “Chip” and “Connection” tabs. Loading into SRAM lasts until the power goes off: after that the board returns to the design from flash memory.',
+  '**1. Код.** Ты описываешь устройство на Verilog.\n\n**2. Проверка.** Симулятор подаёт входы и показывает сигналы во времени. Ошибки ищут здесь: на плате их не видно.\n\n**3. RTL.** Синтезатор превращает текст в схему из логических элементов.\n\n**4. Gowin.** Элементы раскладываются на то, что есть внутри ПЛИС: LUT и триггеры.\n\n**5. Выводы.** Файл `.cst` связывает порты с ножками.\n\n**6. Кристалл.** Элементы размещаются и соединяются внутри ПЛИС.\n\n**7. Битстрим.** Получается файл конфигурации — то, что загружается в плату.\n\n**8. Подключение.** USB загружает битстрим в плату.':
+    '**1. Code.** You describe the device in Verilog.\n\n**2. Check.** The simulator applies inputs and shows signals over time. Mistakes are looked for here: on the board they are invisible.\n\n**3. RTL.** The synthesizer turns the text into a circuit of logic gates.\n\n**4. Gowin.** The gates are mapped onto what the FPGA has inside: LUTs and flip-flops.\n\n**5. Pins.** The `.cst` file links ports to pins.\n\n**6. Chip.** The parts are placed and connected inside the FPGA.\n\n**7. Bitstream.** The result is a configuration file: what is loaded into the board.\n\n**8. Connection.** USB loads the bitstream into the board.',
+  'Путь от кода до платы': 'From code to the board',
+  'Внутри тактового блока пишут `<=`, внутри комбинационного — `=`. В `case` нужен `default`, а в `if` — `else` или значение до `if`. Иначе синтезатор сделает защёлку: выход будет помнить старое значение вместо того, чтобы следить за входом.':
+    'Inside a clocked block write `<=`, inside a combinational one `=`. A `case` needs a `default`, and an `if` needs an `else` or a value before the `if`. Otherwise the synthesizer makes a latch: the output will remember its old value instead of following the input.',
+  'always: четыре шаблона': 'always: four templates',
+  "**Провод и память.** `wire` — соединение: значение появляется само. `reg` — то, что пишут внутри `always`.\n\n**Числа.** `4'b1010` — четыре бита, `6'd42` — сорок два в шести битах, `8'hFF` — шестнадцатеричное.\n\n**Шина.** `{a, b}` склеивает биты, `{4{a}}` повторяет бит четыре раза, `bus[3:1]` выбирает три бита.":
+    "**Wire and memory.** `wire` is a connection: its value appears by itself. `reg` is what is written inside `always`.\n\n**Numbers.** `4'b1010` is four bits, `6'd42` is forty-two in six bits, `8'hFF` is hexadecimal.\n\n**Bus.** `{a, b}` joins bits, `{4{a}}` repeats a bit four times, `bus[3:1]` selects three bits.",
+  'Шпаргалка по Verilog': 'Verilog cheat sheet',
+  'В студии этот файл лежит во вкладке «Выводы»: порты назначают на карте платы, а текст собирается сам. Назначения удобно записывать именами сигналов, а не числами: так схему можно перенести на другую плату, поменяв только файл назначений.':
+    'In the studio this file lives in the “Pins” tab: ports are assigned on the board map and the text is written for you. It is convenient to give assignments by signal names rather than numbers: then the design can be moved to another board by changing only the assignment file.',
+  '`IO_LOC` — номер ножки. `IO_TYPE=LVCMOS33` — уровни 3,3 В, как у всей платы. `PULL_MODE=DOWN` подтягивает вход к нулю, если провод оборвётся: кнопка не будет «дрожать» от помех.':
+    '`IO_LOC` is the pin number. `IO_TYPE=LVCMOS33` means 3.3 V levels, the same as the whole board. `PULL_MODE=DOWN` pulls the input down to zero if the wire breaks, so the button does not jitter with interference.',
+  'Verilog называет сигналы именами: `led_n`, `button`. Файл назначений (у Gowin он называется `.cst`) говорит, какая ножка корпуса стоит за каждым именем. Без него схема соберётся, но не узнает, куда подключить светодиод.':
+    'Verilog gives signals names: `led_n`, `button`. The assignment file (Gowin calls it `.cst`) says which package pin stands behind each name. Without it the design still builds, but it has no idea where the LED is connected.',
+  'Файл назначений .cst': 'The .cst pin assignment file',
+  'Выводы JTAG (5, 6, 7, 8), RECONFIG (9) и флеш-памяти (59, 60, 61, 62) служебные: через них компьютер загружает схему. Схема ученика их не использует.':
+    'The JTAG (5, 6, 7, 8), RECONFIG (9) and flash memory (59, 60, 61, 62) pins are for service: the computer loads the design through them. A learner’s design does not use them.',
+  'Рядом с разъёмом USB стоит микросхема BL616: она загружает схему в ПЛИС и превращает сигналы UART в виртуальный COM-порт. Во флеш-памяти схема хранится так, чтобы плата сама запустила её при включении. Разъём FPC нужен для экрана, HDMI — для монитора.':
+    'Next to the USB connector is the BL616 chip: it loads the design into the FPGA and turns UART signals into a virtual COM port. Flash memory keeps a design so that the board starts it by itself at power-on. The FPC connector is for a display, HDMI is for a monitor.',
+  '- **Генератор 27 МГц** — вывод 4: такт для всей схемы.\n- **LED0 … LED5** — выводы 15, 16, 17, 18, 19, 20: горят при 0.\n- **S1** — вывод 88, **S2** — вывод 87: нажата — 1, отпущена — 0.\n- **UART TX** — вывод 69, **UART RX** — вывод 70: обмен байтами с компьютером через USB.':
+    '- **27 MHz clock** — pin 4: the clock for the whole design.\n- **LED0 … LED5** — pins 15, 16, 17, 18, 19, 20: they light up at 0.\n- **S1** — pin 88, **S2** — pin 87: pressed gives 1, released gives 0.\n- **UART TX** — pin 69, **UART RX** — pin 70: bytes to and from the computer over USB.',
+  'Всё, что есть на плате, уже соединено с ножками ПЛИС. Чтобы зажечь светодиод или прочитать кнопку, ничего не нужно припаивать: назови сигнал в коде и назначь ему вывод из этой таблицы.':
+    'Everything on the board is already wired to the FPGA pins. To light an LED or read a button you do not need to solder anything: name the signal in your code and give it a pin from this table.',
+  'Плата сверху. Номера у деталей — выводы ПЛИС.':
+    'The board from above. The numbers next to the parts are FPGA pins.',
+  'Плата Tang Nano 20K сверху: разъём USB, микросхемы BL616 и ПЛИС, кнопки S1 и S2, шесть светодиодов, разъёмы FPC и HDMI':
+    'The Tang Nano 20K board from above: USB connector, BL616 and FPGA chips, buttons S1 and S2, six LEDs, FPC and HDMI connectors',
+  'Плата Tang Nano 20K по выводам': 'Tang Nano 20K board by pins',
+  "// 1. Комбинационная логика: выход\n//    получает значение на каждом пути\nalways @(*) begin\n    // значение по умолчанию\n    y = 1'b0;\n    if (sel) y = a;\nend\n\n// 2. Память: запись по фронту такта\nalways @(posedge clk)\n    q <= d;\n\n// 3. Память со сбросом\nalways @(posedge clk or posedge rst)\n    if (rst) q <= 1'b0;\n    else     q <= d;\n\n// 4. Память с разрешением:\n//    пишет, только когда en = 1\nalways @(posedge clk)\n    if (en) q <= d;":
+    "// 1. Combinational logic: the output\n//    gets a value on every path\nalways @(*) begin\n    // default value\n    y = 1'b0;\n    if (sel) y = a;\nend\n\n// 2. Memory: written on the clock edge\nalways @(posedge clk)\n    q <= d;\n\n// 3. Memory with a reset\nalways @(posedge clk or posedge rst)\n    if (rst) q <= 1'b0;\n    else     q <= d;\n\n// 4. Memory with an enable:\n//    writes only when en = 1\nalways @(posedge clk)\n    if (en) q <= d;",
+  'module top (\n    // вход\n    input  wire a,\n    // шина из четырёх бит\n    input  wire [3:0] bus,\n    // выход\n    output wire y\n);\n    assign y = a & bus[0];\nendmodule':
+    'module top (\n    // an input\n    input  wire a,\n    // a bus of four bits\n    input  wire [3:0] bus,\n    // an output\n    output wire y\n);\n    assign y = a & bus[0];\nendmodule',
+  'Зелёный ждёт следующую кнопку': 'Green waits for the next button',
+  'Снова зелёный': 'Green again',
+  'Последний такт красного': 'The last clock period of red',
+  'Красный держится дальше': 'Red holds on',
+  'Красный держится': 'Red holds',
+  'Три такта жёлтого прошли: красный': 'Three clock periods of yellow have passed: red',
+  'Жёлтый держится': 'Yellow holds',
+  'Жёлтый горит': 'Yellow is lit',
+  'Кнопка нажата: сразу жёлтый': 'The button is pressed: yellow at once',
+  'Зелёный: кнопки нет': 'Green: no button',
+  "if (tmr == 3'd2) begin state <= RED; tmr <= 3'd0; end В красном то же с числом 4.":
+    "if (tmr == 3'd2) begin state <= RED; tmr <= 3'd0; end In red the same with the number 4.",
+  'При переключении не забудь обнулить timer, иначе в новом состоянии счёт продолжится.':
+    'When switching, do not forget to reset timer to zero, otherwise the count will go on in the new state.',
+  'В жёлтом состоянии таймер считает такты. Когда tmr станет равен 2, пройдёт третий такт: пора переключаться.':
+    'In the yellow state the tmr counts clock periods. When tmr equals 2, the third clock period has passed: it is time to switch.',
+  'Допиши светофор с кнопкой. Пока button = 0, горит зелёный. Кнопка переводит светофор в жёлтый на 3 такта, затем в красный на 5 тактов, затем снова в зелёный. Выход led_n = {красный, жёлтый, зелёный}, горит разряд с нулём.':
+    'Finish the traffic light with a button. While button = 0, green is lit. The button switches the light to yellow for 3 clock periods, then to red for 5 clock periods, then to green again. The output led_n = {red, yellow, green}: the bit with a zero is lit.',
+  'Порядок цветов у светофора строгий. Какой цвет разрешает машинам ехать?':
+    'The order of the colours of a traffic light is strict. Which colour lets the cars go?',
+  'Таймер здесь не циклический: он измеряет время состояния. Что делает автомат, когда время вышло?':
+    'The timer here is not cyclic: it measures the time of the state. What does the machine do when the time is up?',
+  'В красном состоянии светофор держится, пока tmr не дойдёт до 4: это пять тактов, от 0 до 4. Потом он возвращается к зелёному.':
+    'In the red state the traffic light holds until tmr reaches 4: that is five clock periods, from 0 to 4. Then it returns to green.',
+  'Жёлтый: после красного всегда идёт жёлтый': 'Yellow: yellow always comes after red',
+  'Красный: таймер обнулился и считает заново': 'Red: the timer was reset to zero and counts again',
+  'Зелёный: красный держится 5 тактов, и время вышло':
+    'Green: red lasts 5 clock periods, and the time is up',
+  'Светофор в красном состоянии, и timer дошёл до 4. Что будет на следующем такте?':
+    'The traffic light is in the red state, and timer has reached 4. What will be on the next clock period?',
+  'Светодиоды на плате горят нулём, поэтому в шине `led_n = {красный, жёлтый, зелёный}` горит тот разряд, где стоит 0: зелёный — `011`, жёлтый — `101`, красный — `110`.\n\nВыход зависит только от состояния, поэтому его пишут в отдельном комбинационном блоке. А на настоящей плате такты в таймере заменяют тиками делителя: жёлтый держится секунды, а не три такта.':
+    'The LEDs of the board light up with a zero, so in the bus `led_n = {red, yellow, green}` the bit that holds a 0 is lit: green is `011`, yellow is `101`, red is `110`.\n\nThe output depends only on the state, so it is written in a separate combinational block. And on a real board the clock periods in the timer are replaced by ticks of a divider: yellow lasts seconds, not three clock periods.',
+  'Выход по состоянию': 'The output follows the state',
+  'зелёный ─кнопка─► жёлтый\nжёлтый ─3 такта─► красный\nкрасный ─5 тактов─► зелёный\n\nled_n: 011 → 101 → 110':
+    'green ─button─► yellow\nyellow ─3 clocks─► red\nred ─5 clocks─► green\n\nled_n: 011 → 101 → 110',
+  'Светофор для машин горит зелёным, пока пешеход не нажмёт кнопку. Тогда он переключается на жёлтый, держит его заданное время, потом красный, тоже заданное время, и возвращается к зелёному.\n\nЭто конечный автомат: три состояния и таймер, который отсчитывает, сколько тактов прошло в текущем. В коде таймер называется `tmr`: он прибавляет единицу каждый такт и обнуляется при переходе. В зелёном состоянии таймер не нужен: светофор просто ждёт кнопку.':
+    'The traffic light for cars stays green until a pedestrian presses the button. Then it switches to yellow, holds it for a set time, then red, also for a set time, and returns to green.\n\nIt is a finite state machine: three states and a timer that counts how many clock periods have passed in the current one. In the code the timer is called `tmr`: it adds one on every clock period and is reset to zero on a transition. In the green state no timer is needed: the light simply waits for the button.',
+  'Три состояния и таймер': 'Three states and a timer',
+  'Победа B держится': 'The win of B holds',
+  'Теперь нажал B': 'Now B pressed',
+  'Оба отпустили': 'Both released',
+  'Оба сразу: победителя нет': 'Both at once: there is no winner',
+  'Раунд третий': 'The third round',
+  'Clear снова': 'Clear again',
+  'Победа B запомнена': 'The win of B is remembered',
+  'Нажал игрок B': 'Player B pressed',
+  'Новый раунд': 'A new round',
+  'Судья нажал clear': 'The judge pressed clear',
+  'A отпустил кнопку: победа запомнена': 'A released the button: the win is remembered',
+  'Нажал игрок A': 'Player A pressed',
+  'Кнопка b должна дать 2, но только если a не нажата: иначе одновременное нажатие даст победу A.':
+    'Button b must give 2, but only if a is not pressed: otherwise a simultaneous press gives the win to A.',
+  'Внутри условия winner == 0 проверь обе кнопки: a нажата, а b нет — победа A.':
+    'Inside the condition winner == 0 check both buttons: a pressed and b not is a win of A.',
+  'Сделай судью дуэли. winner = 0, пока никто не нажал. Если нажата только кнопка a, winner = 1; если только b, winner = 2. После первого нажатия результат зафиксирован, пока clear не обнулит его.':
+    'Make the judge of a duel. winner = 0 while nobody has pressed. If only button a is pressed, winner = 1; if only b, winner = 2. After the first press the result is fixed until clear resets it.',
+  'Для двух игроков достаточно двух значений. Может ли запись в регистр складываться с прежней?':
+    'Two values are enough for two players. Can a write into a register add up with the old value?',
+  'Схема смотрит на кнопки только пока winner равен нулю. Что делает запись победителя с этим условием?':
+    'The circuit watches the buttons only while winner equals zero. What does writing down the winner do to this condition?',
+  'Схема слушает кнопки, только пока winner нулевой. После первого нажатия результат закрыт до нового раунда.':
+    'The circuit listens to the buttons only while winner is zero. After the first press the result is locked until a new round.',
+  'winner станет 3: учитываются оба нажатия': 'winner becomes 3: both presses are counted',
+  'winner станет 2: нажатие B более позднее, оно и запишется':
+    'winner becomes 2: the press of B is the later one, and it is what gets written',
+  'Ничего: winner остаётся 1, пока судья не нажмёт clear':
+    'Nothing: winner stays 1 until the judge presses clear',
+  'Игрок A нажал кнопку, и winner стал 1. Что произойдёт, если теперь нажмёт игрок B?':
+    'Player A pressed the button, and winner became 1. What happens if player B presses now?',
+  'Если обе кнопки нажаты в один такт, победителя нет: регистр остаётся нулевым, и раунд продолжается. Чтобы начать новый раунд, судья нажимает `clear`, и регистр обнуляется.\n\nНа настоящей плате кнопки дребезгят, поэтому перед этой схемой стоит подавитель дребезга, а перед ним — синхронизатор.':
+    'If both buttons are pressed in the same clock period, there is no winner: the register stays zero, and the round goes on. To start a new round the judge presses `clear`, and the register is reset to zero.\n\nOn a real board the buttons bounce, so a bounce suppressor stands before this circuit, and a synchronizer before that.',
+  'Ничья и новый раунд': 'A draw and a new round',
+  'a:      ______|‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾\nb:      ____________|‾‾‾‾‾‾‾‾‾‾\nwinner: 0 0 0 0 A A A A A A A A\n        A — игрок A нажал раньше':
+    'a:      ______|‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾\nb:      ____________|‾‾‾‾‾‾‾‾‾‾\nwinner: 0 0 0 0 A A A A A A A A\n        A: player A pressed first',
+  'Два игрока ждут сигнала и жмут кнопки. Победил тот, кто нажал первым. Схема должна заметить первое нажатие и **запомнить** победителя: после этого вторая кнопка уже ничего не меняет.\n\nЭто делает регистр `winner`: пока он нулевой, схема смотрит на кнопки. Как только в него записалось число, слушать кнопки незачем.':
+    'Two players wait for a signal and press their buttons. The one who pressed first has won. The circuit must notice the first press and **remember** the winner: after that the second button changes nothing.\n\nA register `winner` does it: while it is zero, the circuit watches the buttons. As soon as a number is written into it, there is no need to listen to the buttons.',
+  'Первый нажавший побеждает': 'The first to press wins',
+  'Держит 2': 'It holds 2',
+  'Остановился на 2': 'It stopped at 2',
+  'Второй бросок: 2': 'The second roll: 2',
+  'Второй бросок: 1': 'The second roll: 1',
+  'Второй бросок: 6': 'The second roll: 6',
+  'Второй бросок: 5': 'The second roll: 5',
+  'Второй бросок: 4': 'The second roll: 4',
+  'Держит 3': 'It holds 3',
+  'Кнопку отпустили: держит 3': 'The button was released: it holds 3',
+  'Второй круг: 3': 'The second circle: 3',
+  'Второй круг: 2': 'The second circle: 2',
+  'Снова 1: круг замкнулся': '1 again: the circle has closed',
+  'Первый бросок: 6': 'The first roll: 6',
+  'Первый бросок: 5': 'The first roll: 5',
+  'Первый бросок: 4': 'The first roll: 4',
+  'Первый бросок: 3': 'The first roll: 3',
+  'Первый бросок: 2': 'The first roll: 2',
+  'Условный оператор пригодится: face <= (face == 6) ? 1 : face + 1;':
+    'The conditional operator comes in handy: face <= (face == 6) ? 1 : face + 1;',
+  'Проверь, не равен ли face шести, прежде чем прибавлять единицу.':
+    'Check whether face equals six before adding one.',
+  'Сделай электронный кубик. Пока roll = 1, face считает по кругу 1, 2, 3, 4, 5, 6 и снова 1. Когда roll = 0, face останавливается и показывает результат.':
+    'Make an electronic die. While roll = 1, face counts in a circle: 1, 2, 3, 4, 5, 6 and 1 again. When roll = 0, face stops and shows the result.',
+  'Кнопку держали 14 тактов, и счётчик всё это время шёл вперёд.':
+    'The button was held for 14 clock periods, and the counter was moving forward all that time.',
+  'Счётчик не считает подряд: дойдя до 6, он начинается заново с 1.':
+    'The counter does not count on and on: having reached 6, it starts again from 1.',
+  'За пять шагов счётчик дойдёт от 2 до 1, ещё за шесть — снова до 1, и за оставшиеся три шага — до 4.':
+    'In five steps the counter goes from 2 to 1, in six more it is at 1 again, and in the three steps that remain it reaches 4.',
+  'Кубик считает 1…6 по кругу. Сейчас face = 2, и roll держится нажатой 14 тактов. Какое число выпадет?':
+    'A die counts 1…6 in a circle. Now face = 2, and roll is held pressed for 14 clock periods. What number comes up?',
+  'Три бита дают восемь состояний, а граней у кубика шесть. Значит, после 6 счётчик должен вернуться к 1, а не считать дальше до 7. Это условие ставят первым:\n\n`if (face == 6) face <= 1; else face <= face + 1;`\n\nЕсли хочется настоящей случайности, счётчик заменяют регистром LFSR из главы «Устойчивые схемы».':
+    'Three bits give eight states, and a die has six faces. So after 6 the counter must return to 1, not count on to 7. This condition comes first:\n\n`if (face == 6) face <= 1; else face <= face + 1;`\n\nIf real randomness is wanted, the counter is replaced by an LFSR register from the chapter “Circuits that keep working”.',
+  'Шесть, а не восемь': 'Six, not eight',
+  'face: 1 → 2 → 3 → 4 → 5 → 6 → 1 → …\nroll = 1: считать\nroll = 0: остановиться и показать':
+    'face: 1 → 2 → 3 → 4 → 5 → 6 → 1 → …\nroll = 1: count\nroll = 0: stop and show',
+  'Кубик показывает число от 1 до 6, и каждый раз новое. В схеме это делает счётчик, который бежит по кругу 1, 2, 3, 4, 5, 6 и снова 1. Пока кнопка `roll` нажата, счётчик несётся, и глаз не успевает его прочитать.\n\nКогда кнопку отпускают, счётчик останавливается на текущем числе: это и есть бросок. На настоящей плате за время нажатия счётчик пройдёт миллионы чисел, и результат непредсказуем.':
+    'A die shows a number from 1 to 6, a new one every time. In a circuit it is done by a counter running in a circle: 1, 2, 3, 4, 5, 6 and 1 again. While the button `roll` is pressed, the counter races, and the eye has no time to read it.\n\nWhen the button is released, the counter stops at the current number: that is the roll. On a real board the counter passes millions of numbers during one press, and the result is unpredictable.',
+  'Что делает кубик кубиком': 'What makes a die a die',
+  "count <= count + 6'd1; и assign led_n = ~count;":
+    "count <= count + 6'd1; and assign led_n = ~count;",
+  'Светодиод горит при 0, значит, на ножку идёт инверсия разряда.':
+    'An LED lights up at 0, so the inverse of the bit goes to the pin.',
+  'Счётчик: на каждом такте к count прибавляется единица.':
+    'The counter: one is added to count on every clock period.',
+  'Сделай счётчик на шести светодиодах. После сброса count = 0, дальше он растёт на 1 каждый такт. Светодиоды показывают число в двоичном виде: горит тот разряд, где в count стоит 0.':
+    'Make a counter on six LEDs. After the reset count = 0, then it grows by 1 on every clock period. The LEDs show the number in binary: the bit is lit where count has a 0.',
+  'Шесть бит показывают числа только до 63. Куда девается единица за пределом?':
+    'Six bits show numbers only up to 63. Where does the one beyond the limit go?',
+  'Шесть бит не могут удержать число больше 63. Что происходит с числом, когда разряды кончились?':
+    'Six bits cannot hold a number greater than 63. What happens to a number when the bits run out?',
+  'Шесть бит хранят числа от 0 до 63. После 63 счётчик обнуляется: led_n становится 111111, и все светодиоды гаснут.':
+    'Six bits hold numbers from 0 to 63. After 63 the counter is reset to zero: led_n becomes 111111, and all the LEDs go out.',
+  'Светящиеся разряды покажут число 64': 'The lit bits will show the number 64',
+  'Все загорятся: счётчик остановился на 63': 'They all light up: the counter stopped at 63',
+  'Светодиоды все погаснут: счётчик переполнился и снова стал нулём':
+    'All the LEDs go out: the counter overflowed and became zero again',
+  'Счётчик досчитал до 63: во всех разрядах единицы. Что будет на следующем такте?':
+    'The counter has counted up to 63: ones in every bit. What will be on the next clock period?',
+  "always @(posedge clk)\n    if (reset)\n        count <= 6'd0;\n    else\n        count <= count + 6'd1;\n\n// 0 в разряде — светодиод горит\nassign led_n = ~count;":
+    "always @(posedge clk)\n    if (reset)\n        count <= 6'd0;\n    else\n        count <= count + 6'd1;\n\n// a 0 in a bit: the LED is lit\nassign led_n = ~count;",
+  'Для первой загрузки годится схема, по которой сразу видно, что плата жива: счётчик, который считает на светодиодах. После сброса горят все шесть, потому что число 0 — это шесть нулей. Дальше число растёт на единицу каждый такт: LED0 показывает младший бит.\n\nВ симуляции такт медленный, и числа видны по одному. На настоящей плате такт 27 МГц: старшие светодиоды мигают, а младшие почти горят ровно — глаз не успевает за ними.':
+    'For the first upload a circuit that shows at once that the board is alive will do: a counter counting on the LEDs. After the reset all six are lit, because the number 0 is six zeros. Then the number grows by one on every clock period: LED0 shows the lowest bit.\n\nIn the simulation the clock is slow, and the numbers can be seen one by one. On the real board the clock is 27 MHz: the upper LEDs blink, and the lower ones are almost evenly lit: the eye cannot keep up with them.',
+  'Схема, по которой всё видно': 'A circuit that shows everything',
+  'Код → Диаграммы → RTL → Gowin\n→ Кристалл → Подключение → плата':
+    'Code → Diagrams → RTL → Gowin\n→ Chip → Connection → board',
+  'Пора пройти весь путь целиком. **Синтезировать**: Yosys превращает текст в схему, её можно посмотреть во вкладке RTL. **Gowin**: схема раскладывается на настоящие LUT и триггеры. **Кристалл**: «Разместить и собрать» раскладывает элементы внутри чипа и собирает битстрим. **Подключение**: «Загрузить в SRAM» отправляет битстрим в плату по USB.\n\nЗагрузка в SRAM живёт до отключения питания. Чтобы схема запускалась сама, её записывают во флеш-память платы.':
+    'It is time to walk the whole path. **Synthesize**: Yosys turns the text into a circuit, which can be seen in the RTL tab. **Gowin**: the circuit is mapped onto real LUTs and flip-flops. **Chip**: “Place and build” lays the parts out inside the chip and collects the bitstream. **Connection**: “Load into SRAM” sends the bitstream to the board over USB.\n\nLoading into SRAM lasts until the power goes off. To make the circuit start by itself, it is written into the flash memory of the board.',
+  'Цикл вернулся в начало': 'The cycle has returned to the start',
+  'Горят оба во второй раз': 'Both are lit for the second time',
+  'LED1 всё ещё горит': 'LED1 is still lit',
+  'Снова только LED1': 'Only LED1 again',
+  'Оба держатся': 'Both hold',
+  'Горят оба': 'Both are lit',
+  'LED1 держится': 'LED1 holds',
+  'Горит только LED1': 'Only LED1 is lit',
+  'LED0 снова горит': 'LED0 is lit again',
+  'Оба погашены': 'Both are off',
+  'LED0 держится': 'LED0 holds',
+  'LED0 горит, LED1 погашен': 'LED0 is lit, LED1 is off',
+  "wire tick16 = (count == 4'd15); и if (tick16) led1 <= ~led1;":
+    "wire tick16 = (count == 4'd15); and if (tick16) led1 <= ~led1;",
+  'Внутри тактового блока поставь два условия: если tick4, переключить led0; если tick16, переключить led1.':
+    'Inside the clocked block put two conditions: if tick4, toggle led0; if tick16, toggle led1.',
+  "Разрешение — это провод: wire tick4 = (count[1:0] == 2'b11);":
+    "An enable is a wire: wire tick4 = (count[1:0] == 2'b11);",
+  'Сделай два маячка от одного такта. Счётчик count считает 0…15. Когда count[1:0] = 11 (раз в 4 такта), переключается led0. Когда count = 15 (раз в 16 тактов), переключается led1. На выход идёт инверсия: led_n = {~led1, ~led0}.':
+    'Make two beacons from one clock. The counter count counts 0…15. When count[1:0] = 11 (once in 4 clock periods), led0 toggles. When count = 15 (once in 16 clock periods), led1 toggles. The inverse goes to the output: led_n = {~led1, ~led0}.',
+  'Счётчиков может быть и два, но такт у них должен быть каким?':
+    'There may be two counters, but what should their clock be?',
+  'Такт, сделанный из бита счётчика, приходит к триггерам в разное время. Чем его можно заменить?':
+    'A clock made from a bit of a counter reaches the flip-flops at different times. What can replace it?',
+  'Такт остаётся один. Разрешения — короткие импульсы из сравнения бит счётчика — говорят каждому узлу, когда двигаться.':
+    'The clock stays one. The enables, short pulses from comparing bits of the counter, tell each unit when to move.',
+  'Два отдельных счётчика с разными тактами': 'Two separate counters with different clocks',
+  'Два такта: один бит счётчика — для первого, другой — для второго':
+    'Two clocks: one bit of the counter for the first one, another for the second',
+  'Один такт и два разрешения из счётчика': 'One clock and two enables from a counter',
+  'Схеме нужны события раз в 4 такта и раз в 16 тактов. Как это сделать правильно?':
+    'A circuit needs events once in 4 clock periods and once in 16 clock periods. How is it done right?',
+  "Разрешение — короткий импульс, который приходит раз в несколько тактов. Его получают сравнением бит счётчика: условие `count[1:0] == 2'b11` верно один раз из четырёх тактов, а `count == 15` — один раз из шестнадцати.\n\nДальше два маячка живут в одном блоке: каждый ждёт своего разрешения и переключается. Оба идут от одного такта и никогда не разъезжаются.":
+    "An enable is a short pulse that comes once in several clock periods. It is obtained by comparing bits of a counter: the condition `count[1:0] == 2'b11` is true once in four clock periods, and `count == 15` once in sixteen.\n\nThen the two beacons live in one block: each waits for its own enable and toggles. Both run from one clock and never drift apart.",
+  'Разрешение из счётчика': 'An enable from a counter',
+  '// так делать не стоит\nalways @(posedge count[2])\n    led <= ~led;\n\n// правильно: один такт и разрешение\nalways @(posedge clk)\n    if (tick)\n        led <= ~led;':
+    '// this should not be done\nalways @(posedge count[2])\n    led <= ~led;\n\n// the right way: one clock and an enable\nalways @(posedge clk)\n    if (tick)\n        led <= ~led;',
+  'Светодиоду нужно мигать медленно, а такт быстрый. Соблазн — сделать второй, медленный такт: взять бит счётчика и подать его на вход `posedge` другого блока. Так делать не стоит.\n\nВ ПЛИС хороший такт приходит по специальным дорожкам ко всем триггерам сразу. Такт, сделанный из логики, доходит до разных триггеров в разное время и мешает инструментам проверять схему. Правило простое: **такт один**, а медленные события делают **разрешением**.':
+    'An LED has to blink slowly, and the clock is fast. The temptation is to make a second, slow clock: take a bit of a counter and feed it to the `posedge` input of another block. This should not be done.\n\nIn an FPGA a good clock arrives over special tracks to all the flip-flops at once. A clock made of logic reaches different flip-flops at different times and gets in the way of the tools that check the circuit. The rule is simple: **one clock**, and slow events are made with an **enable**.',
+  'Нужен второй такт?': 'Is a second clock needed?',
+  "assign led_n = {4'b1111, ~key2, ~key1}; Склейка читается справа налево: младший бит — led_n[0].":
+    "assign led_n = {4'b1111, ~key2, ~key1}; The concatenation is read from right to left: the lowest bit is led_n[0].",
+  "Выключенный светодиод — это 1. Четыре старших бита шины — константа 4'b1111.":
+    "A switched-off LED is a 1. The four upper bits of the bus are the constant 4'b1111.",
+  'Светодиод горит при 0, поэтому нажатая кнопка (1) должна дать на ножке 0: нужна инверсия.':
+    'An LED lights up at 0, so a pressed button (1) must give 0 at the pin: an inverse is needed.',
+  'Собери шину led_n[5:0]: LED0 показывает кнопку key1, LED1 — кнопку key2 (светодиод горит, когда кнопка нажата). Остальные четыре светодиода выключены.':
+    'Collect the bus led_n[5:0]: LED0 shows the button key1, LED1 the button key2 (the LED is lit when the button is pressed). The other four LEDs are off.',
+  'Источник есть: это константа. Вопрос в том, что она означает для светодиода.':
+    'There is a source: it is a constant. The question is what it means for the LED.',
+  'Вспомни, какой уровень зажигает светодиод на этой плате: единица или ноль.':
+    'Remember which level lights up an LED on this board: a one or a zero.',
+  'На этой плате светодиод загорается нулём. Единица в разряде шины означает «выключено».':
+    'On this board an LED lights up with a zero. A one in a bit of the bus means “off”.',
+  'Ничего: у этих бит нет источника': 'Nothing: these bits have no source',
+  'Включены: единица значит «включено»': 'They are on: one means “on”',
+  'Выключены: светодиод горит при 0': 'They are off: an LED lights up at 0',
+  'В шине led_n[5:0] старшие четыре бита равны 1111. Что показывают светодиоды LED2 … LED5?':
+    'In the bus led_n[5:0] the four upper bits equal 1111. What do the LEDs LED2 … LED5 show?',
+  "assign led_n = {4'b1111, ~key2, ~key1};\n\n// led_n[5:2] = 1111: выключено\n// led_n[1] = ~key2, led_n[0] = ~key1":
+    "assign led_n = {4'b1111, ~key2, ~key1};\n\n// led_n[5:2] = 1111: off\n// led_n[1] = ~key2, led_n[0] = ~key1",
+  "Светодиодов шесть, а сигналов может быть меньше. Ножку, которая не используется, не оставляют без значения: на выходе ей дают уровень «выключено». Для светодиодов это 1.\n\nШину собирают склейкой в любом порядке. `{4'b1111, ~key2, ~key1}` читается справа налево: младший бит, то есть `led_n[0]`, — это `~key1`.":
+    "There are six LEDs, and there may be fewer signals. A pin that is not used is not left without a value: as an output it is given the level “off”. For the LEDs it is 1.\n\nThe bus is collected by concatenation in any order. `{4'b1111, ~key2, ~key1}` is read from right to left: the lowest bit, that is `led_n[0]`, is `~key1`.",
+  'Ножки хватает не на все сигналы': 'Not every signal gets a pin',
+  '// led_n[0]: светодиод LED0\nIO_LOC "led_n[0]" 15;\nIO_PORT "led_n[0]" IO_TYPE=LVCMOS33;\n// led_n[1]: светодиод LED1\nIO_LOC "led_n[1]" 16;\nIO_PORT "led_n[1]" IO_TYPE=LVCMOS33;':
+    '// led_n[0]: the LED LED0\nIO_LOC "led_n[0]" 15;\nIO_PORT "led_n[0]" IO_TYPE=LVCMOS33;\n// led_n[1]: the LED LED1\nIO_LOC "led_n[1]" 16;\nIO_PORT "led_n[1]" IO_TYPE=LVCMOS33;',
+  'На плате шесть светодиодов, и в коде удобно держать их одной шиной `led_n[5:0]`. Каждый бит шины — отдельная ножка ПЛИС: `led_n[0]` — вывод 15, `led_n[1]` — вывод 16, и так далее до `led_n[5]` — вывод 20.\n\nВ студии открой вкладку «Выводы»: там каждый бит шины стоит отдельной строкой, и ему назначается вывод на карте платы. В файле назначений получается по две строки на бит.':
+    'The board has six LEDs, and in the code it is convenient to keep them as one bus `led_n[5:0]`. Every bit of the bus is a separate pin of the FPGA: `led_n[0]` is pin 15, `led_n[1]` is pin 16, and so on up to `led_n[5]`, pin 20.\n\nIn the studio open the “Pins” tab: there every bit of the bus stands as a separate line, and a pin is assigned to it on the board map. In the assignment file there are two lines per bit.',
+  'Шина выходит наружу': 'The bus goes outside',
+  'Тишина после события': 'Silence after the event',
+  'Совсем короткое: тоже короткое': 'A very short one: a short press too',
+  'Событие одно': 'One event',
+  'Отпустили быстро: короткое нажатие': 'Released quickly: a short press',
+  'Отпустили после длинного: короткого не будет':
+    'Released after a long one: there will be no short one',
+  'Событие было только одно': 'There was only one event',
+  'Шесть тактов: длинное нажатие': 'Six clock periods: a long press',
+  'Пятый такт: порог не достигнут': 'The fifth clock period: the threshold is not reached',
+  'Кнопка держится: событий ещё нет': 'The button is held: no events yet',
+  'Флажок fired запоминает, что длинное событие уже было, и не даёт появиться короткому при отпускании.':
+    'The flag fired remembers that the long event has already been and does not let the short one appear on release.',
+  'held считает, сколько тактов кнопка нажата. Когда held достигает 5, настаёт шестой такт: пора с длинным событием.':
+    'held counts how many clock periods the button is pressed. When held reaches 5, the sixth clock period has come: it is time for the long event.',
+  'Сделай распознаватель нажатий. Если btn держится 6 тактов, на один такт появляется pulse = 10. Если btn отпустили раньше, на один такт появляется pulse = 01. После длинного короткое не приходит.':
+    'Make a press recogniser. If btn is held for 6 clock periods, pulse = 10 appears for one clock period. If btn was released earlier, pulse = 01 appears for one clock period. After a long press the short one does not come.',
+  'Отпускание после шести тактов — это конец длинного нажатия, а не короткое.':
+    'A release after six clock periods is the end of a long press, not a short one.',
+  'Второе событие получилось бы, если бы схема не помнила о первом. Зачем здесь флажок fired?':
+    'A second event would come out if the circuit did not remember the first one. What is the flag fired for here?',
+  'На шестом такте вместе с длинным событием поднимается флажок fired. При отпускании флажок говорит, что короткое уже не нужно.':
+    'On the sixth clock period the flag fired goes up together with the long event. On release the flag says that the short one is no longer needed.',
+  'Только короткое: кнопка отпустилась, значит, нажатие кончилось':
+    'Only the short one: the button was released, so the press is over',
+  'Длинное на шестом такте и короткое при отпускании':
+    'The long one on the sixth clock period and the short one on release',
+  'Только длинное: короткое не приходит, если длинное уже было':
+    'Only the long one: the short one does not come if the long one has already been',
+  'Кнопку держали восемь тактов и отпустили. Какое событие выдаст схема?':
+    'The button was held for eight clock periods and released. Which event does the circuit give out?',
+  "if (btn) begin\n    if (held != 3'd5)\n        held <= held + 3'd1;\n    else if (!fired) begin\n        // длинное: 6 тактов\n        pulse[1] <= 1'b1;\n        fired <= 1'b1;\n    end\nend else begin\n    if (!fired && held != 3'd0)\n        // короткое: отпустили раньше\n        pulse[0] <= 1'b1;\n    held <= 3'd0;\n    fired <= 1'b0;\nend":
+    "if (btn) begin\n    if (held != 3'd5)\n        held <= held + 3'd1;\n    else if (!fired) begin\n        // long: 6 clocks\n        pulse[1] <= 1'b1;\n        fired <= 1'b1;\n    end\nend else begin\n    if (!fired && held != 3'd0)\n        // short: released too early\n        pulse[0] <= 1'b1;\n    held <= 3'd0;\n    fired <= 1'b0;\nend",
+  'Длинное нажатие не должно закончиться ещё и коротким. Поэтому заводят флажок `fired`: он поднимается, когда длинное событие уже отправлено.\n\nПри отпускании смотрят на флажок: поднят — значит, событие уже было, и больше ничего делать не надо.':
+    'A long press must not end with a short one as well. So a flag `fired` is started: it goes up when the long event has already been sent.\n\nOn release the flag is checked: if it is up, the event has already been, and there is nothing more to do.',
+  'Флажок, чтобы не посчитать дважды': 'A flag so as not to count twice',
+  'btn:   ___|‾‾‾|______|‾‾‾‾‾‾‾‾|___\n         короткое     длинное\npulse: ________|‾|_________|‾|______':
+    'btn:   ___|‾‾‾|______|‾‾‾‾‾‾‾‾|___\n          short         long\npulse: ________|‾|_________|‾|______',
+  'У плеера одна кнопка делает два дела: короткое нажатие — следующий трек, длинное — перемотка. Как отличить одно от другого? Измерить, **сколько тактов** кнопка была нажата.\n\nКороткое нажатие узнают в момент отпускания: если кнопка не удержалась до порога, это «коротко». Длинное — в момент, когда счётчик дошёл до порога: событие приходит, пока кнопка ещё нажата.':
+    'In a player one button does two things: a short press is the next track, a long one is rewinding. How to tell one from the other? Measure **how many clock periods** the button was pressed.\n\nA short press is recognised at the moment of release: if the button did not hold until the threshold, it was “short”. A long one is recognised the moment the counter reaches the threshold: the event comes while the button is still pressed.',
+  'Одна кнопка, два смысла': 'One button, two meanings',
+  'Второй разряд: b в конце': 'The second digit: b at the end',
+  'Первый разряд: теперь 0': 'The first digit: now 0',
+  'Четвёртый разряд снова': 'The fourth digit again',
+  'Цифры обновились: третий разряд показывает 8':
+    'The digits have been updated: the third digit shows 8',
+  'Второй круг: второй разряд': 'The second circle: the second digit',
+  'Снова первый: цифра 5': 'The first again: the digit 5',
+  'Четвёртый разряд: цифра F': 'The fourth digit: the digit F',
+  'Третий разряд: цифра C': 'The third digit: the digit C',
+  'Второй разряд: цифра b': 'The second digit: the digit b',
+  "Таблица сегментов та же, что в уроке про индикатор: 0 = 7'h3F, 1 = 7'h06, 2 = 7'h5B, 3 = 7'h4F, 4 = 7'h66, 5 = 7'h6D, 6 = 7'h7D, 7 = 7'h07, 8 = 7'h7F, 9 = 7'h6F, A = 7'h77, b = 7'h7C, C = 7'h39, d = 7'h5E, E = 7'h79, F = 7'h71.":
+    "The segment table is the same as in the lesson about the display: 0 = 7'h3F, 1 = 7'h06, 2 = 7'h5B, 3 = 7'h4F, 4 = 7'h66, 5 = 7'h6D, 6 = 7'h7D, 7 = 7'h07, 8 = 7'h7F, 9 = 7'h6F, A = 7'h77, b = 7'h7C, C = 7'h39, d = 7'h5E, E = 7'h79, F = 7'h71.",
+  "Анод: 4'b0001 << slot сдвигает единицу в разряд с номером slot.":
+    "The anode: 4'b0001 << slot shifts a one into the bit number slot.",
+  'Второй always — комбинационный. Сначала case (slot) выбирает digit, затем case (digit) даёт seg, и только потом собирается disp.':
+    'The second always is combinational. First case (slot) chooses digit, then case (digit) gives seg, and only then disp is collected.',
+  'Сделай динамическую индикацию. Счётчик slot идёт 0, 1, 2, 3 по кругу. Выход disp: старшие 4 бита — анод с единицей в разряде slot, младшие 7 — сегменты цифры digit0, digit1, digit2 или digit3 в порядке gfedcba.':
+    'Make a multiplexed display. The counter slot goes 0, 1, 2, 3 in a circle. The output disp: the 4 upper bits are the anode with a one in the bit slot, the 7 lower ones are the segments of the digit digit0, digit1, digit2 or digit3 in the order gfedcba.',
+  'В этой схеме набор сегментов один на всех. Именно поэтому цифры и показывают по очереди.':
+    'In this circuit one set of segments serves everybody. That is exactly why the digits are shown in turn.',
+  'В каждый момент включён ровно один анод: иначе цифры смешались бы. Дело в скорости.':
+    'Exactly one anode is switched on at every moment: otherwise the digits would get mixed. It is about the speed.',
+  'Схема переключается миллионы раз в секунду. Глаз сохраняет картинку на долю секунды, и все четыре цифры сливаются в одну ровную.':
+    'The circuit switches millions of times per second. The eye keeps the picture for a fraction of a second, and all four digits merge into one even picture.',
+  'У каждой цифры собственные семь сегментов': 'Each digit has its own seven segments',
+  'Схема включает все аноды сразу после каждого такта':
+    'The circuit switches on all the anodes right after every clock period',
+  'Переключение идёт так быстро, что глаз не успевает его заметить':
+    'The switching is so fast that the eye has no time to notice it',
+  'В каждый такт включён один из четырёх анодов. Почему человек видит все четыре цифры горящими?':
+    'One of the four anodes is switched on in every clock period. Why does a person see all four digits lit?',
+  "case (slot)\n    2'd0: digit = digit0;\n    2'd1: digit = digit1;\n    2'd2: digit = digit2;\n    default: digit = digit3;\nendcase\n// единица сдвигается на номер разряда\nan = 4'b0001 << slot;":
+    "case (slot)\n    2'd0: digit = digit0;\n    2'd1: digit = digit1;\n    2'd2: digit = digit2;\n    default: digit = digit3;\nendcase\n// the one is shifted to the slot number\nan = 4'b0001 << slot;",
+  'Нужен счётчик `slot`, который бежит 0, 1, 2, 3 и снова 0. Он выбирает, какую из четырёх цифр показать и какой анод включить.\n\nЦифра превращается в сегменты уже знакомым `case` по таблице 0…F. В нашем выходе `disp` старшие четыре бита — выбор анода (единица в разряде с номером slot), младшие семь — сегменты.':
+    'A counter `slot` is needed, running 0, 1, 2, 3 and 0 again. It chooses which of the four digits to show and which anode to switch on.\n\nThe digit turns into segments by the familiar `case` over the table 0…F. In our output `disp` the four upper bits choose the anode (a one in the bit number slot), the seven lower ones are the segments.',
+  'Счётчик выбирает цифру': 'A counter chooses the digit',
+  'такт:   1    2    3    4    1    2 …\nанод:   0001 0010 0100 1000 0001 0010\nцифра:  0    1    2    3    0    …':
+    'clock:  1    2    3    4    1    2 …\nanode:  0001 0010 0100 1000 0001 0010\ndigit:  0    1    2    3    0    …',
+  'На индикаторе четыре цифры, и у каждой свои семь сегментов? Не совсем. Чтобы сэкономить выводы, все цифры подключают к **одному** набору сегментов, а по очереди включают каждую цифру своим анодом.\n\nСхема делает это быстро: показывает цифру 0 и включает её анод, через такт показывает цифру 1 и включает её анод, и так по кругу. Глаз не успевает заметить переключения, и все четыре цифры кажутся горящими одновременно.':
+    'A display has four digits, and each has its own seven segments? Not quite. To save pins, all the digits are connected to **one** set of segments, and each digit is switched on in turn by its own anode.\n\nThe circuit does it fast: it shows digit 0 and switches on its anode, a clock period later it shows digit 1 and switches on its anode, and so on in a circle. The eye has no time to notice the switching, and all four digits seem to be lit at once.',
+  'Четыре цифры, один набор сегментов': 'Four digits, one set of segments',
+  'Бит 0': 'Bit 0',
+  'После 1-го спада: бит 6': 'After the 1st falling edge: bit 6',
+  'После 1-го фронта: старший бит ещё держится':
+    'After the 1st edge: the most significant bit still holds',
+  'До первого фронта: старший бит': 'Before the first edge: the most significant bit',
+  'miso <= data[7] в ветке cs_n и miso <= shift[6] в ветке спада.':
+    'miso <= data[7] in the cs_n branch and miso <= shift[6] in the falling edge branch.',
+  'На спаде sclk следующим идёт бит shift[6]: текущий уже отдан, остальные сдвигаются.':
+    'On the falling edge of sclk the next to go is the bit shift[6]: the current one has already been given out, and the rest shift.',
+  'Пока cs_n = 1, на miso ждёт старший бит: data[7].':
+    'While cs_n = 1, the most significant bit waits on miso: data[7].',
+  'Сделай подчинённого SPI. Когда cs_n = 1, miso показывает старший бит data. Когда cs_n = 0, на каждом спаде sclk на miso появляется следующий бит data, от старшего к младшему.':
+    'Make an SPI slave. When cs_n = 1, miso shows the most significant bit of data. When cs_n = 0, on every falling edge of sclk the next bit of data appears on miso, from the most significant to the least significant.',
+  'Хозяин читает в строго определённые моменты. Что он увидит, если значение меняется прямо в этот момент?':
+    'The master reads at strictly defined moments. What will it see if the value changes right at that moment?',
+  'Если менять значение в момент чтения, непонятно, старое оно или новое. Есть ли у такта другая точка?':
+    'If the value changes at the moment of reading, it is unclear whether it is old or new. Does the clock have another point?',
+  'Если значение меняется в тот же момент, когда его читают, можно зацепить старое или новое. На спаде между фронтами у сигнала есть полпериода, чтобы устояться.':
+    'If a value changes at the very moment it is read, one can catch the old one or the new one. On the falling edge between the rising ones the signal has half a period to settle.',
+  'В любой момент: хозяин всё равно прочитает': 'At any moment: the master will read it anyway',
+  'На фронтах sclk: одновременно с чтением':
+    'On the rising edges of sclk: together with the reading',
+  'На спадах sclk: между чтениями значение успокоится':
+    'On the falling edges of sclk: between readings the value settles',
+  'Хозяин SPI читает miso на фронтах sclk. Когда подчинённому удобнее менять miso?':
+    'An SPI master reads miso on the rising edges of sclk. When is it better for the slave to change miso?',
+  'always @(posedge cs_n or negedge sclk)\n    if (cs_n) begin\n        // cs_n = 1: старший бит готов\n        shift <= data;\n        miso <= data[7];\n    end else begin\n        // спад sclk: следующий бит\n        shift <= {shift[6:0], mosi};\n        miso <= shift[6];\n    end':
+    'always @(posedge cs_n or negedge sclk)\n    if (cs_n) begin\n        // cs_n = 1: the top bit is ready\n        shift <= data;\n        miso <= data[7];\n    end else begin\n        // sclk falls: the next bit\n        shift <= {shift[6:0], mosi};\n        miso <= shift[6];\n    end',
+  'Пока `cs_n = 1`, подчинённый держит в регистре байт `data`. Когда хозяин опустил `cs_n`, старший бит уже ждёт на `miso`: его увидит первый фронт.\n\nНа каждом **спаде** `sclk`, между фронтами, подчинённый подготавливает следующий бит: сдвигает регистр и выставляет `miso`. Хозяин читает `miso` на фронтах, и там всегда спокойно и готово.\n\nВход `mosi` можно сдвигать в тот же регистр: за восемь тактов оба байта обменяются.':
+    'While `cs_n = 1`, the slave keeps the byte `data` in its register. When the master pulls `cs_n` down, the most significant bit is already waiting on `miso`: the first edge will see it.\n\nOn every **falling edge** of `sclk`, between the rising ones, the slave prepares the next bit: it shifts the register and sets `miso`. The master reads `miso` on the rising edges, and there it is always quiet and ready.\n\nThe input `mosi` can be shifted into the same register: in eight clock periods both bytes get exchanged.',
+  'Выдаём по одному биту': 'One bit at a time',
+  'cs_n ‾‾________________________________/‾‾\nsclk ___/‾\\_/‾\\_/‾\\_/‾\\_/‾\\_/‾\\_/‾\\_/‾\\_\n        7   6   5   4   3   2   1   0':
+    'cs_n ‾‾________________________________/‾‾\nsclk ___/‾\\_/‾\\_/‾\\_/‾\\_/‾\\_/‾\\_/‾\\_/‾\\_\n        7   6   5   4   3   2   1   0',
+  'UART обходится без тактового провода: обе стороны считают время сами. **SPI** идёт другим путём: хозяин подаёт тактовый сигнал `sclk`, и подчинённый сдвигает биты по его фронтам. Так проще и быстрее — не нужно договариваться о скорости.\n\nВ обмене всегда две линии данных: `mosi` (от хозяина к подчинённому) и `miso` (обратно). И ещё `cs_n`: когда он равен 0, хозяин выбрал именно эту микросхему.\n\nЦифры под тактом — бит `data`, который хозяин читает на этом фронте: от старшего к младшему.':
+    'UART manages without a clock wire: both sides count time themselves. **SPI** goes another way: the master supplies a clock signal `sclk`, and the slave shifts the bits on its edges. It is simpler and faster: there is no need to agree on a speed.\n\nAn exchange always has two data lines: `mosi` (from the master to the slave) and `miso` (back). And there is `cs_n` too: when it is 0, the master has chosen exactly this chip.\n\nThe digits under the clock are the bit of `data` the master reads on that edge: from the most significant to the least.',
+  'Чужой такт': 'Somebody else’s clock',
+  'Второй байт держится': 'The second byte holds',
+  'Второй байт принят: valid = 1': 'The second byte is received: valid = 1',
+  'Линия в покое: байт держится': 'The line is idle: the byte holds',
+  'Первый байт принят: valid = 1': 'The first byte is received: valid = 1',
+  'Пока step меньше 8, клади бит и увеличивай step. Когда step равен 8, настала очередь стопового: подними valid, если rx = 1, и вернись в ожидание.':
+    'While step is less than 8, put the bit in and increase step. When step equals 8, the turn of the stop bit has come: raise valid if rx = 1 and return to waiting.',
+  'step считает принятые биты. Очередной бит ложится в разряд data[step].':
+    'step counts the received bits. The next bit goes into the bit data[step].',
+  'Допиши приёмник UART. Начало уже написано: заметив стартовый бит, схема ждёт полтора бита, до середины бита 0. Твоя часть — на каждой выборке класть бит в разряд data[step], а после восьми бит проверить стоповый и поднять valid. Проверка читает valid и data как одно слово: сначала бит valid, потом восемь бит data. Среди посылок есть битая, без стопового бита: на неё valid отвечать не должен.':
+    'Finish the UART receiver. The beginning is already written: having noticed the start bit, the circuit waits a bit and a half, until the middle of bit 0. Your part is to put the bit into data[step] on every sample, and after eight bits to check the stop bit and raise valid. The check reads valid and data as one word: the valid bit first, then the eight bits of data. Among the frames there is a broken one, without a stop bit: valid must not answer it.',
+  'Тактов хватает: на бит отведено целое число. Дело не в количестве, а в том, где внутри бита делать выборку.':
+    'There are enough clock periods: a whole number of them is allotted to a bit. It is not about the quantity but about where inside the bit to sample.',
+  'Задержка провода на такой скорости ничтожна. Подумай, в какой момент бита значение меняется.':
+    'The delay of the wire is negligible at this speed. Think about the moment of the bit when the value changes.',
+  'Сигнал меняется на границах битов. Выборка точно на границе может зацепить соседний бит, а в середине значение надёжно.':
+    'The signal changes at the edges of the bits. A sample right on an edge can catch the neighbouring bit, and in the middle the value is reliable.',
+  'Тактов не хватает на целый бит': 'There are not enough clock periods for a whole bit',
+  'Чтобы скомпенсировать задержку провода': 'To make up for the delay of the wire',
+  'Чтобы попасть в середину бита, подальше от его границ':
+    'To land in the middle of the bit, far from its edges',
+  'Приёмник заметил стартовый бит. Почему первый бит данных выбирают через полтора бита, а не через один?':
+    'The receiver has noticed the start bit. Why is the first data bit sampled a bit and a half later, and not one bit later?',
+  "if (step < 8) begin\n    data[step] <= rx;\n    step <= step + 4'd1;\nend else begin\n    busy  <= 1'b0;\n    // стоповый бит — единица\n    valid <= rx;\nend":
+    "if (step < 8) begin\n    data[step] <= rx;\n    step <= step + 4'd1;\nend else begin\n    busy  <= 1'b0;\n    // the stop bit must be a one\n    valid <= rx;\nend",
+  'Биты приходят по очереди, младший первым. Заведём счётчик `step`: 0 — это бит 0, 1 — бит 1, и так до 7. Выборку кладём в разряд `data[step]`, после чего step увеличивается. После восьми бит приходит очередь стопового: он должен быть единицей.\n\nКогда байт принят, приёмник поднимает `valid` на один такт и возвращается к ожиданию следующего стартового бита. А если стоповый бит оказался нулём, посылка битая: `valid` не поднимается.':
+    'The bits come in turn, the least significant first. Start a counter `step`: 0 is bit 0, 1 is bit 1, and so on up to 7. The sample is put into the bit `data[step]`, after which step increases. After eight bits comes the turn of the stop bit: it must be a one.\n\nWhen the byte has been received, the receiver raises `valid` for one clock period and returns to waiting for the next start bit. And if the stop bit turns out to be zero, the frame is broken: `valid` does not rise.',
+  'Куда складывать биты': 'Where to put the bits',
+  'rx: ‾‾‾|________‾‾‾‾‾‾‾‾________‾‾‾‾‾‾‾‾‾\n         старт   b0=1    b1=0    стоп\nвыборка:          ^       ^       ^':
+    'rx: ‾‾‾|________‾‾‾‾‾‾‾‾________‾‾‾‾‾‾‾‾‾\n         start   b0=1    b1=0    stop\nsample:           ^       ^       ^',
+  'Приёмник зеркально противоположен передатчику: он смотрит на линию и ждёт, когда единица покоя упадёт в ноль. Это стартовый бит — сигнал «приготовься, сейчас пойдут биты данных».\n\nОтсчитать ровно BIT_CYCLES от падения нельзя: попадёшь на границу, где значение как раз меняется. Поэтому приёмник ждёт **полтора бита** — до середины бита 0, — а дальше берёт выборку в середине каждого бита.':
+    'A receiver is the mirror opposite of a transmitter: it watches the line and waits for the idle one to fall to zero. That is the start bit, the signal “get ready, the data bits are coming”.\n\nCounting exactly BIT_CYCLES from the fall would land on a boundary, where the value is just changing. So the receiver waits **a bit and a half** — to the middle of bit 0 — and then samples in the middle of every bit.',
+  'Ловим начало': 'Catching the start',
+  'Стоповый бит второго байта': 'The stop bit of the second byte',
+  'Бит 7 второго байта': 'Bit 7 of the second byte',
+  'Бит 4 второго байта': 'Bit 4 of the second byte',
+  'Бит 0 второго байта: 00001111': 'Bit 0 of the second byte: 00001111',
+  'Второй байт: стартовый бит': 'The second byte: the start bit',
+  'Линия свободна': 'The line is free',
+  'Стоповый бит: единица': 'The stop bit: one',
+  'Бит 7: старший бит': 'Bit 7: the most significant bit',
+  'Бит 6': 'Bit 6',
+  'Бит 5': 'Bit 5',
+  'Бит 4': 'Bit 4',
+  'Бит 0: младший бит данных': 'Bit 0: the least significant data bit',
+  'Стартовый бит: ноль': 'The start bit: zero',
+  "По start: shift <= {1'b1, data}; left <= 4'd9; count <= BIT_CYCLES; tx <= 1'b0; busy <= 1'b1. Когда бит выдан и left был равен 1, опусти busy.":
+    "On start: shift <= {1'b1, data}; left <= 4'd9; count <= BIT_CYCLES; tx <= 1'b0; busy <= 1'b1. When a bit has been sent and left was 1, bring busy down.",
+  "Очередной бит — это shift[0]. Выдай его на tx, затем сдвинь регистр вправо и положи в старший разряд 1: shift <= {1'b1, shift[8:1]};":
+    "The next bit is shift[0]. Send it to tx, then shift the register right and put a 1 into the upper bit: shift <= {1'b1, shift[8:1]};",
+  'Count считает такты до конца бита. Когда остался один (count == 1), на следующем такте пора менять бит.':
+    'count counts the clocks left in the bit. When one is left (count == 1), the next clock changes the bit.',
+  'Допиши передатчик UART. В покое tx = 1. Когда приходит start (на один такт), передатчик выдаёт стартовый бит 0, затем 8 бит data от младшего к старшему, затем стоповый бит 1. Каждый бит длится BIT_CYCLES = 4 такта.':
+    'Finish the UART transmitter. At idle tx = 1. When start comes (for one clock period), the transmitter sends the start bit 0, then the 8 bits of data from the least significant to the most significant, then the stop bit 1. Every bit lasts BIT_CYCLES = 4 clock periods.',
+  'Восемь бит — это только данные. В начале и в конце байта есть ещё два служебных бита.':
+    'Eight bits are only the data. At the start and at the end of the byte there are two more service bits.',
+  'Один бит переносит ровно один бит, а в байте их восемь, да ещё служебные. Посчитай, сколько бит приходится на один байт.':
+    'One bit carries exactly one bit, and a byte has eight of them, plus the service ones. Count how many bits go into one byte.',
+  'На байт уходят 8 бит данных, стартовый и стоповый — всего 10. 115200 / 10 = 11520 байт в секунду.':
+    'A byte takes 8 data bits, a start bit and a stop one: 10 in all. 115200 / 10 = 11520 bytes per second.',
+  '14400: по байту на каждые восемь бит': '14400: one byte per eight bits',
+  '115200: по байту на каждый бит': '115200: one byte per bit',
+  'Около 11520: на каждый байт уходит 10 бит': 'About 11520: 10 bits go into every byte',
+  'Скорость линии 115200 бод. Сколько байт в секунду проходит по ней в формате 8N1?':
+    'The line speed is 115200 baud. How many bytes per second pass along it in the 8N1 format?',
+  "if (start && !busy) begin\n    // стоповый бит и восемь бит данных\n    shift <= {1'b1, data};\n    busy <= 1'b1;\n    // стартовый бит\n    tx <= 1'b0;\nend else if (busy && count != 4'd1)\n    count <= count - 4'd1;\nelse if (busy) begin\n    // очередной бит\n    tx <= shift[0];\n    shift <= {1'b1, shift[8:1]};\nend":
+    "if (start && !busy) begin\n    // the stop bit and eight data bits\n    shift <= {1'b1, data};\n    busy <= 1'b1;\n    // the start bit\n    tx <= 1'b0;\nend else if (busy && count != 4'd1)\n    count <= count - 4'd1;\nelse if (busy) begin\n    // the next bit\n    tx <= shift[0];\n    shift <= {1'b1, shift[8:1]};\nend",
+  'На такте 27 МГц один бит при 115200 бодах длится 234 такта. Считать такты внутри бита — работа первого счётчика. Выдавать биты по очереди — работа сдвигового регистра, знакомого по главе «Устойчивые схемы».\n\nПока передатчик свободен, `tx = 1`. Пришёл `start` — кладём байт в регистр и выдаём стартовый ноль. На каждой границе битов — очередной бит из регистра, в конце — стоповую единицу.':
+    'At a clock of 27 MHz one bit at 115200 baud lasts 234 clock periods. Counting the clock periods inside a bit is the job of a counter. Giving out the bits in turn is the job of a shift register, known from the chapter “Circuits that keep working”.\n\nWhile the transmitter is idle, `tx = 1`. `start` came: we put the byte into the register and send the start zero. On every bit boundary goes the next bit from the register, and at the end the stop one.',
+  'Счётчик тактов и сдвиговый регистр': 'A counter of clock periods and a shift register',
+  'байт 10110101, по 4 такта на бит:\n\n     0   1   0   1   0   1   1   0   1   1\n     ↑   b0  b1  b2  b3  b4  b5  b6  b7  ↑\n   старт                              стоп':
+    'byte 10110101, 4 clock periods per bit:\n\n     0   1   0   1   0   1   1   0   1   1\n     ↑   b0  b1  b2  b3  b4  b5  b6  b7  ↑\n   start                              stop',
+  'UART — самый простой способ отправить байт по одному проводу. Тактовый провод не нужен: обе стороны договорились о скорости, её измеряют в **бодах** (битах в секунду). На Tang Nano 20K обычно берут 115200 бод.\n\nПередача начинается **стартовым битом**: линия, которая в покое держит 1, падает в 0. Дальше идут 8 бит байта, от младшего к старшему, по одному на каждый интервал времени. Заканчивает всё **стоповый бит**: линия возвращается к 1. Такой формат называют 8N1: восемь бит, без контроля чётности, один стоповый.':
+    'UART is the simplest way to send a byte over one wire. No clock wire is needed: both sides have agreed on a speed, measured in **baud** (bits per second). On the Tang Nano 20K they usually take 115200 baud.\n\nThe transmission starts with a **start bit**: the line, which holds 1 at idle, falls to 0. Then come the 8 bits of the byte, from the least significant to the most significant, one per time interval. A **stop bit** ends it all: the line returns to 1. This format is called 8N1: eight bits, no parity, one stop bit.',
+  'Байт по одному проводу': 'A byte over one wire',
+  'Третья минута': 'The third minute',
+  'Вторая минута прошла': 'The second minute has passed',
+  'Без паузы перенос был бы раньше': 'Without the pause the carry would have been earlier',
+  'Вторая минута идёт': 'The second minute is running',
+  'Пауза в конце': 'The pause at the end',
+  'tick = 0: время стоит': 'tick = 0: time stands still',
+  'Перенос: прошла минута': 'A carry: a minute has passed',
+  '59 секунд: минута ещё не сменилась': '59 seconds: the minute has not changed yet',
+  'Первая минута идёт': 'The first minute is running',
+  'При переносе sec обнуляется, а min прибавляется. В остальных случаях sec просто увеличивается.':
+    'On a carry sec is reset and min is increased. In all other cases sec simply increases.',
+  "Внутри условия tick поставь if (sec == 6'd59): тогда нужен перенос.":
+    "Inside the tick condition put if (sec == 6'd59): that is when a carry is needed.",
+  'Допиши счётчики времени. Когда tick = 1, секунды прибавляются; после 59 они обнуляются, а минуты увеличиваются на 1. Когда tick = 0, всё держится.':
+    'Finish the time counters. When tick = 1, the seconds increase; after 59 they are reset, and the minutes increase by 1. When tick = 0, everything holds.',
+  'Минуты не начинаются заново каждую минуту: они копятся. Обнуляется только переполнившийся разряд.':
+    'The minutes do not start over every minute: they add up. Only the digit that overflowed is reset.',
+  'В минуте шестьдесят секунд: значение 60 сюда не помещается. Подумай, куда уходит единица.':
+    'A minute has sixty seconds: the value 60 does not fit here. Think about where the one goes.',
+  '59 — последнее значение секунд. Следующий тик переносит единицу в минуты: sec обнуляется, min прибавляется.':
+    '59 is the last value of the seconds. The next tick carries a one into the minutes: sec is reset, min is increased.',
+  'Оба счётчика обнулятся': 'Both counters are reset to zero',
+  'sec станет 60, min не изменится': 'sec becomes 60, min does not change',
+  'min увеличится на 1, а sec станет 0': 'min increases by 1, and sec becomes 0',
+  'Секунды дошли до 59, и пришёл ещё один tick. Что произойдёт?':
+    'The seconds have reached 59, and one more tick came. What happens?',
+  'Секунды считают по кругу от 0 до 59: после 59 снова 0. В этот же момент к минутам прибавляется единица. Получается перенос, как в сложении: младший разряд переполнился — старший увеличился.\n\nДля проверки не обязательно ждать минуту: в симуляции tick может приходить каждый такт.':
+    'Seconds count in a circle from 0 to 59: after 59 comes 0 again. At that very moment one is added to the minutes. It is a carry, as in addition: the lower digit overflowed, and the upper one increased.\n\nFor a check there is no need to wait a minute: in the simulation tick can come on every clock period.',
+  'Перенос из разряда в разряд': 'A carry from one digit to the next',
+  'tick:  ‾ _ ‾ _ ‾ _ ‾ _ ‾ _ раз в секунду\nsec:   0 1 1 2 2 3 3 4 4 5\nmin:   0 0 0 0 0 0 0 0 0 0':
+    'tick:  ‾ _ ‾ _ ‾ _ ‾ _ ‾ _ once a second\nsec:   0 1 1 2 2 3 3 4 4 5\nmin:   0 0 0 0 0 0 0 0 0 0',
+  'В часах две стрелки движутся с разной скоростью, но согласованно: минутная сдвигается ровно тогда, когда секундная проходит полный круг. В схеме то же самое: счётчик секунд считает тики, а счётчик минут получает разрешение один раз в 60 тиков.\n\nВместо отдельного медленного такта используется **разрешение** `tick`: один короткий импульс раз в секунду. Оба счётчика работают от одного быстрого такта и двигаются только тогда, когда tick = 1.':
+    'In a clock the two hands move at different speeds but in agreement: the minute hand moves exactly when the second hand completes a full circle. In a circuit it is the same: the seconds counter counts ticks, and the minutes counter gets an enable once in 60 ticks.\n\nInstead of a separate slow clock an **enable** `tick` is used: one short pulse per second. Both counters work from one fast clock and move only when tick = 1.',
+  'Два счётчика подряд': 'Two counters in a row',
+  'Второй круг начинается': 'The second circle begins',
+  'Полный круг: снова 0000': 'A full circle: 0000 again',
+  'Инверсия пишется знаком ~, а сдвиг вправо — просто выбором битов q[3:1].':
+    'The inverse is written with the sign ~, and the shift right is just the choice of the bits q[3:1].',
+  'Новая шина: в старшем разряде инверсия q[0], остальные три бита — старые q[3:1].':
+    'The new bus: the inverse of q[0] in the upper bit, the other three bits are the old q[3:1].',
+  'Сделай счётчик Джонсона на 4 бита: сброс обнуляет q, дальше на каждом такте регистр сдвигается вправо, а в старший бит приходит инверсия младшего.':
+    'Make a 4-bit Johnson counter: the reset zeroes q, then on every clock period the register shifts right, and the inverse of the lowest bit comes into the upper one.',
+  'Младший бит регистра равен 1. Что придёт в старший разряд после инверсии?':
+    'The lowest bit of the register is 1. What comes into the upper bit after the inversion?',
+  'За такт сдвигается только один бит. Посмотри, куда деваются единицы из q[3:1].':
+    'Only one bit shifts per clock period. Look at where the ones from q[3:1] go.',
+  'В старший разряд приходит инверсия младшего: ~q[0] = ~1 = 0. Остальные биты сдвигаются вправо: 1111 → 0111.':
+    'The inverse of the lowest bit comes into the upper bit: ~q[0] = ~1 = 0. The other bits shift right: 1111 → 0111.',
+  '1111: ничего не изменилось': '1111: nothing changed',
+  '0111: в старший бит пришёл ноль, остальные сдвинулись вправо':
+    '0111: a zero came into the upper bit, the rest shifted right',
+  '0000: все единицы ушли': '0000: all the ones left',
+  'В счётчике Джонсона q = 1111. Что будет через такт?':
+    'A Johnson counter holds q = 1111. What will it be after a clock period?',
+  'q <= {~q[0], q[3:1]};\n\n// распознать 1100: q[2] & ~q[1]':
+    'q <= {~q[0], q[3:1]};\n\n// to recognise 1100: q[2] & ~q[1]',
+  'У счётчика Джонсона ценное свойство: каждое состояние отличается тем, где проходит граница между нулями и единицами. Поэтому узнать состояние можно двумя соседними битами: состояние `1100` узнают как `q[2] & ~q[1]`.\n\nИменно поэтому Джонсон любят для «бегущих огней». Опасность одна: если из-за помехи регистр попадёт в чужое состояние (например, `0101`), он будет ходить по другому кольцу. От этого спасает сброс.':
+    'A Johnson counter has a valuable property: each state differs by where the boundary between zeros and ones runs. So a state can be recognised by two neighbouring bits: the state `1100` is recognised as `q[2] & ~q[1]`.\n\nThat is why the Johnson counter is loved for “running lights”. There is one danger: if a glitch throws the register into a foreign state (for example, `0101`), it will walk around another ring. A reset saves from that.',
+  'Два провода на состояние': 'Two wires per state',
+  'Возьмём сдвиговый регистр и замкнём его кольцом, но один бит перед подачей на вход перевернём. Получится **счётчик Джонсона**: единица вбегает в регистр, заполняет его, потом вбегает ноль и вытесняет её.\n\nЧетыре бита дают 8 разных состояний — вдвое больше, чем обычное кольцо.':
+    'Take a shift register and close it into a ring, but flip one bit before feeding it to the input. The result is a **Johnson counter**: a one runs into the register and fills it, then a zero runs in and pushes it out.\n\nFour bits give 8 different states: twice as many as a plain ring.',
+  'Кольцо с одной инверсией': 'A ring with one inversion',
+  'en = 0: стоит на месте': 'en = 0: it stays where it is',
+  'Шаг {n}': 'Step {n}',
+  'Новый бит — исключающее ИЛИ двух старших бит: q[3] ^ q[2].':
+    'The new bit is an exclusive OR of the two upper bits: q[3] ^ q[2].',
+  'Это сдвиговый регистр: q <= {q[2:0], новый_бит}.':
+    'It is a shift register: q <= {q[2:0], new_bit}.',
+  'Сделай LFSR на 4 бита: сброс загружает 0001, а дальше на каждом такте с en = 1 регистр сдвигается, и в младший бит приходит q[3] ^ q[2].':
+    'Make a 4-bit LFSR: the reset loads 0001, then on every clock period with en = 1 the register shifts, and q[3] ^ q[2] comes into the lowest bit.',
+  'Единицы не берутся из воздуха: новый бит — это исключающее ИЛИ двух нулей.':
+    'Ones do not come out of thin air: the new bit is an exclusive OR of two zeros.',
+  'Чтобы обойти состояния, нужен хотя бы один ненулевой бит. Откуда возьмётся единица, если её нет ни в одном разряде?':
+    'To go through the states, at least one non-zero bit is needed. Where would a one come from if there is none in any bit?',
+  'Новый бит получается как 0 ^ 0 = 0. Каждый такт в регистр приходит ноль, выйти из нуля невозможно.':
+    'The new bit comes out as 0 ^ 0 = 0. On every clock period a zero comes into the register: leaving zero is impossible.',
+  'На выходе появятся все единицы': 'All ones will appear at the output',
+  'Он переберёт остальные 15 состояний и вернётся':
+    'It will go through the other 15 states and come back',
+  'Регистр так и останется в нуле': 'The register will stay at zero',
+  'Что случится, если в LFSR с отводами q[3] и q[2] попадёт значение 0000?':
+    'What happens if the value 0000 gets into an LFSR with taps q[3] and q[2]?',
+  "always @(posedge clk)\n    if (reset)\n        q <= 4'b0001;      // не нуль!\n    else\n        q <= {q[2:0], q[3] ^ q[2]};":
+    "always @(posedge clk)\n    if (reset)\n        q <= 4'b0001;      // not zero!\n    else\n        q <= {q[2:0], q[3] ^ q[2]};",
+  'Биты, которые соединяют через исключающее ИЛИ, выбирают не случайно: для четырёх бит подходят `q[3]` и `q[2]`. Тогда цепочка получается одна на все 15 состояний.\n\nНуль — ловушка: `0 ^ 0 = 0`, и из нуля регистр никогда не выйдет. Поэтому сброс должен загружать в регистр хоть одну единицу.':
+    'The bits that are combined with exclusive OR are not chosen at random: for four bits `q[3]` and `q[2]` fit. Then the chain turns out to be one for all 15 states.\n\nZero is a trap: `0 ^ 0 = 0`, and the register will never leave zero. That is why the reset must load at least one one into the register.',
+  'Почему не все 16': 'Why not all 16',
+  'q: 0001 → 0010 → 0100 → 1001\n   0011 → 0110 → 1101 → 1010 → …\nновый бит = q[3] ^ q[2]':
+    'q: 0001 → 0010 → 0100 → 1001\n   0011 → 0110 → 1101 → 1010 → …\nnew bit = q[3] ^ q[2]',
+  'Для игр и эффектов нужны «случайные» числа. В цифровой схеме нет ни кубика, ни монеты, зато есть хитрость: **регистр с линейной обратной связью** (LFSR). Это сдвиговый регистр, у которого новый бит вычисляется из двух битов самого регистра через исключающее ИЛИ.\n\nНачав с любого ненулевого значения, регистр обходит все 15 комбинаций четырёх бит, кроме нуля, и возвращается в начало. На вид порядок беспорядочный.':
+    'Games and effects need “random” numbers. A digital circuit has neither a die nor a coin, but it has a trick: a **linear feedback shift register** (LFSR). It is a shift register in which the new bit is computed from two bits of the register itself with an exclusive OR.\n\nStarting from any non-zero value, the register visits all 15 combinations of four bits except zero and comes back to the start. From the outside the order looks disorderly.',
+  'Где взять случайность': 'Where to find randomness',
+  'Ноль в конце': 'A zero at the end',
+  'Единица в четвёртый раз': 'A one for the fourth time',
+  'en = 1, пришёл ноль': 'en = 1, a zero came',
+  'en = 0: держит дальше': 'en = 0: it holds on',
+  'en = 0: регистр держит': 'en = 0: the register holds',
+  'И ещё единица': 'And one more one',
+  'Снова единица': 'A one again',
+  'Пришёл ноль': 'A zero came',
+  'Пришла единица': 'A one came',
+  'Новая шина собирается склейкой: три старших бита старой q и din младшим.':
+    'The new bus is collected by concatenation: the three upper bits of the old q and din as the lowest.',
+  'Внутри always @(posedge clk) напиши: если en, то q <= …':
+    'Inside always @(posedge clk) write: if en, then q <= …',
+  'Сделай сдвиговый регистр на 4 бита. Когда en = 1, на каждом фронте q сдвигается влево и в младший бит приходит din. Когда en = 0, q хранит значение.':
+    'Make a 4-bit shift register. When en = 1, on every edge q shifts left and din comes into the lowest bit. When en = 0, q keeps its value.',
+  'Сдвиг не превращает нули в единицы: новый бит приходит только в младший разряд.':
+    'A shift does not turn zeros into ones: a new bit comes only into the lowest bit.',
+  'en = 1, значит, регистр не хранит, а сдвигает.':
+    'en = 1, so the register does not hold: it shifts.',
+  'Биты сдвинулись влево: старшая единица ушла за край, остальные сдвинулись, а в младший разряд пришёл din = 1. Получилось 0001.':
+    'The bits shifted left: the upper one went over the edge, the rest shifted, and din = 1 came into the lowest bit. The result is 0001.',
+  '1111: все биты стали единицами': '1111: all the bits became ones',
+  '1000: регистр хранит значение': '1000: the register keeps its value',
+  'В регистре q = 1000. На входе din = 1, en = 1. Что станет с q через такт?':
+    'The register holds q = 1000. The input has din = 1, en = 1. What will q be after a clock period?',
+  'q <= {q[2:0], din};\n\n// en = 1: сдвиг и приём нового бита\n// en = 0: всё держится':
+    'q <= {q[2:0], din};\n\n// en = 1: shift and take in a new bit\n// en = 0: everything holds',
+  'На Verilog сдвиг записывается одной строкой: три бита `q` сдвигаются влево, а на освободившееся место приходит `din`.\n\n`{q[2:0], din}` — это склейка: три старших бита новой шины взяты из старой, младший — со входа. Если `en = 0`, регистр ничего не делает и хранит то, что накопил.':
+    'In Verilog a shift is written in one line: three bits of `q` shift left, and `din` comes into the vacated place.\n\n`{q[2:0], din}` is a concatenation: the three upper bits of the new bus are taken from the old one, the lowest one from the input. If `en = 0`, the register does nothing and keeps what it has collected.',
+  'Одна строка со склейкой': 'One line with a concatenation',
+  'такт:    1     2     3     4\nq:     0001  0010  0100  1000\n        бит едет от q[0] к q[3]':
+    'clock:    1     2     3     4\nq:     0001  0010  0100  1000\n        the bit rides from q[0] to q[3]',
+  'Соединим несколько триггеров в цепочку: выход одного — на вход следующего, и все работают от одного такта. Такой узел называют **сдвиговым регистром**. На каждом фронте каждый триггер передаёт своё значение соседу, а в первый приходит новый бит с входа `din`.\n\nПолучается лента, по которой биты едут вперёд: за четыре такта через регистр из четырёх триггеров проезжает четыре бита.':
+    'Connect several flip-flops in a chain: the output of one goes to the input of the next, and all work from one clock. Such a unit is called a **shift register**. On every edge each flip-flop passes its value to the neighbour, and a new bit comes into the first one from the input `din`.\n\nIt makes a ribbon along which bits ride forward: in four clock periods four bits pass through a register of four flip-flops.',
+  'Лента из триггеров': 'A ribbon of flip-flops',
+  'Снова долго без kick: тревога': 'A long time without kick again: alarm',
+  'Счёт пошёл заново': 'The count started over',
+  'kick пришёл: тревога снята': 'kick came: the alarm is off',
+  'Тревога держится': 'The alarm holds',
+  'Шесть тактов без kick: тревога': 'Six clock periods without kick: alarm',
+  'Второй такт без kick': 'Second clock period without kick',
+  'Первый такт без kick': 'First clock period without kick',
+  'kick приходит: всё спокойно': 'kick comes: all is calm',
+  'Когда kick = 0, прибавляй к count единицу, а когда он достигнет 5, подними bark и больше не прибавляй.':
+    'When kick = 0, add one to count, and when it reaches 5, raise bark and stop adding.',
+  'Заведи счётчик count. Пока kick = 1, обнуляй его и держи bark = 0.':
+    'Start a counter count. While kick = 1, reset it and keep bark = 0.',
+  'Сделай сторожевой таймер. Пока kick = 1, bark = 0. Если kick не приходил 6 тактов подряд, bark становится 1 и держится, пока не придёт kick.':
+    'Make a watchdog timer. While kick = 1, bark = 0. If kick has not come for 6 clock periods in a row, bark becomes 1 and holds until kick comes.',
+  'Наоборот: без kick счётчик как раз и считает.':
+    'The other way round: without kick the counter is exactly what counts.',
+  'Тревога поднимается не сразу, а по счётчику. Сколько тактов он должен насчитать?':
+    'The alarm does not rise at once: it goes by the counter. How many clock periods must it count?',
+  'Без kick счётчик считает такты. На шестом такте без сигнала он достигает порога, и поднимается тревога.':
+    'Without kick the counter counts clock periods. On the sixth clock period without the signal it reaches the threshold, and the alarm goes up.',
+  'Никогда: без kick счётчик не работает': 'Never: without kick the counter does not work',
+  'Через 6 тактов после того, как kick пропал': '6 clock periods after kick disappeared',
+  'Сразу, в тот же такт': 'At once, in that same clock period',
+  'kick приходил каждый такт, а потом пропал. Когда поднимется bark, если порог — 6 тактов?':
+    'kick came on every clock period and then stopped. When does bark rise if the threshold is 6 clock periods?',
+  "if (kick) begin\n    count <= 3'd0;\n    bark  <= 1'b0;\nend else if (count == 3'd5)\n    // 6 тактов без kick\n    bark <= 1'b1;\nelse\n    count <= count + 3'd1;":
+    "if (kick) begin\n    count <= 3'd0;\n    bark  <= 1'b0;\nend else if (count == 3'd5)\n    // 6 clock periods without kick\n    bark <= 1'b1;\nelse\n    count <= count + 3'd1;",
+  'Устройство то же, что у подавителя дребезга, только наоборот. Пока `kick` приходит, счётчик держится на нуле. Как только `kick` пропал, счётчик считает такты. Досчитал до порога — `bark = 1`.\n\nТревога держится, пока не придёт следующий `kick`: тогда счётчик обнуляется, и `bark` падает.':
+    'The device is the same as the bounce suppressor, only the other way round. While `kick` comes, the counter stays at zero. As soon as `kick` is gone, the counter counts clock periods. When it reaches the threshold, `bark = 1`.\n\nThe alarm holds until the next `kick`: then the counter is reset and `bark` falls.',
+  'Сброс счётчика сигналом': 'The signal resets the counter',
+  'kick:  ‾|_|‾|_|‾|_|‾|_ _ _ _ _ _ _\nbark:  ___________________|‾‾‾   без kick':
+    'kick:  ‾|_|‾|_|‾|_|‾|_ _ _ _ _ _ _\nbark:  ___________________|‾‾‾   no kick',
+  'Внутри ПЛИС часто работает устройство, которое должно регулярно подавать признак жизни. А если оно зависло? Схема молчит, и никто не замечает.\n\n**Сторожевой таймер** (watchdog, «сторожевая собака») — будильник наоборот: он молчит, пока его «гладят», и поднимает тревогу, если сигнал `kick` не приходил слишком долго.':
+    'Inside an FPGA there is often a device that must report regularly that it is alive. And what if it hung? The circuit is silent, and nobody notices.\n\nA **watchdog timer** is an alarm clock the other way round: it stays silent while it is being “petted” and raises the alarm if the signal `kick` has not come for too long.',
+  'Если устройство застыло': 'If a device freezes',
+  'В конце': 'At the end',
+  'Отпустили снова': 'Released again',
+  'Второе нажатие удержано': 'The second press is held',
+  'Тишина перед вторым нажатием': 'Silence before the second press',
+  'Тишина после дребезга': 'Silence after the bounce',
+  'Дребезг при отпускании': 'Bounce on release',
+  'После отпускания': 'After the release',
+  'Отпустили: clean сразу падает': 'Released: clean falls at once',
+  'Держится дальше': 'It holds on',
+  Держится: 'It holds',
+  'Кнопка держится: clean = 1': 'The button is held: clean = 1',
+  'Третий такт: порог ещё не взят': 'Third clock period: the threshold is not reached yet',
+  'Нажатие: первый такт': 'The press: first clock period',
+  'Тишина перед нажатием': 'Silence before the press',
+  'Дребезг кончился': 'The bounce is over',
+  'Дребезг: второй такт, всё ещё рано': 'Bounce: second clock period, still too early',
+  'Дребезг: первый такт из двух': 'Bounce: first of two clock periods',
+  'После короткого импульса': 'After the short pulse',
+  'Дребезг: короткий импульс': 'Bounce: a short pulse',
+  'Когда count достигнет 3, вместо прибавления подними clean. Если btn = 0, обнули count и clean.':
+    'When count reaches 3, raise clean instead of adding. If btn = 0, reset count and clean.',
+  'Заведи счётчик count и прибавляй к нему 1, пока btn = 1.':
+    'Start a counter count and add 1 to it while btn = 1.',
+  'Подави дребезг: clean становится 1, только если btn держится 1 четыре такта подряд. Когда btn = 0, clean сразу становится 0, и счёт начинается заново.':
+    'Suppress the bounce: clean becomes 1 only if btn stays 1 for four clock periods in a row. When btn = 0, clean becomes 0 at once and the count starts over.',
+  'Счётчик не копит нажатия: при отпускании он обнуляется.':
+    'The counter does not save presses up: on release it is reset to zero.',
+  'Так вёл бы себя провод без защиты. Что случилось со счётчиком, когда кнопку отпустили?':
+    'That is how an unprotected wire would behave. What happened to the counter when the button was released?',
+  'Счётчик не дошёл до порога, и кнопку отпустили. Счётчик сбросился, clean остался нулём.':
+    'The counter did not reach the threshold, and the button was released. The counter reset, clean stayed zero.',
+  'Схема запомнит эти 2 такта и прибавит их к следующему нажатию':
+    'The circuit will remember these 2 clock periods and add them to the next press',
+  'clean останется 0: кнопка не удержалась достаточно долго':
+    'clean stays 0: the button was not held long enough',
+  'clean = 1 на 2 такта': 'clean = 1 for 2 clock periods',
+  'Кнопка нажата, но продержалась всего 2 такта, а порог — 4. Что выдаст схема?':
+    'The button is pressed but holds for only 2 clock periods, and the threshold is 4. What does the circuit return?',
+  "if (btn)\n    if (count == 2'd3)\n        // 4 такта подряд: хватит\n        clean <= 1'b1;\n    else\n        count <= count + 2'd1;\nelse begin\n    // отпустили\n    clean <= 1'b0;\n    count <= 2'd0;\nend":
+    "if (btn)\n    if (count == 2'd3)\n        // four clocks in a row: enough\n        clean <= 1'b1;\n    else\n        count <= count + 2'd1;\nelse begin\n    // released\n    clean <= 1'b0;\n    count <= 2'd0;\nend",
+  'Приём простой: считать, **сколько тактов подряд** кнопка остаётся нажатой. Пока меньше порога — считаем это дребезгом и держим чистый сигнал нулём. Как только счётчик дошёл до порога, поднимаем `clean`.\n\nЕсли кнопка отпустилась раньше, счётчик сбрасывается, и всё начинается заново. При отпускании `clean` падает сразу.':
+    'The trick is simple: count **how many clock periods in a row** the button stays pressed. While it is less than the threshold, we call it bounce and keep the clean signal at zero. As soon as the counter reaches the threshold, we raise `clean`.\n\nIf the button was released earlier, the counter resets and everything starts over. On release `clean` falls at once.',
+  'Считаем, сколько держится': 'Counting how long it lasts',
+  'btn:   ‾|_|‾‾|_|‾‾‾‾‾‾‾‾   дребезг\nclean: _____________|‾‾‾‾  после защиты':
+    'btn:   ‾|_|‾‾|_|‾‾‾‾‾‾‾‾   bounce\nclean: _____________|‾‾‾‾ after protection',
+  'Кажется, что кнопка переключается мгновенно. На самом деле её контакты несколько раз смыкаются и размыкаются, прежде чем удержаться: это **дребезг**. Для человека это миллисекунды, а для схемы на такте 27 МГц — десятки тысяч тактов.\n\nБез защиты одно нажатие превращается в несколько: счётчик насчитает лишние единицы, а светодиод мигнёт непонятно как.':
+    'It seems that a button switches in an instant. In fact its contacts close and open several times before settling: this is **bounce**. For a person it is milliseconds; for a circuit clocked at 27 MHz it is tens of thousands of clock periods.\n\nWithout protection one press turns into several: a counter counts extra ones, and an LED blinks in a way nobody can read.',
+  'Входы не менялись: выход держит 16': 'The inputs did not change: the output still holds 16',
+  'После фронта: 8 + 8': 'After the edge: 8 + 8',
+  'Входы уже 8 + 8, выход держит 0 + 0':
+    'The inputs are already 8 + 8, the output still holds 0 + 0',
+  'Входы уже 0 + 0, выход держит 7 + 7':
+    'The inputs are already 0 + 0, the output still holds 7 + 7',
+  'Входы уже 7 + 7, выход держит 4 + 5':
+    'The inputs are already 7 + 7, the output still holds 4 + 5',
+  'Входы уже 4 + 5, выход держит 1 + 2':
+    'The inputs are already 4 + 5, the output still holds 1 + 2',
+  'Внутри тактового блока пишут <=, а не =.': 'Inside a clocked block write <=, not =.',
+  'Замени always @(*) на always @(posedge clk): тогда запись в sum будет происходить только по фронту.':
+    'Replace always @(*) with always @(posedge clk): then writing into sum happens only on an edge.',
+  'Поставь сумму a + b в регистр: выход sum обновляется только по фронту clk и показывает сумму, которая была на входах в момент фронта.':
+    'Put the sum a + b into a register: the output sum is updated only on an edge of clk and shows the sum the inputs had at the moment of the edge.',
+  'Так вёл бы себя сумматор без регистра. Что стоит между логикой и выходом?':
+    'That is how an adder without a register would behave. What stands between the logic and the output?',
+  'Фронт уже прошёл, и в этот момент входы были старыми.':
+    'That edge has already passed, and at that moment the inputs were still the old ones.',
+  'Регистр запоминает по фронту. Значение входов, изменившееся после фронта, попадёт на выход только на следующем фронте.':
+    'A register remembers on an edge. A value of the inputs that changed after the edge reaches the output only on the next edge.',
+  'Сразу, как только изменились входы': 'At once, as soon as the inputs change',
+  'На следующем фронте такта': 'On the next clock edge',
+  'На этом же фронте': 'On that same edge',
+  'У сумматора регистр на выходе. Входы a и b изменились сразу после фронта такта. Когда выход покажет новую сумму?':
+    'An adder has a register at its output. The inputs a and b changed right after a clock edge. When will the output show the new sum?',
+  '// без регистра: меняется в любой момент\nassign sum = a + b;\n\n// с регистром: обновляется по фронту\nalways @(posedge clk)\n    sum <= a + b;':
+    '// without a register: changes any time\nassign sum = a + b;\n\n// with a register: updated on an edge\nalways @(posedge clk)\n    sum <= a + b;',
+  'Чтобы схема успевала, длинный путь разрезают регистром. Выход берут не прямо из логики, а с триггера: `always @(posedge clk) sum <= a + b;`.\n\nТеперь у суммы есть целый такт, чтобы устояться, а наружу выходит значение, которое меняется только по фронту. Вход изменился посреди такта — выход этого не заметит. Такую схему проще принимать следующему блоку.':
+    'To let the circuit keep up, the long path is cut by a register. The output is taken not straight from the logic but from a flip-flop: `always @(posedge clk) sum <= a + b;`.\n\nNow the sum has a whole clock period to settle, and what goes outside changes only on an edge. An input changed in the middle of a period: the output will not notice. Such an output is easier for the next block to receive.',
+  'Регистр обрезает путь': 'A register cuts the path',
+  'clk   _|‾|_|‾|_|‾|_\na ──►[ + ]──►[ + ]──►[ + ]──►[ + ]──► y\n      каждый «+» немного задерживает':
+    'clk   _|‾|_|‾|_|‾|_\na ──►[ + ]──►[ + ]──►[ + ]──►[ + ]──► y\n      every “+” delays a little',
+  'Логика внутри ПЛИС срабатывает не мгновенно: каждый элемент добавляет маленькую задержку. Если между двумя триггерами стоит длинная цепочка элементов, сигнал обязан пройти её целиком **за один период такта**. Самый длинный такой путь называют критическим.\n\nОтсюда правило: чем длиннее цепочка, тем медленнее может работать схема. Сумматор на шестнадцать разрядов медленнее четырёхразрядного: перенос бежит через все разряды.':
+    'Logic inside an FPGA does not fire in an instant: every gate adds a small delay. If a long chain of gates stands between two flip-flops, the signal must pass it entirely **within one clock period**. The longest such path is called the critical path.\n\nHence the rule: the longer the chain, the slower the circuit has to run. A sixteen-bit adder is slower than a four-bit one: the carry runs through every bit.',
+  'Сигнал идёт по цепочке': 'The signal travels along a chain',
+  'en = 1, a = 1 в конце': 'en = 1, a = 1 at the end',
+  'en = 1, a = 0 снова': 'en = 1, a = 0 again',
+  'en = 0, a = 0 снова': 'en = 0, a = 0 again',
+  'en = 0 после единицы': 'en = 0 after a one',
+  'en = 1, a = 1 снова': 'en = 1, a = 1 again',
+  "Прежде чем писать if, присвой y значение для всех остальных случаев: y = 1'b0;":
+    "Before writing the if, give y a value for all the other cases: y = 1'b0;",
+  'Защёлка появляется потому, что при en = 0 выход не получает значения.':
+    'The latch appears because the output gets no value when en = 0.',
+  'Схема должна быть комбинационной: y равен a, когда en = 1, и равен 0, когда en = 0. Сейчас при en = 0 выход застревает: это защёлка. Дай y значение по умолчанию.':
+    'The circuit must be combinational: y equals a when en = 1 and equals 0 when en = 0. Now the output gets stuck when en = 0: it is a latch. Give y a default value.',
+  'Единица тоже нигде не записана. Выход не берёт значения из воздуха: в нём остаётся то, что было.':
+    'A one is written nowhere either. An output does not take values out of thin air: what was there stays there.',
+  'Ноль нигде не записан. Откуда схеме его взять? Подумай, что осталось в y с прошлого раза.':
+    'A zero is written nowhere. Where would the circuit get it from? Think about what is left in y from the last time.',
+  'Если на каком-то пути выход не получает значения, схема вынуждена помнить старое. Так появляется защёлка.':
+    'If the output gets no value on some path, the circuit is forced to remember the old one. That is how a latch appears.',
+  'Выдаст 1': 'Returns 1',
+  'Сохранит прежнее значение: получится защёлка': 'Keeps the old value: a latch appears',
+  'Выдаст 0': 'Returns 0',
+  'В комбинационном always выход получает значение только внутри if (en). Что сделает схема, когда en = 0?':
+    'In a combinational always the output gets a value only inside if (en). What does the circuit do when en = 0?',
+  "always @(*) begin\n    // значение по умолчанию\n    y = 1'b0;\n    if (en)\n        y = a;\nend":
+    "always @(*) begin\n    // default value\n    y = 1'b0;\n    if (en)\n        y = a;\nend",
+  'Лекарство простое: дать выходу значение по умолчанию **до** условия. Тогда на любом пути у `y` есть ответ. Тот же эффект даёт `else`.\n\nЗащёлка коварна тем, что её трудно заметить: симулятор не ругается, и схема даже работает, пока входы меняются «правильно». Синтезатор предупредит, что нашёл защёлку, поэтому предупреждения стоит читать.':
+    'The remedy is simple: give the output a default value **before** the condition. Then `y` has an answer on every path. An `else` has the same effect.\n\nA latch is sneaky: it is hard to notice. The simulator does not complain, and the circuit even works while the inputs change “properly”. The synthesizer will warn that it found a latch, so warnings are worth reading.',
+  'Сначала значение, потом условие': 'First a value, then a condition',
+  'always @(*)\n    if (en)\n        y = a;\n    // а если en = 0? у y нет значения':
+    'always @(*)\n    if (en)\n        y = a;\n    // and when en = 0? y has no value',
+  'Комбинационная схема должна выдавать ответ при любых входах. Но если в `always @(*)` у выхода нет значения на каком-то пути, выходит неприятность.\n\nЗдесь `y` получает значение только при `en = 1`. А когда `en` падает в 0? Блок запускается, но ничего не присваивает. Схема вынуждена **сохранить прежнее значение**: получается защёлка (latch) — кусочек памяти, которого никто не заказывал.\n\nВ симуляции видно, как `y` застревает: `en` уже 0, а выход всё ещё помнит старое.':
+    'A combinational circuit must return an answer for every input. But if in `always @(*)` the output has no value on some path, there is trouble.\n\nHere `y` gets a value only when `en = 1`. And when `en` falls to 0? The block runs but assigns nothing. The circuit is forced to **keep the old value**: a latch appears, a piece of memory nobody ordered.\n\nThe simulation shows `y` getting stuck: `en` is already 0, and the output still remembers the old value.',
+  'Что случилось с выходом': 'What happened to the output',
+  'Месяц {n}': 'Month {n}',
+  "Строка вида 4'd1, 4'd3, 4'd5, 4'd7, 4'd8, 4'd10, 4'd12: days31 = 1'b1; а в default — ноль.":
+    "A line like 4'd1, 4'd3, 4'd5, 4'd7, 4'd8, 4'd10, 4'd12: days31 = 1'b1; and zero in default.",
+  "Значения в case перечисляются через запятую: 4'd1, 4'd3, 4'd5 — и так все длинные месяцы.":
+    "The values of a case are separated by commas: 4'd1, 4'd3, 4'd5, and so on for all the long months.",
+  'Внутри always @(*) напиши case (month).': 'Inside always @(*) write case (month).',
+  'Сделай схему, которая выдаёт days31 = 1, если месяц month длится 31 день (1, 3, 5, 7, 8, 10, 12), и 0 в остальных случаях. Задай правило списком через case.':
+    'Make a circuit that returns days31 = 1 when the month month lasts 31 days (1, 3, 5, 7, 8, 10, 12) and 0 otherwise. Give the rule as a list in a case.',
+  'Число дней здесь ни при чём. Считай не дни, а комбинации входных бит.':
+    'The number of days does not matter here. Count not days but combinations of input bits.',
+  'В case перечислены не все строки, а только те, где ответ 1. Остальным девяти комбинациям тоже нужен ответ — ноль.':
+    'The case lists not all the rows, only those where the answer is 1. The other nine combinations need an answer too: zero.',
+  'LUT хранит ответ для каждой комбинации входов. Четыре бита дают 16 комбинаций, значит, в таблице 16 строк: семь единиц и девять нулей.':
+    'A LUT stores an answer for every combination of inputs. Four bits give 16 combinations, so the table has 16 rows: seven ones and nine zeros.',
+  '31 — столько дней в длинном месяце': '31: as many days as a long month has',
+  '7 — столько месяцев перечислено в case': '7: as many months as the case lists',
+  '16 — по одной на каждую комбинацию четырёх бит': '16: one for every combination of four bits',
+  'Синтезатор превратил твой case в LUT. Сколько строк в этой таблице, если вход month четырёхбитный?':
+    'The synthesizer turned your case into a LUT. How many rows does that table have if the input month is four bits wide?',
+  "always @(*)\n    case (month)\n        4'd1, 4'd3, 4'd5: days31 = 1'b1;\n        // и так далее: 7, 8, 10, 12\n        default: days31 = 1'b0;\n    endcase":
+    "always @(*)\n    case (month)\n        4'd1, 4'd3, 4'd5: days31 = 1'b1;\n        // and so on: 7, 8, 10, 12\n        default: days31 = 1'b0;\n    endcase",
+  'Раз логика всё равно станет таблицей, правило можно задать прямо списком: «таким входам — такой ответ». Какие месяцы длятся 31 день? Январь, март, май, июль, август, октябрь, декабрь. Формулу придумать можно, но она выйдет длинной и непонятной.\n\nПроще сказать напрямую: вход `month` равен 1, 3, 5, 7, 8, 10 или 12 — выдать 1. Для этого подходит `case`: несколько значений через запятую ведут к одному результату, а `default` ловит всё остальное.':
+    'Since the logic becomes a table anyway, a rule can be given as a plain list: “these inputs, that answer”. Which months last 31 days? January, March, May, July, August, October, December. A formula can be invented, but it comes out long and obscure.\n\nIt is easier to say it directly: the input `month` is 1, 3, 5, 7, 8, 10 or 12: return 1. `case` fits here: several values separated by commas lead to one result, and `default` catches everything else.',
+  'Список вместо формулы': 'A list instead of a formula',
+  'a b | a & b        LUT\n0 0 |   0          строка 00 → 0\n0 1 |   0          строка 01 → 0\n1 0 |   0          строка 10 → 0\n1 1 |   1          строка 11 → 1':
+    'a b | a & b        LUT\n0 0 |   0          row 00 → 0\n0 1 |   0          row 01 → 0\n1 0 |   0          row 10 → 0\n1 1 |   1          row 11 → 1',
+  'Внутри ПЛИС нет элементов И и ИЛИ в том виде, в каком они нарисованы на схеме. Есть маленькие таблицы — **LUT** (look-up table, «таблица поиска»). У LUT несколько входов и один выход: входы играют роль адреса, а в таблице записано, что выдать для каждой комбинации.\n\n`a & b` — это LUT, в которой единица стоит только в строке `11`. Любая формула, любой `if` и любой `case` превращаются синтезатором в такие таблицы.':
+    'Inside an FPGA there are no AND or OR gates drawn the way they are on a schematic. There are small tables: **LUTs** (look-up tables). A LUT has a few inputs and one output: the inputs act as an address, and the table stores what to return for every combination.\n\n`a & b` is a LUT in which a one stands only in the row `11`. Any formula, any `if` and any `case` are turned by the synthesizer into such tables.',
+  'Что внутри ПЛИС': 'What is inside the FPGA',
+  'Светофор с кнопкой пешехода': 'A traffic light with a pedestrian button',
+  'Кто быстрее: дуэль на кнопках': 'Who is faster: a duel of buttons',
+  'Электронный кубик': 'An electronic die',
+  'Самопроверка платы: счётчик на светодиодах': 'Board self-test: a counter on the LEDs',
+  'Два маячка от одного такта': 'Two beacons from one clock',
+  'Шесть светодиодов — одна шина': 'Six LEDs, one bus',
+  'С. От кода к плате': 'S. From code to the board',
+  'Короткое и длинное нажатие': 'A short press and a long press',
+  'Четыре цифры по очереди': 'Four digits in turn',
+  'SPI: байты по чужому такту': 'SPI: bytes on somebody else’s clock',
+  'Принимаем байт по UART': 'Receiving a byte over UART',
+  'Передаём байт по UART': 'Sending a byte over UART',
+  'Р. Разговор с внешним миром': 'R. Talking to the outside world',
+  'Часы: секунды и минуты': 'A clock: seconds and minutes',
+  'Случайные числа из регистра': 'Random numbers from a register',
+  'Дребезг кнопки': 'Button bounce',
+  'П. Устойчивые схемы': 'P. Circuits that keep working',
+  'Регистр на выходе: схема успевает': 'A register at the output: the circuit keeps up',
+  'Защёлка, которую никто не звал': 'A latch nobody asked for',
+  'Таблица вместо формулы': 'A table instead of a formula',
+  'О. Внутри ПЛИС': 'O. Inside the FPGA',
+  '// стоповый бит — единица': '// the stop bit must be 1',
+  '// середина бита': '// middle of a bit',
+  '// старт: ждём полтора бита': '// start bit: wait 1.5 bits',
+  '// половина бита': '// half a bit',
+  '// тактов до середины бита': '// clocks left to the middle of a bit',
+  '// тактов на один бит': '// clock periods per bit',
+  '// сколько бит уже взяли': '// how many bits are taken',
+  '// тактов до конца текущего бита': '// clocks left in the current bit',
+  '// сколько бит ещё отдать': '// how many bits are left to send',
+  '// стоповый бит и восемь бит данных': '// the stop bit and eight data bits',
+  '// короткое: отпустили раньше': '// short: released too early',
+  '// длинное: 6 тактов': '// long: 6 clocks',
+  '// очередной бит': '// the next bit',
+  '// стартовый бит': '// the start bit',
+  '// 1: светодиод должен гореть': '// 1: the LED must be lit',
+  '// Состояние меняется': '// The state changes',
+  'LED0 держится снова': 'LED0 holds again',
+  'Тревога держится снова': 'The alarm holds again',
+  'Держится во второй раз': 'It holds for the second time',
+  'Дребезг при отпускании кончился': 'The bounce on release is over',
+  "case (state)\n    GREEN:\n        if (button) begin\n            state <= YELLOW;\n            tmr <= 3'd0;\n        end\n    YELLOW:\n        if (tmr == 3'd2) begin\n            state <= RED;\n            tmr <= 3'd0;\n        end\n    // RED — так же, с числом 4\nendcase":
+    "case (state)\n    GREEN:\n        if (button) begin\n            state <= YELLOW;\n            tmr <= 3'd0;\n        end\n    YELLOW:\n        if (tmr == 3'd2) begin\n            state <= RED;\n            tmr <= 3'd0;\n        end\n    // RED is the same, with 4\nendcase",
+  '~   НЕ        ^   исключающее ИЛИ\n&   И         |   ИЛИ\n~&  И-НЕ      ~|  ИЛИ-НЕ\n<<  >>   сдвиг влево, сдвиг вправо\n+  -  *  сложение, вычитание, умножение\n==  !=   равно, не равно\n<   <=   меньше, не больше\n>   >=   больше, не меньше\n&&  ||   И, ИЛИ для условий\n? :     выбор: y = sel ? a : b;':
+    '~   NOT       ^   XOR\n&   AND       |   OR\n~&  NAND      ~|  NOR\n<<  >>   shift left, shift right\n+  -  *  add, subtract, multiply\n==  !=   equal, not equal\n<   <=   less, at most\n>   >=   more, at least\n&&  ||   AND, OR for conditions\n? :     choice: y = sel ? a : b;',
+  'Импульс valid длился один такт': 'The valid pulse lasted one clock period',
+  'После второго байта valid снова нуль': 'After the second byte valid is zero again',
+  'Стоповый бит потерян: valid не поднимается': 'The stop bit is lost: valid does not rise',
+  'Битая посылка не меняет байт': 'A broken frame leaves the byte unchanged',
+  '// Урок: И-НЕ': '// Lesson: NAND: two actions at once',
+  '// TODO: И-НЕ от a и b': '// TODO: NAND of a and b',
+  '// Урок: ИЛИ-НЕ': '// Lesson: NOR: not a single one',
+  '// TODO: ИЛИ-НЕ от a и b': '// TODO: NOR of a and b',
+  '// Урок: равенство двух бит': '// Lesson: Equality of two bits',
+  '// TODO: 1, если a и b равны': '// TODO: 1 when a and b are equal',
+  '// Урок: три входа': '// Lesson: Gates with three inputs',
+  '// TODO: 1, если a, b, c одинаковы': '// TODO: 1 when a, b, c are all the same',
+  '// Урок: два из трёх': '// Lesson: The "two out of three" vote',
+  '// TODO: большинство из a, b, c': '// TODO: the majority of a, b, c',
+  '// Урок: бит чётности': '// Lesson: Parity bit',
+  '// TODO: бит чётности для a, b, c': '// TODO: the parity bit for a, b, c',
+  '// Урок: мультиплексор 4 в 1': '// Lesson: 4-to-1 multiplexer',
+  '// TODO: выбрать d[s]': '// TODO: select d[s]',
+  '// Урок: демультиплексор 1 в 4': '// Lesson: 1-to-4 demultiplexer',
+  '// TODO: d в бит с номером s': '// TODO: d into the bit number s',
+  '// Урок: дешифратор 3 в 8': '// Lesson: 3-to-8 decoder',
+  '// TODO: включить бит с номером a': '// TODO: set the bit number a',
+  '// Урок: приоритетный шифратор': '// Lesson: 4-to-2 priority encoder',
+  '// TODO: номер старшей единицы r': '// TODO: the number of the highest 1 of r',
+  '// Урок: полусумматор': '// Lesson: Half adder: adding two bits',
+  '// TODO: {перенос, сумма}': '// TODO: {carry, sum}',
+  '// Урок: полный сумматор': '// Lesson: Full adder: accounting for the carry',
+  '// Урок: сумматор на 4 бита': '// Lesson: Four-bit adder',
+  '// TODO: a + b без потери переноса': '// TODO: a + b without losing the carry',
+  '// Урок: вычитатель на 4 бита': '// Lesson: Subtraction and wrapping around modulo',
+  '// Урок: инкремент': '// Lesson: Increment: add one',
+  '// Урок: отрицание': "// Lesson: Negation: two's complement",
+  '// TODO: -a в дополнительном коде': "// TODO: -a in two's complement",
+  '// Урок: равенство': '// Lesson: Comparison for equality',
+  '// TODO: 1, если a равно b': '// TODO: 1 when a equals b',
+  '// Урок: меньше': '// Lesson: Comparison "less than"',
+  '// TODO: 1, если a меньше b': '// TODO: 1 when a is less than b',
+  '// Урок: минимум': '// Lesson: Minimum of two numbers',
+  '// TODO: меньшее из a и b': '// TODO: the smaller of a and b',
+  '// Урок: разворот бит': '// Lesson: Reverse the bit order',
+  '// TODO: переставь биты в обратном порядке': '// TODO: reverse the order of the bits',
+  '// Урок: циклический сдвиг': '// Lesson: Circular shift by one bit',
+  '// TODO: сдвинь влево на 1 по кругу': '// TODO: rotate left by 1',
+  '// Урок: сдвиг влево/вправо': '// Lesson: Shift left or right',
+  '// TODO: сдвиг на 1 в сторону, которую задаёт dir':
+    '// TODO: shift by 1 in the direction dir sets',
+  '// Урок: сдвиг на s позиций': '// Lesson: Shift by several positions',
+  '// TODO: сдвинь a влево на s позиций': '// TODO: shift a left by s positions',
+  '// Урок: счётчик единиц': '// Lesson: How many ones in a number',
+  '// TODO: число единиц в a': '// TODO: the number of ones in a',
+  '// Урок: двоичное в код Грея': '// Lesson: Gray code: from binary',
+  '// TODO: b XOR (b сдвинутое вправо на 1)': '// TODO: b XOR (b shifted right by 1)',
+  '// Урок: код Грея в двоичное': '// Lesson: Gray code: back to binary',
+  '// TODO: b[3] = g[3], дальше цепочка XOR': '// TODO: b[3] = g[3], then a chain of XORs',
+  '// Урок: цифра на семи сегментах': '// Lesson: A hexadecimal digit on a display',
+  '// TODO: case по d, порядок сегментов gfedcba':
+    '// TODO: a case on d, segments in the order gfedcba',
+  '// Урок: проверка BCD': '// Lesson: A valid decimal digit',
+  '// TODO: 1, если a не больше 9': '// TODO: 1 when a is at most 9',
+  '// Урок: D-триггер': '// Lesson: D flip-flop: remember on the edge',
+  '// TODO: записывать d': '// TODO: store d',
+  '// Урок: регистр с разрешением': '// Lesson: A register with enable',
+  '// TODO: только при en = 1': '// TODO: only when en = 1',
+  '// Урок: асинхронный сброс': '// Lesson: Asynchronous reset',
+  '// TODO: добавь сброс': '// TODO: add a reset',
+  '// Урок: сброс сразу или по такту': '// Lesson: Reset immediately or on the clock',
+  '// TODO: сделай сброс асинхронным': '// TODO: make the reset asynchronous',
+  '// Урок: T-триггер': '// Lesson: T flip-flop: a toggle',
+  '// TODO: переключать при t = 1': '// TODO: toggle when t = 1',
+  '// Урок: переключатель по нажатию': '// Lesson: Pressed: toggled',
+  '// TODO: только в момент нажатия': '// TODO: only at the moment of the press',
+  '// Урок: детектор фронта': '// Lesson: Edge detector',
+  '// TODO: только когда раньше было 0': '// TODO: only when it was 0 before',
+  '// Урок: синхронизатор из двух триггеров': '// Lesson: A synchronizer of two flip-flops',
+  '// TODO: второй триггер берёт значение первого':
+    '// TODO: the second flip-flop takes the value of the first',
+  '// Урок: регистр с загрузкой': '// Lesson: An 8-bit register: load or hold',
+  '// TODO: только при load = 1': '// TODO: only when load = 1',
+  '// Урок: счётчик 0…9': '// Lesson: Decimal counter 0…9',
+  '// TODO: после 9 нужен 0': '// TODO: 0 is needed after 9',
+  '// Урок: обратный отсчёт': '// Lesson: Countdown to zero',
+  '// TODO: вычитать, и не уходить ниже нуля': '// TODO: count down, and never go below zero',
+  '// Урок: счётчик вверх и вниз': '// Lesson: An up and down counter',
+  '// TODO: при up = 0 вычитать': '// TODO: count down when up = 0',
+  '// Урок: счётчик с загрузкой': '// Lesson: A counter with load',
+  '// TODO: добавить загрузку data по load': '// TODO: add loading data on load',
+  '// Урок: счётчик по модулю N': '// Lesson: A modulo-N counter',
+  '// TODO: после N-1 возвращаться в 0': '// TODO: return to 0 after N-1',
+  '// Урок: делитель частоты на 4': '// Lesson: Frequency divider by 4',
+  '// TODO: старший бит счётчика': '// TODO: the most significant bit of the counter',
+  '// Урок: импульс раз в 4 такта': '// Lesson: A short pulse once every 4 clocks',
+  '// TODO: единица, когда cnt равен 3': '// TODO: one when cnt is 3',
+  '// Урок: ШИМ': '// Lesson: PWM: brightness by a number',
+  '// TODO: единица, пока cnt меньше duty': '// TODO: one while cnt is less than duty',
+  '// Урок: кольцевой счётчик': '// Lesson: Ring counter',
+  '// TODO: единица не должна пропадать': '// TODO: the one must not disappear',
+  '// Урок: кнопка-переключатель': '// Lesson: A two-state machine: a toggle button',
+  '// TODO: при btn менять состояние на противоположное': '// TODO: toggle the state on btn',
+  '// Урок: детектор 101': '// Lesson: A 101 sequence detector',
+  '// TODO: по x = 1 найдено': '// TODO: on x = 1, found',
+  '// TODO: куда идти после находки': '// TODO: where to go after the find',
+  '// TODO: выход из состояния': '// TODO: leaving the state',
+  '// Урок: детектор 1011': '// Lesson: A 1011 detector with overlap',
+  '// TODO: x = 1 даёт находку, x = 0 не в начало':
+    '// TODO: x = 1 gives a find, x = 0 not to the start',
+  '// TODO: какой хвост остался после находки': '// TODO: which tail is left after the find',
+  '// Урок: выход в стиле Мили': '// Lesson: Moore and Mealy: when the output reacts',
+  '// TODO: Мили: состояние и вход вместе': '// TODO: Mealy: the state and the input together',
+  '// Урок: автомат с монетами': '// Lesson: A coin machine: an item for 15',
+  '// TODO: SUM5 и SUM10': '// TODO: SUM5 and SUM10',
+  '// Урок: кодовый замок': '// Lesson: A code lock: 1, 0, 1',
+  '// TODO: неверная кнопка': '// TODO: a wrong button',
+  '// TODO: WAIT1B и OPEN': '// TODO: WAIT1B and OPEN',
+  '// Урок: бегунок one-hot': '// Lesson: A running light and one-hot encoding',
+  '// TODO: сдвиг влево по кругу': '// TODO: rotate left',
+  '// Урок: генератор последовательности': '// Lesson: A generator of a sequence of four values',
+  '// TODO: шаги 1, 2 и 3': '// TODO: steps 1, 2 and 3',
+  '// Урок: рукопожатие req/ack': '// Lesson: The req/ack handshake',
+  '// TODO: WORK и ACK': '// TODO: WORK and ACK',
+  '// Урок: модуль внутри модуля': '// Lesson: Your own module and two instances of it',
+  '// TODO: промежуточный провод и два экземпляра nand2':
+    '// TODO: an intermediate wire and two instances of nand2',
+  '// Урок: параметр ширины': '// Lesson: A bus width parameter',
+  '// TODO: сумма a и b': '// TODO: the sum of a and b',
+  '// Урок: именованные константы': '// Lesson: Names instead of magic numbers',
+  '// TODO: добавь WAIT = 2 и DONE = 3': '// TODO: add WAIT = 2 and DONE = 3',
+  '// TODO: 1 в состояниях RUN и WAIT': '// TODO: 1 in the states RUN and WAIT',
+  '// Урок: generate for': '// Lesson: generate for: a circuit in a loop',
+  '// TODO: И с b[i]': '// TODO: AND with b[i]',
+  '// Урок: функция': '// Lesson: function: parity in a separate function',
+  '// TODO: XOR всех битов v': '// TODO: the XOR of all bits of v',
+  '// Урок: case вместо if': '// Lesson: case instead of an if chain',
+  '// TODO: замени цепочку на case (sel) и добавь вариант для d':
+    '// TODO: replace the chain with case (sel) and add a branch for d',
+  '// Урок: склейка и повтор': '// Lesson: Concatenation and repetition: sign extension',
+  '// TODO: слева знак x[3], повторённый четыре раза':
+    '// TODO: on the left x[3] repeated four times',
+  '// Урок: ПЗУ': '// Lesson: A ROM from an array',
+  '// TODO: ячейки 2..7': '// TODO: cells 2..7',
+  '// Урок: ОЗУ 8x4': '// Lesson: An 8×4 RAM: write on the clock',
+  '// TODO: запись по фронту clk при we = 1': '// TODO: write on the clock edge when we = 1',
+  '// Урок: светодиод горит нулём': '// Lesson: An LED that lights on zero',
+  '// TODO: выход с низким активным уровнем': '// TODO: an output with an active low level',
+  '// Урок: две кнопки, два светодиода': '// Lesson: Two buttons, two LEDs',
+  '// TODO: каждая кнопка зажигает свой светодиод': '// TODO: each button lights its own LED',
+  '// Урок: сколько кнопок нажато': '// Lesson: How many buttons are pressed',
+  '// Урок: бегущий огонёк': '// Lesson: A running light',
+  '// TODO: сдвинуть огонёк по кругу': '// TODO: move the light around in a circle',
+  '// Урок: мигание через делитель на 8': '// Lesson: Blinking: dividing the frequency by 8',
+  '// TODO: считать': '// TODO: count',
+  '// TODO: инверсия старшего бита': '// TODO: the inverse of the most significant bit',
+  '// Урок: секундомер по кнопке': '// Lesson: A button stopwatch',
+  '// TODO: переключать running по нажатию и считать, пока running = 1':
+    '// TODO: toggle running on a press and count while running = 1',
+  '// Урок: сигнализация с памятью': '// Lesson: An alarm with memory',
+  '// TODO: тревога должна запоминаться': '// TODO: the alarm must be remembered',
+  '// Урок: мини-АЛУ': '// Lesson: A mini ALU for four bits',
+  '// TODO: выбрать действие по op': '// TODO: choose the action by op',
+  '// Урок: два датчика из трёх': '// Lesson: Security: two sensors out of three',
+  '// TODO: охрана включена и сработали два из трёх':
+    '// TODO: the guard is on and two of three have triggered',
+  '// Урок: логика по таблице': '// Lesson: A table instead of a formula',
+  '// TODO: case по month: длинные месяцы дают 1':
+    '// TODO: a case on month: the long months give 1',
+  '// Урок: убираем защёлку': '// Lesson: A latch nobody asked for',
+  '// TODO: когда en = 0, у y нет значения': '// TODO: when en = 0, y has no value',
+  '// Урок: регистр на выходе': '// Lesson: A register at the output: the circuit keeps up',
+  '// TODO: сумма должна запоминаться по фронту clk':
+    '// TODO: the sum must be stored on the clock edge',
+  '// Урок: дребезг кнопки': '// Lesson: Button bounce',
+  '// TODO: считать такты нажатия и поднять clean после четырёх':
+    '// TODO: count the clocks of the press and raise clean after four',
+  '// Урок: сторожевой таймер': '// Lesson: Watchdog timer',
+  '// TODO: считать такты без kick и поднять bark на шестом':
+    '// TODO: count the clocks without kick and raise bark on the sixth',
+  '// Урок: сдвиговый регистр': '// Lesson: Shift register',
+  '// TODO: в младший бит приходит din': '// TODO: din comes into the least significant bit',
+  '// Урок: случайные числа из регистра': '// Lesson: Random numbers from a register',
+  '// TODO: в младший бит приходит q[3] ^ q[2]':
+    '// TODO: q[3] ^ q[2] comes into the least significant bit',
+  '// Урок: счётчик Джонсона': '// Lesson: Johnson counter',
+  '// TODO: в старший бит приходит ~q[0]': '// TODO: ~q[0] comes into the most significant bit',
+  '// Урок: часы': '// Lesson: A clock: seconds and minutes',
+  '// TODO: после 59 обнулить sec и прибавить минуту':
+    '// TODO: after 59 reset sec and add a minute',
+  '// Урок: передатчик UART': '// Lesson: Sending a byte over UART',
+  '// TODO: по start загрузить data и начать передачу':
+    '// TODO: on start load data and begin sending',
+  '// TODO: выдать очередной бит из shift и сдвинуть регистр':
+    '// TODO: send the next bit from shift and shift the register',
+  '// Урок: приёмник UART': '// Lesson: Receiving a byte over UART',
+  '// TODO: сложить биты по разрядам, после восьми проверить стоповый':
+    '// TODO: put the bits into their places, after eight check the stop bit',
+  '// Урок: подчинённый SPI': '// Lesson: SPI: bytes on somebody else’s clock',
+  '// TODO: старший бит data': '// TODO: the most significant bit of data',
+  '// TODO: выдать следующий бит на miso': '// TODO: send the next bit on miso',
+  '// Урок: четыре цифры по очереди': '// Lesson: Four digits in turn',
+  '// TODO: выбрать цифру по slot': '// TODO: choose the digit by slot',
+  '// TODO: таблица сегментов': '// TODO: the table of segments',
+  '// Урок: короткое и длинное нажатие': '// Lesson: A short press and a long press',
+  '// TODO: считать такты нажатия и выдавать события':
+    '// TODO: count the clocks of the press and raise the events',
+  '// Урок: шина на шесть светодиодов': '// Lesson: Six LEDs, one bus',
+  '// TODO: led_n[1] — key2, led_n[5:2] — выключено':
+    '// TODO: led_n[1] is key2, led_n[5:2] are off',
+  '// Урок: два маячка от одного такта': '// Lesson: Two beacons from one clock',
+  '// TODO: led0 переключается на tick4, led1 — на tick16':
+    '// TODO: led0 toggles on tick4, led1 on tick16',
+  '// Урок: самопроверка платы': '// Lesson: Board self-test: a counter on the LEDs',
+  '// TODO: прибавить единицу': '// TODO: add one',
+  '// TODO: инверсия count': '// TODO: the inverse of count',
+  '// Урок: электронный кубик': '// Lesson: An electronic die',
+  '// TODO: после 6 возвращаться к 1': '// TODO: return to 1 after 6',
+  '// Урок: дуэль на кнопках': '// Lesson: Who is faster: a duel of buttons',
+  '// TODO: учесть кнопку b и одновременное нажатие':
+    '// TODO: take the button b and a simultaneous press into account',
+  '// Урок: светофор с кнопкой': '// Lesson: A traffic light with a pedestrian button',
+  '// TODO: таймер прибавляет единицу каждый такт':
+    '// TODO: the timer adds one on every clock period',
+  '// TODO: три такта — и в красный': '// TODO: three clock periods — and to red',
+  '// TODO: пять тактов — и в зелёный': '// TODO: five clock periods — and to green',
+  'Урок {id}': 'Lesson {id}',
+  'Схема из урока': 'Circuit from the lesson',
+  '// только когда take = 1': '// only when take = 1',
+  'Ф. Что добавил SystemVerilog': 'F. What SystemVerilog adds',
+  'logic и литералы без ширины': 'logic and width-less literals',
+  'Один тип вместо двух': 'One type instead of two',
+  'Verilog-2001 разделял сигналы на `wire` (соединение) и `reg` (переменную), и приходилось помнить, что где. В SystemVerilog почти всё объявляют словом `logic`: и порты, и внутренние сигналы. Инструмент сам видит по коду, где соединение, а где переменная, и сам решает, как это построить.':
+    'Verilog-2001 split signals into `wire` (a connection) and `reg` (a variable), and you had to remember which is which. In SystemVerilog almost everything is declared as `logic`: the ports and the inner signals alike. The tool sees from the code what is a connection and what is a variable, and builds it accordingly.',
+  "Литералы '0 и '1": "The literals '0 and '1",
+  'Литералы без ширины — «все нули» и «все единицы»: ширина берётся из присваивания. Шину расширят с четырёх бит до восьми — строка не изменится. Это ещё и надёжнее: не ошибёшься в числе разрядов константы.':
+    'Width-less literals mean “all zeros” and “all ones”: the width comes from the assignment. Widen the bus from four bits to eight — the line stays the same. It is also safer: you cannot get the number of bits of the constant wrong.',
+  "Что окажется в logic [3:0] y после строки assign y = '1;?":
+    "What does logic [3:0] y hold after the line assign y = '1;?",
+  'Литерал без ширины заполняет всю шину: все четыре бита получат единицу.':
+    'A width-less literal fills the whole bus: all four bits get a one.',
+  "Единица в младшем бите — это 4'b0001, ширина указана. А что делает запись без ширины?":
+    "A one in the youngest bit is 4'b0001, the width is written. What does a literal without a width do?",
+  "Неопределённое значение бывает у неприсвоенного сигнала. Здесь присваивание есть: '1.":
+    "An undefined value belongs to a signal nothing assigned. Here there is an assignment: '1.",
+  'Сделай y всеми единицами, когда en = 1, и всеми нулями, когда en = 0. Ширину в литералах не указывай: пусть её подскажет сама шина.':
+    'Make y all ones when en = 1 and all zeros when en = 0. Do not write the width in the literals: let the bus itself suggest it.',
+  "Литерал без ширины — это апостроф и цифра: '0 или '1.":
+    "A width-less literal is an apostrophe and a digit: '0 or '1.",
+  'Выбор по условию записывают так: условие ? значение : значение.':
+    'A choice by a condition is written like this: condition ? value : value.',
+  'Три блока по назначению': 'Three blocks, one per purpose',
+  'Блок называет своё назначение': 'The block names its purpose',
+  'В Verilog-2001 и память, и логика писались через `always @`, и по записи нельзя было сказать, что задумано. В SystemVerilog у блока имя по смыслу: `always_comb` — логика без памяти, `always_ff` — регистры, `always_latch` — явная защёлка. Инструмент проверяет обещание: если в `always_comb` спряталась память, он скажет об этом сразу, а не на плате.':
+    'In Verilog-2001 memory and logic were both written with `always @`, and the record alone did not say which was meant. In SystemVerilog the block is named for what it does: `always_comb` is logic without memory, `always_ff` is registers, `always_latch` is a deliberate latch. The tool checks the promise: if memory hides inside an `always_comb`, it says so at once, not on the board.',
+  '// логика без памяти': '// logic without memory',
+  '// регистры': '// registers',
+  'Что проверяет always_comb': 'What always_comb checks',
+  'Обещание `always_comb` — на любом пути у каждого присваиваемого сигнала есть значение, и пишут в него только из этого блока. Нарушение — забытая ветка `else`, пропущенный `default` — превращается в защёлку. `always_latch` существует для тех редких случаев, когда защёлка нужна нарочно.':
+    'The promise of `always_comb`: on every path each assigned signal gets a value, and only this block writes into it. Breaking it — a forgotten `else`, a missing `default` — turns into a latch. `always_latch` exists for the rare cases where you wanted the latch.',
+  'В каком блоке описывают регистр?': 'Which block describes a register?',
+  'always_ff обещает память, меняющуюся по фронту: это и есть регистр.':
+    'always_ff promises memory that changes on an edge: that is a register.',
+  'always_comb обещает схему без памяти. Регистр в ней не поместится.':
+    'always_comb promises a circuit without memory. A register will not fit in it.',
+  'assign — непрерывная связь без памяти. По фронту она не работает.':
+    'assign is a continuous connection without memory. It does not work on edges.',
+  'Сделай регистр с разрешением: по фронту clk, когда load = 1, q запоминает d; между фронтами q хранит значение.':
+    'Make a register with an enable: on an edge of clk, when load = 1, q remembers d; between edges q keeps its value.',
+  'Память создаёт блок always_ff с фронтом clk.':
+    'Memory is made by an always_ff block with the clk edge.',
+  'Запись по условию: if (load) внутри always_ff.':
+    'A guarded write: if (load) inside the always_ff.',
+  'Загрузили единицу': 'Loaded a one',
+  'Пауза: q хранит значение': 'Pause: q keeps its value',
+  'Снова загрузили единицу': 'Loaded the one again',
+  'Состояния с именами': 'States with names',
+  'Перечисление вместо чисел': 'An enumeration instead of numbers',
+  '`typedef enum` задаёт тип-перечисление: список имён и ширину под них. Переменная такого типа хранит состояние автомата, и в коде остаются имена, а не числа. Инструмент видит список целиком и поможет, если значение выйдет за него.':
+    '`typedef enum` defines an enumeration type: a list of names and the width to hold them. A variable of this type keeps the state of the automaton, and the code keeps the names, not numbers. The tool sees the whole list and helps if a value leaves it.',
+  'Автомат с enum': 'An automaton with an enum',
+  'Сравнение `state == RUN` читается как предложение. Переходы пишут через `case (state)` и перебирают имена. Сброс ставит начальное состояние тоже по имени — числовые коды нигде не появляются.':
+    'The comparison `state == RUN` reads like a sentence. The transitions are written through `case (state)`, walking the names. The reset puts the initial state by name too — number codes appear nowhere.',
+  'Что даёт typedef enum для состояний автомата?':
+    'What does typedef enum give the states of an automaton?',
+  'Имена вместо чисел, и инструмент следит за списком':
+    'Names instead of numbers, and the tool watches the list',
+  'Состояния переключаются быстрее': 'The states change faster',
+  'Сброс больше не нужен': 'The reset is no longer needed',
+  'Имена делают переходы читаемыми, а инструмент проверяет, что состояние остаётся в списке. Скорость и сброс не меняются.':
+    'Names make the transitions readable, and the tool checks that the state stays in the list. The speed and the reset do not change.',
+  'Схема из тех же битов: ни быстрее, ни медленнее. Дело в читаемости.':
+    'The circuit is the same bits: no faster, no slower. The point is readability.',
+  'Сброс нужен как был: автомат должен знать, с чего начать.':
+    'The reset is needed as before: the automaton must know where to start.',
+  'Доделай автомат-переключатель на enum: по btn состояние меняется на противоположное. Сброс важнее кнопки.':
+    'Finish the toggle automaton on an enum: on btn the state flips to the opposite. The reset beats the button.',
+  'Из ON — в OFF, из OFF — в ON. Сравни state с ON.':
+    'From ON to OFF, from OFF to ON. Compare state with ON.',
+  'Подойдёт тернарный оператор: условие ? значение : значение.':
+    'The ternary operator will do: condition ? value : value.',
+  'После сброса: погашен': 'After the reset: off',
+  'Первое нажатие: горит': 'First press: on',
+  'Второе нажатие: погашен': 'Second press: off',
+  'unique case: обещание без пересечений': 'unique case: a promise with no overlaps',
+  'Два обещания в одном слове': 'Two promises in one word',
+  '`unique case` обещает, что варианты не совпадают друг с другом и вместе покрывают всё. Нарушенное обещание — ошибка, о которой инструмент скажет при сборке, а не загадочное поведение на плате. Полное присваивание всё равно остаётся на тебе: каждой ветке — значение, остальным — `default`.':
+    '`unique case` promises that the choices do not coincide with one another and together cover everything. A broken promise is an error the tool names at build time, not a mystery on the board. The complete assignment stays your job: every branch gives a value, the rest go to `default`.',
+  'Для цепочки `if / else if`, где важен порядок проверок, есть слово `priority`: оно обещает, что первая подошедшая ветка и есть ответ. Смысл тот же, что у `unique case`, но для условий вместо списков значений.':
+    'For a chain of `if / else if`, where the order of the checks matters, there is the word `priority`: it promises that the first fitting branch is the answer. The meaning is the same as `unique case`, but for conditions instead of lists of values.',
+  'Чем unique case отличается от обычного case?':
+    'How does unique case differ from an ordinary case?',
+  'Инструмент проверяет: варианты не пересекаются и покрывают всё':
+    'The tool checks that the choices do not overlap and cover everything',
+  'Он собирается быстрее': 'It builds faster',
+  'Ветка default ему не нужна': 'It does not need a default branch',
+  'unique — это обещание о вариантах, и инструмент его проверяет. default остаётся: каждой ветке нужно значение.':
+    'unique is a promise about the choices, and the tool checks it. default stays: every branch needs a value.',
+  'Дело не в скорости: схема та же. Обещание — вот что проверяется.':
+    'Not about speed: the circuit is the same. The promise is what gets checked.',
+  'Значение нужно на каждом пути, как и раньше. default никуда не делся.':
+    'A value is needed on every path, as before. default has not gone anywhere.',
+  'Допиши дешифратор на unique case: для code = 2 линия y[2] — и только она. При code = 3 гореть не должно ничего.':
+    'Finish the decoder on unique case: for code = 2 the line y[2], and only it. For code = 3 nothing should light.',
+  "Строка по образцу: 2'd2: y = 4'b0100;": "A line to copy: 2'd2: y = 4'b0100;",
+  'Ветка default остаётся: для code = 3 все биты y равны 0.':
+    'The default branch stays: for code = 3 every bit of y is 0.',
+  'Поля вместо номеров бит': 'Fields instead of bit numbers',
+  'Пакет с именами': 'A pack with names',
+  '`typedef struct packed` собирает шину из частей, у которых есть имена. Такая запись — это `insn[6:4]` превратившееся в `word.op`: ширины заданы один раз в типе, и по коду видно, что где лежит.':
+    '`typedef struct packed` assembles a bus from parts that have names. Such a record is `insn[6:4]` turned into `word.op`: the widths are set once in the type, and the code shows what lies where.',
+  'Собрать и разобрать': 'To assemble and to take apart',
+  'Переменной типа struct присваивают шину целиком: типы совпадают по ширине. Отдельные части читают по имени поля. Записывать поля можно тоже по отдельности — старшие биты останутся на месте.':
+    'A variable of a struct type is assigned the whole bus: the types match in width. The separate parts are read by the name of the field. The fields can be written one by one too — the older bits stay in place.',
+  '// шина целиком': '// the whole bus',
+  '// поле по имени': '// a field by name',
+  'Что такое struct packed?': 'What is struct packed?',
+  'Шина, у частей которой есть имена': 'A bus whose parts have names',
+  'Память из нескольких слов': 'Memory of several words',
+  'Способ объявить функцию': 'A way to declare a function',
+  'packed значит «в одну шину»: поля лежат в б подряд, и вся структура передаётся как обычный вектор.':
+    'packed means “into one bus”: the fields lie in a row of bits, and the whole structure travels as an ordinary vector.',
+  'Память — это массив. Struct описывает одну шину из частей.':
+    'Memory is an array. A struct describes one bus made of parts.',
+  'Функцию объявляют словом function. Struct — это про данные.':
+    'A function is declared with the word function. A struct is about data.',
+  'Разбери команду через struct: старшие три бита входа insn — это op, младшие четыре — arg. Поля читай по имени.':
+    'Take the instruction apart with a struct: the older three bits of the input insn are op, the younger four are arg. Read the fields by name.',
+  'Объяви переменную типа insn_t и присвой ей всю шину insn.':
+    'Declare a variable of type insn_t and assign the whole insn bus to it.',
+  'Поля читаются по имени: word.op и word.arg.':
+    'The fields are read by name: word.op and word.arg.',
+  'Пучок проводов с именем': 'A bundle of wires with a name',
+  'Интерфейс и modport': 'An interface and a modport',
+  '`interface` — это набор сигналов, который два модуля передают друг другу одним пучком. Внутри интерфейса сигналы объявляют как обычно, а `modport` говорит, кто из двух сторон что делает: master подаёт `req` и читает `ack`, slave — наоборот.':
+    '`interface` is a set of signals that two modules pass to each other as one bundle. Inside the interface the signals are declared as usual, and a `modport` says which side does what: master drives `req` and reads `ack`, slave the other way round.',
+  'Как подключают': 'How it is connected',
+  'Порт модуля объявляют как `handshake.master` — с именем интерфейса и стороны. При подключении в этот порт передают один экземпляр интерфейса, и все его сигналы оказываются у модуля.':
+    'The port of a module is declared as `handshake.master` — with the name of the interface and of the side. At the connection one instance of the interface is passed into this port, and all of its signals reach the module.',
+  'Что задаёт modport?': 'What does a modport define?',
+  'Кто из двух сторон сигнал подаёт, а кто читает':
+    'Which of the two sides drives a signal and which reads it',
+  'Скорость передачи сигналов': 'The speed of the signals',
+  'Имена экземпляров модулей': 'The names of module instances',
+  'modport — это взгляд на интерфейс с одной стороны: какие сигналы эта сторона задаёт, а какие только читает.':
+    'A modport is a view of the interface from one side: which signals that side drives and which it only reads.',
+  'У проводов нет скорости. modport про направления: кто output, кто input.':
+    'Wires have no speed. A modport is about directions: who is output, who is input.',
+  'Имя экземпляру даёт строка подключения. modport — про стороны интерфейса.':
+    'The connection line gives an instance its name. A modport is about the sides of the interface.',
+  'Доделай рукопожатие: replier отвечает ack = req через свой modport. Проверка читает done — он должен повторять go.':
+    'Finish the handshake: replier answers ack = req through its modport. The check reads done — it should follow go.',
+  'Внутри replier сигналы доступны как bus.req и bus.ack.':
+    'Inside replier the signals are reached as bus.req and bus.ack.',
+  'Ответ — непрерывная связь: assign bus.ack = выражение.':
+    'The answer is a continuous connection: assign bus.ack = an expression.',
+  'Функции с return и циклы': 'Functions with return, and loops',
+  'RGB-модуль: цвет по двум переключателям': 'RGB module: a colour from two switches',
+  'Общий анод: цвет горит при 0': 'Common anode: a colour lights at 0',
+  'В уроке «RGB-светодиод» вы подключили три вывода модуля к контактам платы. У модуля с **общим анодом** общий вывод идёт к питанию, поэтому цвет загорается, когда на его выводе **0**. Это та же полярность, что у светодиодов на самой плате Tang Nano 20K: они горят при нулевом уровне.\n\nВ коде удобно сначала решить, какие цвета включить («1 — включить»), а на порты выдать перевёрнутые значения: так не запутаться в полярности.':
+    'In the lesson “RGB LED” you connected the three pins of the module to the pins of the board. A module with a **common anode** has its shared pin tied to the power supply, so a colour lights when its pin is **0**. This is the same polarity as the LEDs on the Tang Nano 20K board itself: they light at a zero level.\n\nIn code it is convenient to decide first which colours to switch on (“1 means on”) and to put the inverted values on the ports: that way the polarity is hard to mix up.',
+  'Три вывода — одна шина': 'Three pins — one bus',
+  'Три вывода RGB удобно держать одной шиной `rgb_n[2:0]`: старший бит — красный, средний — зелёный, младший — синий. В файле выводов каждому биту даётся свой контакт разъёма J5, например:':
+    'It is convenient to keep the three RGB pins as one bus `rgb_n[2:0]`: the top bit is red, the middle one green, the lowest one blue. In the constraints file each bit gets its own contact of the header J5, for example:',
+  'Модуль с общим анодом. Какое значение rgb_n зажжёт только красный цвет?':
+    'A module with a common anode. Which value of rgb_n will light only the red colour?',
+  '011: красный бит равен 0': '011: the red bit is 0',
+  '100: красный бит равен 1': '100: the red bit is 1',
+  'Цвет горит при 0. Красный — старший бит, поэтому он 0, а зелёный и синий остаются 1 и не горят.':
+    'A colour lights at 0. Red is the top bit, so it is 0, and green and blue stay 1 and do not light.',
+  'Это значение погасит красный и зажжёт зелёный с синим. Какая полярность у общего анода?':
+    'This value would put red out and light green with blue. What is the polarity of a common anode?',
+  'При 111 все три вывода равны 1, и ни один цвет не горит.':
+    'With 111 all three pins are 1, and no colour lights.',
+  'Два переключателя mode выбирают цвет: 00 — выключено, 01 — красный, 10 — зелёный, 11 — жёлтый (красный и зелёный вместе). Выход rgb_n — для модуля с общим анодом.':
+    'Two switches mode choose the colour: 00 — off, 01 — red, 10 — green, 11 — yellow (red and green together). The output rgb_n is for a module with a common anode.',
+  '// Урок: RGB-модуль с общим анодом': '// Lesson: an RGB module with a common anode',
+  '// TODO: выбери цвет по mode, помни: горит 0':
+    '// TODO: choose the colour by mode, remember: 0 lights',
+  'Сначала реши, какие цвета горят, потом переверни: горит 0.':
+    'First decide which colours are lit, then invert: 0 lights.',
+  'Красный — старший бит rgb_n, зелёный — средний. Жёлтый — это красный и зелёный вместе.':
+    'Red is the top bit of rgb_n, green is the middle one. Yellow is red and green together.',
+  'Линейка: уровень тремя переключателями': 'Bar: a level with three switches',
+  'Уровень — это сколько горит': 'A level is how many are lit',
+  'Светодиодную линейку используют как стрелочный прибор: чем больше число, тем больше светодиодов горит подряд. Такая запись называется «термометр». Число от 0 до 7 с трёх переключателей `level` превращается в восемь светодиодов: при 0 не горит ни один, при 3 горят три младших, при 7 — семь.':
+    'An LED bar is used like a pointer instrument: the bigger the number, the more LEDs light in a row. This form is called a “thermometer”. A number from 0 to 7 from the three switches `level` becomes eight LEDs: at 0 none lights, at 3 the three lowest light, at 7 — seven.',
+  'Сдвиг и вычитание': 'Shift and subtract',
+  'Короткий способ получить термометр: сдвинуть единицу на `level` разрядов и вычесть 1. Из `1 << 3` = `1000` вычитание даёт `0111`. Линейка подключается к восьми контактам разъёма J5, в коде им соответствует шина `bar[7:0]`. Светодиоды линейки горят при 1.':
+    'A short way to get a thermometer: shift a one by `level` places and subtract 1. From `1 << 3` = `1000` the subtraction gives `0111`. The bar is connected to eight contacts of the header J5; in code they are the bus `bar[7:0]`. The LEDs of the bar light at 1.',
+  'Что покажет линейка при level = 5?': 'What will the bar show at level = 5?',
+  'Пять светодиодов подряд с младшего': 'Five LEDs in a row from the lowest',
+  'Только пятый светодиод': 'Only the fifth LED',
+  'Все восемь': 'All eight',
+  'Сдвиг 1 << 5 даёт 100000, вычитание единицы — 011111: пять младших битов равны 1.':
+    'The shift 1 << 5 gives 100000, subtracting one gives 011111: the five lowest bits are 1.',
+  'Один светодиод горел бы при записи 1 << 5 без вычитания. Что даёт «минус 1»?':
+    'One LED would light for 1 << 5 without the subtraction. What does the “minus 1” do?',
+  'Все восемь горят при level = 8 и больше, а у level всего три бита.':
+    'All eight light at level = 8 and above, and level has only three bits.',
+  'Сделай уровень: bar равен нулю при level = 0, а при больших level горят подряд level младших светодиодов. level — трёхбитный.':
+    'Make a level: bar is zero at level = 0, and at larger level the lowest level LEDs light in a row. level is three bits.',
+  '// Урок: линейка-уровень': '// Lesson: a level bar',
+  '// TODO: сдвинь единицу на level и вычти 1': '// TODO: shift a one by level and subtract 1',
+  'Нужен «термометр»: level единиц подряд, начиная с младшего бита.':
+    'You need a “thermometer”: level ones in a row, starting from the lowest bit.',
+  'Сдвиг единицы влево: 1 << level. Потом вычти единицу.':
+    'Shift a one to the left: 1 << level. Then subtract one.',
+  'Индикатор: шестнадцатеричная цифра': 'Indicator: a hexadecimal digit',
+  'Цифра — это набор сегментов': 'A digit is a set of segments',
+  'Индикатор из урока «Семисегментный индикатор» зажигает сегменты `a`…`g`. Чтобы показать цифру, нужна таблица: какие сегменты горят. Например, «1» — это `b` и `c`, а «8» — все семь. Шина `seg[6:0]` собрана так, что бит 0 — сегмент `a`, а бит 6 — сегмент `g`.':
+    'The indicator from the lesson “Seven-segment indicator” lights the segments `a`…`g`. To show a digit you need a table: which segments light. For example “1” is `b` and `c`, and “8” is all seven. The bus `seg[6:0]` is arranged so that bit 0 is the segment `a` and bit 6 is the segment `g`.',
+  'цифра  gfedcba\n  0    0111111\n  1    0000110\n  8    1111111\n  F    1110001':
+    'digit  gfedcba\n  0    0111111\n  1    0000110\n  8    1111111\n  F    1110001',
+  'Общий анод переворачивает таблицу': 'A common anode turns the table over',
+  'Таблица выше — для индикатора, где сегмент горит при **1** (общий катод). У индикатора с общим анодом сегмент горит при **0**, и все значения нужно перевернуть: вместо `0000110` для «1» на ножки подают `1111001`. Удобно держать в коде таблицу «как есть» и переворачивать одним знаком `~`. Сегменты занимают семь контактов разъёма J6.':
+    'The table above is for an indicator where a segment lights at **1** (common cathode). On an indicator with a common anode a segment lights at **0**, and all the values must be inverted: instead of `0000110` for “1” the pins get `1111001`. It is convenient to keep the table “as is” in code and to invert it with one sign `~`. The segments take seven contacts of the header J6.',
+  "// единица, общий анод\nassign seg_n = ~7'b0000110;":
+    "// one, common anode\nassign seg_n = ~7'b0000110;",
+  'Какие значения seg_n зажгут цифру «1» на индикаторе с общим анодом?':
+    'Which values of seg_n light the digit “1” on an indicator with a common anode?',
+  '1111001: горят b и c, остальные погашены': '1111001: b and c light, the rest are dark',
+  '«1» — сегменты b и c, это биты 1 и 2. На общем аноде они горят при 0, остальные равны 1: получается 1111001.':
+    '“1” is the segments b and c, bits 1 and 2. On a common anode they light at 0, the rest are 1: that gives 1111001.',
+  'Это таблица для общего катода, где сегмент горит при 1. Что изменит общий анод?':
+    'This is the table for a common cathode, where a segment lights at 1. What does a common anode change?',
+  'При 1111111 не горит ни один сегмент: все ножки равны 1.':
+    'With 1111111 no segment lights: all the pins are 1.',
+  'Покажи цифру digit (0…F) на индикаторе с общим анодом: seg_n — семь бит gfedcba, сегмент горит при 0. Удобно записать таблицу для общего катода и перевернуть её через ~.':
+    'Show the digit digit (0…F) on an indicator with a common anode: seg_n is seven bits gfedcba, a segment lights at 0. It is convenient to write the table for a common cathode and to invert it with ~.',
+  '// Урок: шестнадцатеричный индикатор': '// Lesson: a hexadecimal indicator',
+  '// TODO: таблица цифр gfedcba': '// TODO: a table of digits gfedcba',
+  'Запиши таблицу как для общего катода (горит 1), а на выход подай ~seg.':
+    'Write the table as for a common cathode (1 lights) and put ~seg on the output.',
+  'Нужен case по digit из шестнадцати вариантов; каждый вариант — семь бит gfedcba.':
+    'You need a case on digit with sixteen branches; each branch is seven bits gfedcba.',
+  "4'h0: seg = 7'b0111111; 4'h1: seg = 7'b0000110; и так далее до 4'hF.":
+    "4'h0: seg = 7'b0111111; 4'h1: seg = 7'b0000110; and so on up to 4'hF.",
+  'Зуммер: тон от делителя': 'Buzzer: a tone from a divider',
+  'Звук — это быстрые переключения': 'A sound is fast switching',
+  'Пассивный зуммер звучит с той частотой, с которой переключается его вход. Тактовый сигнал платы Tang Nano 20K — 27 МГц, это слишком высоко для слуха, поэтому его делят счётчиком. Бит счётчика меняется в 2, 4, 8… раз реже такта: если взять достаточно высокий бит, получится слышимый тон.':
+    'A passive buzzer sounds at the frequency at which its input switches. The clock of the Tang Nano 20K is 27 MHz, which is too high to hear, so it is divided by a counter. A bit of the counter changes 2, 4, 8… times less often than the clock: take a high enough bit and you get an audible tone.',
+  'такт 27 МГц\ncount[12]: около 3,3 кГц\ncount[14]: около 0,8 кГц':
+    'clock 27 MHz\ncount[12]: about 3.3 kHz\ncount[14]: about 0.8 kHz',
+  'Включать тон по кнопке': 'Switch the tone on with a button',
+  'Чтобы зуммер молчал, пока кнопка не нажата, тон пропускают через И с сигналом `play`. На плате сигнал `buzz` выводят на контакт 72 разъёма J5. Для проверки в уроке берём маленький счётчик: старший бит трёхбитного счётчика меняется каждые четыре такта.':
+    'To keep the buzzer silent until the button is pressed, the tone is passed through an AND with the signal `play`. On the board the signal `buzz` goes to contact 72 of the header J5. For the check in the lesson we take a small counter: the top bit of a three-bit counter changes every four clock cycles.',
+  'Как сделать тон ниже?': 'How do you make the tone lower?',
+  'Взять более старший бит счётчика': 'Take a higher bit of the counter',
+  'Взять более младший бит счётчика': 'Take a lower bit of the counter',
+  'Включить play на дольше': 'Keep play on longer',
+  'Старший бит меняется реже, значит, частота ниже. Каждый следующий бит вдвое медленнее предыдущего.':
+    'A higher bit changes less often, so the frequency is lower. Each next bit is twice as slow as the previous one.',
+  'Младший бит меняется быстрее и даёт более высокий тон.':
+    'A lower bit changes faster and gives a higher tone.',
+  'Длительность сигнала play задаёт, как долго звучит звук, но не его высоту.':
+    'How long the signal play lasts sets how long the sound plays, not its pitch.',
+  'Допиши счётчик count (сброс обнуляет, иначе +1) и выдай на buzz старший бит счётчика, пока play = 1; при play = 0 зуммер молчит.':
+    'Finish the counter count (reset clears it, otherwise +1) and put the top bit of the counter on buzz while play = 1; with play = 0 the buzzer is silent.',
+  '// Урок: тон зуммера из делителя': '// Lesson: a buzzer tone from a divider',
+  '// TODO: считай по кругу': '// TODO: count round and round',
+  '// TODO: тон только при play': '// TODO: the tone only while play',
+  'После сброса тишина': 'Silence after the reset',
+  'Тон пошёл вверх': 'The tone went up',
+  'Конец половины периода': 'The end of the half period',
+  'Тон ушёл вниз': 'The tone went down',
+  'Следующий период': 'The next period',
+  'Нажатие отпущено: тишина': 'Button released: silence',
+  'Тишина держится': 'The silence holds',
+  'Счётчик должен прибавлять единицу на каждом такте, пока нет сброса.':
+    'The counter must add one on every clock cycle while there is no reset.',
+  'Тон — это старший бит счётчика: count[2]. Чтобы зуммер молчал, умножь его на play.':
+    'The tone is the top bit of the counter: count[2]. To keep the buzzer silent, AND it with play.',
+  "else count <= count + 3'd1; и assign buzz = play & count[2];":
+    "else count <= count + 3'd1; and assign buzz = play & count[2];",
+  'Цифра {digit}': 'Digit {digit}',
+  'Уровень {level}': 'Level {level}',
+  'У. Настоящая плата: детали на разъёмах': 'U. A real board: parts on the headers',
+  '~a & b      // (~a) & b\n~(a & b)    // И-НЕ, это другое':
+    '~a & b      // (~a) & b\n~(a & b)    // NAND, a different thing',
+  'Схема и код': 'Scheme and code',
+  'Читаем строку кода': 'Reading a line of code',
+  'Строка — это схема': 'A line is a circuit',
+  'Одно и то же устройство можно записать двумя способами: нарисовать блоки или написать строку кода. Они описывают **одну и ту же схему**. Оператор `&` — это блок И, `|` — ИЛИ, `^` — XOR, а `~` — НЕ.\n\nЧтобы прочитать строку, идите от выхода к входам: `assign y = ~a & b;` значит «y равен И от двух сигналов». Одним входом И служит `b`, другим — «не a».':
+    'The same device can be written in two ways: draw blocks or write a line of code. They describe **one and the same circuit**. The operator `&` is an AND block, `|` is OR, `^` is XOR, and `~` is NOT.\n\nTo read a line, go from the output to the inputs: `assign y = ~a & b;` means “y is the AND of two signals”. One input of the AND is `b`, the other is “not a”.',
+  'Порядок действий': 'The order of operations',
+  'Знак `~` связывает сильнее, чем `&`: сначала инвертируют `a`, потом применяют И. Поэтому на схеме НЕ стоит прямо на проводе от `a`, **до** блока И. Если бы инверсия касалась всего результата, её пришлось бы записать скобками: `~(a & b)`.':
+    'The sign `~` binds tighter than `&`: first `a` is inverted, then the AND is applied. That is why on the circuit the NOT stands right on the wire from `a`, **before** the AND block. If the inversion applied to the whole result, it would have to be written with parentheses: `~(a & b)`.',
+  'Чему равен y = ~a & b, когда a = 0 и b = 1?': 'What is y = ~a & b when a = 0 and b = 1?',
+  '1: «не a» равно 1, и b равно 1': '1: “not a” is 1, and b is 1',
+  '0: ведь b не равно a': '0: because b is not equal to a',
+  '0: НЕ меняет всё': '0: NOT changes everything',
+  'Сначала ~a: из 0 получается 1. Затем 1 & 1 = 1. Инверсия касается только a.':
+    'First ~a: 0 becomes 1. Then 1 & 1 = 1. The inversion touches only a.',
+  'Сравнения a и b в строке нет. Разберите по шагам: сначала ~a, потом &.':
+    'There is no comparison of a and b in the line. Go step by step: first ~a, then &.',
+  'Инверсия записана перед a, а не перед всем выражением: скобок нет.':
+    'The inversion is written before a, not before the whole expression: there are no parentheses.',
+  'Нарисуй схему для строки assign y = ~a & b; — блок НЕ на проводе от a и блок И.':
+    'Draw the circuit for the line assign y = ~a & b; — a NOT block on the wire from a and an AND block.',
+  'Нужны два блока: НЕ и И, оба из группы «Логика».':
+    'You need two blocks: NOT and AND, both from the “Logic” group.',
+  'Вход a сначала идёт в НЕ, а выход НЕ — на один вход блока И.':
+    'The input a goes into the NOT first, and the output of the NOT goes to one input of the AND block.',
+  'Вход b подключи ко второму входу И, а выход И — к y.':
+    'Connect the input b to the second input of the AND, and the output of the AND to y.',
+  'Что пишет Logra по схеме': 'What Logra writes for a circuit',
+  'Схема превращается в код': 'A circuit becomes code',
+  'Когда вы нажимаете «Проверить» или «Собрать», Logra сама переводит рисунок в Verilog и отдаёт его симулятору. Для схемы из прошлого урока (блок НЕ с именем `n`, блок И с именем `g`) она пишет такие строки.\n\nКаждый блок получает **своё имя цепи**, и провод между блоками — это просто это имя: выход НЕ стал цепью `n`, и она встала на вход И.':
+    'When you press “Check” or “Build”, Logra itself translates the drawing into Verilog and hands it to the simulator. For the circuit of the last lesson (a NOT block named `n`, an AND block named `g`) it writes these lines.\n\nEach block gets **its own net name**, and the wire between blocks is simply that name: the output of the NOT became the net `n`, and it went to the input of the AND.',
+  'Читаем чужой код': "Reading someone else's code",
+  'Так же читают любой код: каждая строка `assign` — это один блок, а имя слева — выход этого блока. Строка, где справа стоит имя другой цепи, — просто провод. Чтобы нарисовать схему по коду, поставьте по блоку на каждую строку и соедините блоки по именам цепей.':
+    'Any code is read the same way: each `assign` line is one block, and the name on the left is the output of that block. A line with the name of another net on the right is just a wire. To draw a circuit from code, put one block for each line and connect the blocks by net names.',
+  'Сколько блоков нужно для кода с цепями t1, t2 и t3 (без учёта выхода y)?':
+    'How many blocks does the code with the nets t1, t2 and t3 need (not counting the output y)?',
+  'Три: по блоку на каждую строку assign': 'Three: a block for each assign line',
+  'Один: код записан в одну схему': 'One: the code is written as one circuit',
+  'Четыре: ещё и y': 'Four: and y as well',
+  'Каждая строка assign с операцией — отдельный блок: И-НЕ, ИЛИ и И. Строка `assign y = t3;` — только провод к выходу.':
+    'Each assign line with an operation is a separate block: NAND, OR and AND. The line `assign y = t3;` is only a wire to the output.',
+  'Операций в коде три: ~(a & b), a | b и t1 & t2. Что строит каждая?':
+    'There are three operations in the code: ~(a & b), a | b and t1 & t2. What builds each of them?',
+  'Выход y — это порт, а не блок: последняя строка просто подключает к нему цепь t3.':
+    'The output y is a port, not a block: the last line just connects the net t3 to it.',
+  'Нарисуй схему для кода из второй страницы: t1 = И-НЕ(a, b), t2 = a ИЛИ b, y = t1 И t2. Это уже знакомая функция: что она делает?':
+    'Draw the circuit for the code from the second page: t1 = NAND(a, b), t2 = a OR b, y = t1 AND t2. This is a familiar function: what does it do?',
+  'Три блока: И-НЕ, ИЛИ и И. Входы a и b идут и в И-НЕ, и в ИЛИ.':
+    'Three blocks: NAND, OR and AND. The inputs a and b go both to the NAND and to the OR.',
+  'Выходы И-НЕ и ИЛИ подключи к двум входам блока И.':
+    'Connect the outputs of the NAND and the OR to the two inputs of the AND block.',
+  'Выход И — на y. Эта схема даёт 1, когда входы разные: это XOR.':
+    'The output of the AND goes to y. This circuit gives 1 when the inputs differ: it is XOR.',
+  'Выражение с двумя ветвями': 'An expression with two branches',
+  'Скобки показывают группы': 'Parentheses show the groups',
+  'Когда выражение длиннее одной операции, его разбирают по скобкам: каждая пара скобок — один блок, а результат идёт на вход следующего. Строка `assign y = (a & b) | (~a & c);` читается так: ИЛИ от двух слагаемых, каждое из которых — своё И.\n\nОбратите внимание, что `a` встречается дважды: в одном слагаемом прямо, в другом через НЕ. На схеме это значит, что от входа `a` уходят **три** провода.':
+    'When an expression is longer than one operation, it is taken apart by parentheses: each pair of parentheses is one block, and its result goes to the input of the next. The line `assign y = (a & b) | (~a & c);` reads like this: the OR of two terms, each of which is its own AND.\n\nNote that `a` appears twice: directly in one term and through a NOT in the other. On the circuit this means **three** wires leave the input `a`.',
+  'Что делает это выражение': 'What this expression does',
+  'Если `a` равно 1, работает первое слагаемое, а второе даёт 0: результат равен `b`. Если `a` равно 0, наоборот: результат равен `c`. Значит, `a` выбирает, чей сигнал пропустить, — это мультиплексор, собранный из вентилей.':
+    'If `a` is 1, the first term works and the second gives 0: the result is `b`. If `a` is 0, the other way round: the result is `c`. So `a` chooses whose signal to pass — this is a multiplexer made of gates.',
+  'Чему равен y, когда a = 1, b = 0, c = 1?': 'What is y when a = 1, b = 0, c = 1?',
+  '0: выбран b': '0: b is chosen',
+  '1: выбран c': '1: c is chosen',
+  '1: слагаемые складываются': '1: the terms add up',
+  'При a = 1 второе слагаемое ~a & c равно 0, и остаётся a & b = b = 0. Значение c не используется.':
+    'With a = 1 the second term ~a & c is 0, and a & b = b = 0 remains. The value of c is not used.',
+  'Вход c попадает в схему только через ~a. Чему равно ~a при a = 1?':
+    'The input c reaches the circuit only through ~a. What is ~a when a = 1?',
+  'ИЛИ даёт 1, если хотя бы одно слагаемое равно 1. Посчитайте оба слагаемых.':
+    'OR gives 1 if at least one term is 1. Work out both terms.',
+  'Нарисуй схему для строки assign y = (a & b) | (~a & c); из вентилей: НЕ, два блока И и блок ИЛИ.':
+    'Draw the circuit for the line assign y = (a & b) | (~a & c); from gates: a NOT, two AND blocks and an OR block.',
+  'Блоков четыре: НЕ, два И и ИЛИ. Начни с первого слагаемого a & b.':
+    'There are four blocks: a NOT, two ANDs and an OR. Begin with the first term a & b.',
+  'Второе слагаемое: a идёт через НЕ на один вход второго И, c — на другой его вход.':
+    'The second term: a goes through the NOT to one input of the second AND, c to its other input.',
+  'Выходы обоих И подключи к ИЛИ, а его выход — к y.':
+    'Connect the outputs of both ANDs to the OR, and its output to y.',
+  'Операторы над шинами': 'Operators over buses',
+  'Один оператор — один блок': 'One operator, one block',
+  "В коде знаки `+` и `==` работают над целыми числами, а на схеме им соответствуют блоки «Сумматор» и «Сравнение». Строка `assign y = (a + b) == 4'd9;` содержит две операции: сложение, потом сравнение его результата с константой 9. Число `4'd9` значит «четырёхбитное десятичное 9» — на схеме это блок «Константа».":
+    "In code the signs `+` and `==` work on whole numbers, and on a circuit they correspond to the “Adder” and “Comparison” blocks. The line `assign y = (a + b) == 4'd9;` holds two operations: an addition, then a comparison of its result with the constant 9. The number `4'd9` means “a four-bit decimal 9” — on the circuit it is a “Constant” block.",
+  'Сумма не шире слагаемых': 'The sum is no wider than its addends',
+  'Ширина результата `a + b` — четыре бита, как у слагаемых: лишний бит переноса пропадает. Поэтому 15 + 10 = 25 — это `11001`, а в четыре бита влезает `1001`, то есть 9. Схема из сумматора шириной 4 ведёт себя так же, как строка кода.':
+    'The width of the result `a + b` is four bits, like the addends: the extra carry bit is lost. So 15 + 10 = 25 is `11001`, and four bits take `1001`, that is 9. A circuit with an adder of width 4 behaves the same way as the line of code.',
+  'a + b = 15 + 10 = 25\n25 = 1 1001\n          ^^^^ остаётся\n9 — совпало с константой':
+    'a + b = 15 + 10 = 25\n25 = 1 1001\n          ^^^^ stays\n9 — matches the constant',
+  'Чему равен y при a = 12 и b = 13 в 4-битной схеме?':
+    'What is y for a = 12 and b = 13 in a 4-bit circuit?',
+  '1: сумма 25 теряет старший бит и равна 9': '1: the sum 25 loses its top bit and equals 9',
+  '0: сумма 25 не равна 9': '0: the sum 25 is not equal to 9',
+  'Схема не может работать': 'The circuit cannot work',
+  '12 + 13 = 25 = 11001. В четыре бита входит 1001 — это 9, и сравнение даёт 1.':
+    '12 + 13 = 25 = 11001. Four bits take 1001 — that is 9, and the comparison gives 1.',
+  'Сравнивается не 25, а 4-битный результат сумматора. Какие биты в него входят?':
+    'What is compared is not 25 but the 4-bit result of the adder. Which bits does it hold?',
+  'Работает: перенос просто не сохраняется, как и в коде.':
+    'It works: the carry is simply not kept, just as in the code.',
+  "Нарисуй схему для строки assign y = (a + b) == 4'd9; : сумматор шириной 4, константа 9 и блок сравнения «A = B».":
+    "Draw the circuit for the line assign y = (a + b) == 4'd9; : an adder of width 4, the constant 9 and the comparison block “A = B”.",
+  'Нужны три блока: «Сумматор», «Константа» и «Сравнение».':
+    'You need three blocks: “Adder”, “Constant” and “Comparison”.',
+  'Ширину сумматора, константы и сравнения задай равной 4; константе — значение 9.':
+    'Set the width of the adder, the constant and the comparison to 4; give the constant the value 9.',
+  'Сумматор — на вход A сравнения, константа — на B, выход EQ — на y.':
+    'The adder goes to the input A of the comparison, the constant to B, the output EQ to y.',
+  'Блок always_ff — это регистр': 'An always_ff block is a register',
+  'В коде память появляется там, где значение присваивают на фронте такта: блок `always_ff @(posedge clk)`. В `if` внутри него стоит условие записи. Строка `if (en) q <= d;` значит «если разрешено, запомнить d, иначе оставить как было». Ветки `else` нет — а значит, значение просто сохраняется.':
+    'In code, memory appears where a value is assigned on a clock edge: the block `always_ff @(posedge clk)`. Inside it the `if` holds the write condition. The line `if (en) q <= d;` means “if allowed, remember d, otherwise keep it as it was”. There is no `else` branch — so the value is simply kept.',
+  'Где это на схеме': 'Where it is on the circuit',
+  'На схеме всё это — один блок «Регистр (D-триггер)». Условие `if (en)` — его вход **EN** («разрешение записи»); его нужно включить в параметрах блока. Вход `d` идёт на D, такт — на CLK, а выход Q — это переменная `q`. Отдельных блоков для `if` и «оставить как было» не нужно: это встроено в регистр.':
+    'On the circuit all of this is one “Register (D flip-flop)” block. The condition `if (en)` is its input **EN** (“write enable”); it has to be switched on in the parameters of the block. The input `d` goes to D, the clock to CLK, and the output Q is the variable `q`. No separate blocks are needed for the `if` and for “keep as it was”: it is built into the register.',
+  'Что будет с q на фронте такта, когда en = 0?': 'What happens to q on a clock edge when en = 0?',
+  'Останется прежним: записи нет': 'It stays as it was: there is no write',
+  'Станет равным нулю': 'It becomes zero',
+  'Станет равным d': 'It becomes equal to d',
+  'Присваивание q <= d стоит под условием if (en). Без разрешения регистр не трогают, и он хранит старое значение.':
+    'The assignment q <= d stands under the condition if (en). Without the enable the register is not touched, and it keeps the old value.',
+  'Сброса в коде нет. Что делает always_ff, если ни одна ветка не сработала?':
+    'There is no reset in the code. What does always_ff do if no branch fired?',
+  'Запись d разрешена только при en = 1. Прочитайте условие ещё раз.':
+    'Writing d is allowed only when en = 1. Read the condition again.',
+  'Нарисуй схему для always_ff с if (en) q <= d; : регистр шириной 4 бита с включённым разрешением записи EN.':
+    'Draw the circuit for always_ff with if (en) q <= d; : a register of 4 bits with the write enable EN switched on.',
+  'Такт 1: d = 0101, но запись ещё не случилась':
+    'You need one “Register” block from the “Memory” group.',
+  'Такт 3: en = 0 на фронте, y держит 0101':
+    'In the parameters of the block set the width to 4 and switch on “Write enable EN”.',
+  'Нужен один блок «Регистр» из группы «Память».': 'd to D, en to EN, clk to CLK, Q to y.',
+  'В параметрах блока задай ширину 4 и включи «Разрешение записи EN».':
+    'Cycle 1: d = 0101, but the write has not happened yet',
+  'd — на D, en — на EN, clk — на CLK, Q — на y.': 'Cycle 3: en = 0 at the edge, y holds 0101',
+  'Пакет: общие имена': 'A package: shared names',
+  'Имена в одном месте': 'Names in one place',
+  '`package` — это общая папка имён: типы, перечисления и константы объявляют один раз, а модули берут их оттуда. Так коды команд АЛУ не повторяются в каждом файле и не расходятся: поменяли в пакете — изменилось везде.':
+    '`package` is a shared folder of names: types, enumerations and constants are declared once, and the modules take them from there. So the ALU command codes are not repeated in every file and never drift apart: change the package and it changes everywhere.',
+  'Как взять имена': 'How to take the names',
+  'Пакет стоит в файле раньше модуля. Строка `import alu_pkg::*;` внутри модуля открывает все имена пакета; можно назвать одно: `import alu_pkg::ADD;`. Пакет ничего не строит в схеме — это только словарь имён.':
+    'The package comes earlier in the file than the module. The line `import alu_pkg::*;` inside a module opens all the names of the package; you can name just one: `import alu_pkg::ADD;`. A package builds nothing in the circuit — it is only a dictionary of names.',
+  'Что появится в схеме от строки package alu_pkg; … endpackage?':
+    'What will appear in the circuit from the lines package alu_pkg; … endpackage?',
+  'Ничего: это только набор общих имён': 'Nothing: it is only a set of shared names',
+  'Отдельный блок АЛУ': 'A separate ALU block',
+  'Регистр для кода команды': 'A register for the command code',
+  'Пакет не описывает оборудование. Схему строит модуль, который использует имена пакета.':
+    'A package does not describe hardware. The circuit is built by the module that uses the names of the package.',
+  'Блок появляется от модуля. Что описывает пакет — устройство или имена?':
+    'A block comes from a module. What does a package describe — a device or names?',
+  'Регистр создаёт always_ff. Пакет только хранит названия и типы.':
+    'A register is made by always_ff. A package only keeps names and types.',
+  'Пакет с кодами команд уже написан. Подключи его и сделай АЛУ: ADD — сумма, SUB — разность, AND_OP — «и», иначе «или».':
+    'The package with the command codes is already written. Import it and build an ALU: ADD is the sum, SUB the difference, AND_OP is “and”, otherwise “or”.',
+  '// Урок: пакет с именами команд': '// Lesson: a package with command names',
+  '// TODO: import и case по sel': '// TODO: import and a case on sel',
+  'Первой строкой модуля подключи пакет: import alu_pkg::*;':
+    'As the first line of the module import the package: import alu_pkg::*;',
+  'Выбирай операцию через case (sel) с именами ADD, SUB, AND_OP.':
+    'Choose the operation with case (sel) using the names ADD, SUB, AND_OP.',
+  'for внутри always_comb': 'for inside always_comb',
+  'Цикл как размноженная схема': 'A loop as a multiplied circuit',
+  'Цикл `for` в `always_comb` не ждёт тактов и ничего не повторяет по времени: синтезатор разворачивает его в набор одинаковых кусков схемы, и все они работают одновременно. Счётчик `int i` существует только на бумаге — в плате его нет.':
+    'A `for` loop in `always_comb` waits for no clock and repeats nothing in time: the synthesizer unrolls it into a set of identical pieces of circuit, and all of them work at once. The counter `int i` exists only on paper — there is none on the board.',
+  'Последний выигрывает': 'The last one wins',
+  'Если в разных шагах цикла присвоить одну переменную, останется последнее присваивание: оно «перекрывает» прежние. На этом строят поиск старшего бита — идём по всем разрядам снизу вверх, и побеждает самый старший единичный.':
+    'If one variable is assigned in different steps of the loop, the last assignment stays: it “overrides” the earlier ones. A search for the highest bit is built on this — go over all the bits from the bottom up, and the highest set one wins.',
+  'Сколько тактов выполняется for в always_comb?':
+    'How many clock cycles does a for in always_comb take?',
+  'Ни одного: схема считает мгновенно, шаги цикла — это параллельные куски':
+    'None: the circuit computes at once, the steps of the loop are parallel pieces',
+  'Один такт на каждый шаг цикла': 'One cycle for each step of the loop',
+  'Столько тактов, сколько раз цикл повторяется': 'As many cycles as the loop repeats',
+  'always_comb описывает логику без памяти и времени. Цикл лишь коротко записывает одинаковые куски схемы.':
+    'always_comb describes logic with no memory and no time. The loop merely writes identical pieces of circuit in short.',
+  'Такт задаёт always_ff. Есть ли в always_comb хоть один регистр?':
+    'The clock is set by always_ff. Is there a single register in always_comb?',
+  'Повторение во времени — это счётчик на регистре, а не цикл в комбинационном блоке.':
+    'Repetition in time is a counter on a register, not a loop in a combinational block.',
+  'Найди номер старшего единичного бита входа v (8 бит) и выдай его на pos. Если единиц нет, pos равен нулю.':
+    'Find the number of the highest set bit of the input v (8 bits) and put it on pos. If there are no ones, pos is zero.',
+  '// Урок: старший единичный бит': '// Lesson: the highest set bit',
+  '// TODO: цикл for по всем битам v': '// TODO: a for loop over all the bits of v',
+  'Цикл пишут так: for (int i = 0; i < 8; i++). Внутри проверь бит v[i].':
+    'The loop is written like this: for (int i = 0; i < 8; i++). Inside, check the bit v[i].',
+  'Если бит равен 1, запомни его номер: поздний шаг перекроет ранний.':
+    'If the bit is 1, remember its number: a later step overrides an earlier one.',
+  'Значение через return': 'A value through return',
+  'Функция объявляет тип результата прямо в заголовке и отдаёт его через `return`. Читать такое проще, чем присваивание одноимённой переменной: видно, где функция заканчивается.':
+    'The function declares the type of its result right in the header and hands it over through `return`. This is easier to read than assigning to a variable of the same name: you can see where the function ends.',
+  'Цикл по битам': 'A loop over the bits',
+  '`foreach` перебирает индексы шины. Как и всё в схеме, цикл не работает во времени: он просто размножает свои шаги, и все они существуют одновременно.':
+    '`foreach` walks the indexes of a bus. Like everything in a circuit, the loop does not run in time: it just multiplies its steps, and all of them exist at once.',
+  'Чем функция SystemVerilog удобнее функции Verilog-2001?':
+    'What makes a SystemVerilog function handier than a Verilog-2001 one?',
+  'Есть return, и тип результата объявлен в заголовке':
+    'There is return, and the type of the result is declared in the header',
+  'Она считает быстрее': 'It computes faster',
+  'Ей не нужны входы': 'It needs no inputs',
+  'Тип результата в заголовке и return делают функцию читаемой; схема из неё выходит та же комбинационная логика.':
+    'The result type in the header and return make the function readable; the circuit out of it is the same combinational logic.',
+  'Скорость та же: функция превращается в схему из своих входов.':
+    'The speed is the same: a function turns into a circuit of its inputs.',
+  'Входы остаются входами. Удобство — в записи результата.':
+    'Inputs stay inputs. The convenience is in how the result is written.',
+  'Напиши функцию bigger, возвращающую больший из двух байтов, и используй её для выхода y.':
+    'Write a function bigger that returns the greater of two bytes, and use it for the output y.',
+  'Объяви функцию с типом результата logic [7:0] и двумя входами.':
+    'Declare a function with the result type logic [7:0] and two inputs.',
+  'Больше — это сравнение x > z и выбор через тернарный оператор.':
+    'Greater is the comparison x > z and a choice through the ternary operator.',
+  'return x > z ? x : z; вызов: assign y = bigger(a, b);':
+    'return x > z ? x : z; the call: assign y = bigger(a, b);',
+  'SystemVerilog: второй язык': 'SystemVerilog: the second language',
+  'Verilog-2001 — часть большего языка, SystemVerilog. Плата принимает оба: в Gowin EIDE включите Project → Configuration → Synthesize → Verilog Language → System Verilog 2017 (в Tcl это `set_option -verilog_std sysv2017`). Студия тоже читает оба: файл `.v` — как Verilog, файл `.sv` — как SystemVerilog, полным фронтендом. В учебнике язык переключается кнопкой Verilog | SystemVerilog.':
+    'Verilog-2001 is part of a bigger language, SystemVerilog. The board takes both: in Gowin EIDE turn on Project → Configuration → Synthesize → Verilog Language → System Verilog 2017 (in Tcl it is `set_option -verilog_std sysv2017`). The studio reads both too: a `.v` file as Verilog, an `.sv` file as SystemVerilog, with the full front end. In the textbook the language is switched by the Verilog | SystemVerilog button.',
+  "- **`logic`** — один тип вместо `wire` и `reg`.\n- **`'0` и `'1`** — литералы без ширины: все нули, все единицы.\n- **`always_comb`, `always_ff`, `always_latch`** — блок по назначению, и обещание проверяется при сборке.\n- **`typedef enum`** — состояния автомата с именами.\n- **`unique case` и `priority if`** — обещание, что варианты не пересекаются.\n- **`struct packed`** — шина с полями по именам.\n- **Функции с `return` и `foreach`** — вычисление и цикл по битам.\n- **`interface` с `modport`** — пучок проводов между модулями.":
+    "- **`logic`** — one type instead of `wire` and `reg`.\n- **`'0` and `'1`** — width-less literals: all zeros, all ones.\n- **`always_comb`, `always_ff`, `always_latch`** — a block per purpose, and the promise is checked at build time.\n- **`typedef enum`** — the states of an automaton with names.\n- **`unique case` and `priority if`** — a promise that the choices do not overlap.\n- **`struct packed`** — a bus with fields by name.\n- **Functions with `return` and `foreach`** — a computation and a loop over bits.\n- **`interface` with `modport`** — a bundle of wires between modules.",
+  '// состояния с именами вместо кодов': '// states with names instead of codes',
+  'Чего студия пока не читает в файлах `.sv`: `do…while` (обычный `while` работает), методы значений enum (`.next()`, `.name()`), `bind` и параллельные `assert`. Классы и `assert` — инструменты проверки, а не схем: для схемы они и не нужны. Всё из списка выше собирается и в студии, и настоящим GowinSynthesis.':
+    'What the studio does not read in `.sv` files yet: `do…while` (an ordinary `while` works), the methods of enum values (`.next()`, `.name()`), `bind` and concurrent `assert`. Classes and `assert` are tools of verification, not of circuits: a circuit does not need them. Everything in the list above builds both in the studio and in the real GowinSynthesis.',
+  'SystemVerilog и плата': 'SystemVerilog and the board',
+  'От бита и логического элемента до автоматов на enum: пишешь модуль на SystemVerilog и проверяешь его.':
+    'From a bit and a logic element to automata on enums: you write a module in SystemVerilog and check it.',
+  'Б. SystemVerilog с нуля': 'B. SystemVerilog from scratch',
+  'Схему на SystemVerilog описывают по частям. Каждая часть — модуль: коробка с входами слева и выходами справа. SystemVerilog — это язык, на котором описывают цифровые схемы. Это не программа, которая выполняется по строчкам, а описание деталей и соединений, скорее чертёж.':
+    'A circuit in SystemVerilog is described in parts. Each part is a module: a box with inputs on the left and outputs on the right. SystemVerilog is the language digital circuits are described in. It is not a program that runs line by line, but a description of parts and connections — rather a drawing.',
+  'Ячейку, которая запоминает бит, описывают так: `logic q;` объявляет переменную, которая хранит значение, а `always_ff @(posedge clk)` говорит, что внутри — действия по положительному фронту. Знак <= читается «запомни». Такую ячейку называют триггером; несколько триггеров рядом — регистр.':
+    'A cell that remembers a bit is described like this: `logic q;` declares a variable that keeps a value, and `always_ff @(posedge clk)` says that inside are the actions of the positive edge. The sign <= reads as “remember”. Such a cell is called a flip-flop; several flip-flops in a row make a register.',
+  'Блок `always_comb` описывает схему без памяти: он выполняется заново при любом изменении входов. Внутри пользуются знаком =. Такая схема называется комбинационной: выход зависит только от входов прямо сейчас. Дешифратор, превращающий число в «включи одну линию», удобно записывать через case.':
+    'An `always_comb` block describes a circuit without memory: it runs anew on any change of the inputs. Inside, the sign = is used. Such a circuit is called combinational: the output depends only on the inputs right now. A decoder that turns a number into “light one line” is written comfortably through case.',
+  "Внутри тактового блока пишут в переменные (`logic`). Если сигнал объявлен как провод `wire`, писать в него из блока нельзя: у провода может быть только один непрерывный источник. Симулятор пишет: `error: 'y' is not a valid l-value for a procedural assignment` — «в y нельзя присваивать внутри блока». Исправление: объяви выход как `output logic`.":
+    "Inside a clocked block one writes into variables (`logic`). If a signal is declared as a wire `wire`, a block cannot write into it: a wire may have only one continuous source. The simulator says: `error: 'y' is not a valid l-value for a procedural assignment` — “y cannot be assigned inside a block”. The fix: declare the output as `output logic`.",
+  'В module top(input logic a, output logic y) какой сигнал получает блок извне?':
+    'In module top(input logic a, output logic y), which signal does the block receive from outside?',
+  'logic — тип сигнала, а не имя.': 'logic is the type of a signal, not a name.',
+  'case сравнивает code с перечисленными значениями. Блок `always_comb` пересчитывает выход при изменении любого используемого входа. Внутри него используем =. Выход объявлен как `output logic`, потому что в него пишет always_comb; фронтового регистра здесь не возникает.':
+    'case compares code with the listed values. An `always_comb` block recomputes the output on a change of any input it uses. Inside it we use =. The output is declared as `output logic`, because always_comb writes into it; no edge register arises here.',
+  'Регистр хранит значение между тактами. Блок `always_ff @(posedge clk)` описывает изменение на переходе clk из 0 в 1. Переменная q объявлена как logic, и именно фронтовый блок в этом примере создаёт память. Само по себе слово logic память не гарантирует: присваивание из always_comb дало бы схему без памяти.':
+    'A register keeps its value between ticks. An `always_ff @(posedge clk)` block describes the change on the transition of clk from 0 to 1. The variable q is declared as logic, and it is the edge block in this example that creates the memory. The word logic alone does not guarantee memory: an assignment from always_comb would give a circuit without memory.',
+  'Автомат состояний (FSM) хранит состояние и выбирает следующее. У светофора три фазы: RED, GREEN, YELLOW. Тип состояний задаёт `typedef enum` — перечисление с этими именами, и в коде остаются имена, а не числа. Переменная state — память фазы.':
+    'A state machine (FSM) keeps a state and chooses the next one. The traffic light has three phases: RED, GREEN, YELLOW. The type of the states is set by a `typedef enum` — an enumeration with these names, and the code keeps the names, not numbers. The variable state is the memory of the phase.',
+  'Тип state_t': 'The type state_t',
+  'Тип задаёт имена состояний, сам он не хранит значение. Память — переменная состояния.':
+    'The type gives names to the states; it does not keep a value itself. The memory is the state variable.',
+  'Состояние хранится в переменной `state`. Его меняет блок `always_ff @(posedge clk)`: на каждом фронте он вычисляет, каким станет состояние. Тип состояний задаёт `typedef enum` — перечисление с именами `ON` и `OFF`; в коде остаются имена, а не загадочные нули и единицы.\n\n**Сброс** нужен, чтобы автомат знал, с чего начинать, когда плата только включилась. Он стоит первым в цепочке `if`: если `reset` равен 1, то остальное неважно, автомат уходит в начальное состояние `OFF`.\n\nВыход здесь берётся прямо из состояния: `led` равен 1, когда `state` равен `ON`. Выход, который зависит только от состояния, называют выходом автомата Мура.':
+    'The state is kept in the variable `state`. An `always_ff @(posedge clk)` block changes it: on every edge it computes what the state becomes. The type of the states is set by a `typedef enum` — an enumeration with the names `ON` and `OFF`; the code keeps the names, not mysterious zeros and ones. The **reset** is needed so that the automaton knows where to start when the board has just powered on. It stands first in the chain of `if`: if `reset` is 1, the rest does not matter, the automaton goes to the initial state `OFF`. The output here is taken straight from the state: `led` is 1 when `state` is `ON`. An output that depends only on the state is called the output of a Moore automaton.',
+  'Состояния названы в `typedef enum`, а переходы пишем через `case (state)`: для каждого состояния своя ветка с условием по `x`. Выход берём из состояния, как в прошлом уроке.\n\nОдин такт, пока автомат стоит в `FOUND`, и есть тот самый единственный такт, в который `y = 1`.':
+    'The states are named in a `typedef enum`, and the transitions are written through `case (state)`: a branch per state, with a condition on `x`. The output is taken from the state, as in the last lesson. The one tick while the automaton stands in `FOUND` is exactly the tick in which `y = 1`.',
+  'Строка подключения состоит из имени модуля, имени экземпляра и списка портов. В списке слева, после точки, имя порта **внутри** модуля, а в скобках сигнал **снаружи**, к которому его присоединяют: `.a(x)` значит «порт `a` модуля подключён к сигналу `x`».\n\nМежду двумя экземплярами нужен промежуточный сигнал: его объявляют словом `logic`. Выход первого экземпляра идёт в этот сигнал, а из него питается вход второго.':
+    'A connection line consists of the name of the module, the name of the instance and the list of ports. In the list, on the left after the dot, is the name of the port **inside** the module, and in the parentheses the signal **outside** that it is joined to: `.a(x)` means “port `a` of the module is connected to signal `x`”. Between two instances an intermediate signal is needed: it is declared with the word `logic`. The output of the first instance goes into this signal, and the input of the second feeds from it.',
+  'Объяви сигнал между экземплярами: logic m; Он соединит выход первого И-НЕ со входом второго.':
+    'Declare a signal between the instances: logic m; It will join the output of the first NAND to the input of the second.',
+  'Первый экземпляр: nand2 first (.a(a), .b(b), .y(m)); Во втором на вход a подай сигнал m, а на b сигнал c.':
+    'The first instance: nand2 first (.a(a), .b(b), .y(m)); In the second, feed signal m into input a, and signal c into b.',
+  'Чтобы не повторять вычисление в каждом месте, его оформляют как **функцию**. Функция в SystemVerilog считает значение только из своих входов, без тактов и памяти, поэтому превращается в обычную комбинационную схему. Значение она отдаёт через `return`.\n\nСвернуть все биты шины одной операцией позволяет знак `^` перед шиной (**редукция XOR**): `^v` — это `v[3] ^ v[2] ^ v[1] ^ v[0]`.':
+    'So as not to repeat the computation in every place, it is written as a **function**. A function in SystemVerilog computes its value only from its inputs, without ticks or memory, so it turns into an ordinary combinational circuit. It hands the value over through `return`. One operation can fold all the bits of a bus: the sign `^` before the bus (**XOR reduction**) — `^v` is `v[3] ^ v[2] ^ v[1] ^ v[0]`.',
+  'Что описывает запись logic [3:0] mem [0:15];?':
+    'What does the record logic [3:0] mem [0:15]; describe?',
+  'Знак `+` складывает не только числа, но и значения сигналов. Если сложить две кнопки a и b, получится число нажатых кнопок: 0, 1 или 2. Для результата нужен сигнал пошире, потому что 1 + 1 = 2 в одном бите не помещается.\n\nОбъяви шину нужной ширины и присвой сумму ей: SystemVerilog сам расширит a и b до этой ширины.':
+    'The sign `+` adds not only numbers but also the values of signals. Add two buttons a and b and you get the number of pressed buttons: 0, 1 or 2. The result needs a wider signal, because 1 + 1 = 2 does not fit one bit. Declare the bus of the width you need and assign the sum to it: SystemVerilog widens a and b to that width on its own.',
+  'Число нажатых кнопок это просто сумма двух сигналов.':
+    'The number of pressed buttons is just the sum of two signals.',
+  "Разрешение — это сигнал: logic tick4; assign tick4 = (count[1:0] == 2'b11);":
+    "An enable is a signal: logic tick4; assign tick4 = (count[1:0] == 2'b11);",
+  "logic tick16; assign tick16 = (count == 4'd15); и if (tick16) led1 <= ~led1;":
+    "logic tick16; assign tick16 = (count == 4'd15); and if (tick16) led1 <= ~led1;",
+  'Шпаргалка по SystemVerilog': 'A SystemVerilog cheat sheet',
+  "**Тип сигнала.** `logic` — и соединение, и переменная: где что, инструмент видит по коду. Явный `wire` нужен редко — например, шине с несколькими источниками.\n\n**Числа.** `4'b1010` — четыре бита, `6'd42` — сорок два в шести битах, `8'hFF` — шестнадцатеричное, `'0` и `'1` — все нули и все единицы.\n\n**Шина.** `{a, b}` склеивает биты, `{4{a}}` повторяет бит четыре раза, `bus[3:1]` выбирает три бита.":
+    "**The type of a signal.** `logic` is both a connection and a variable: which is which, the tool sees from the code. An explicit `wire` is rarely needed — for a bus with several sources, for example. **Numbers.** `4'b1010` — four bits, `6'd42` — forty-two in six bits, `8'hFF` — hexadecimal, `'0` and `'1` — all zeros and all ones. **A bus.** `{a, b}` glues bits, `{4{a}}` repeats a bit four times, `bus[3:1]` picks three bits.",
+  'Блоки always: три назначения': 'The always blocks: three purposes',
+  'Блок называет назначение: `always_comb` — логика без памяти (внутри пишут `=`), `always_ff` — регистры (внутри пишут `<=`), `always_latch` — явная защёлка. В `case` нужен `default`, а в `if` — `else` или значение до `if`, иначе обещание `always_comb` нарушено: инструмент не даст собрать схему со спрятанной памятью.':
+    'The block names its purpose: `always_comb` is logic without memory (write `=` inside), `always_ff` is registers (write `<=` inside), `always_latch` is a deliberate latch. A `case` needs `default`, and an `if` needs `else` or a value before the `if` — otherwise the promise of `always_comb` is broken: the tool will refuse to build a circuit with hidden memory.',
+  '- **Забыл объявить сигнал.** Фронтенд пишет про неизвестный идентификатор. Объяви `logic` рядом с остальными.\n- **Ширины не совпадают.** Выход на четыре бита, а на входе один бит: лишние биты получат нули, и схема сделает не то. Проверь ширину шин.\n- **Нарушено обещание always_comb.** На каком-то пути выход не получает значения — получилась защёлка. Дай значение по умолчанию или напиши `always_latch`, если защёлка нужна нарочно.\n- **Два источника на один сигнал.** В одну переменную `logic` пишут из двух блоков. Оставь один.\n- **В симуляции работает, на плате нет.** Проверь назначение выводов: без него сигнал никуда не уходит.\n- **Светодиод как будто не мигает.** Такт 27 МГц слишком быстрый: нужен делитель частоты.\n- **Кнопка срабатывает несколько раз.** Дребезг контактов: нужен счётчик стабильности или синхронизатор.':
+    '- **Forgot to declare a signal.** The front end writes about an unknown identifier. Declare a `logic` next to the others.\n- **The widths do not match.** The output is four bits and the input one bit: the extra bits get zeros, and the circuit does the wrong thing. Check the widths of the buses.\n- **The promise of always_comb is broken.** On some path the output gets no value — a latch appeared. Give a default value, or write `always_latch` if you wanted the latch.\n- **Two sources on one signal.** Two blocks write into one `logic` variable. Leave one.\n- **It works in simulation, not on the board.** Check the pin assignments: without them the signal goes nowhere.\n- **The LED seems not to blink.** The 27 MHz tick is too fast: you need a divider.\n- **The button fires several times.** Contact bounce: you need a stability counter or a synchroniser.',
+  'Verilog-2001 — часть большего языка, SystemVerilog. Плата принимает оба: в Gowin EIDE включите Project → Configuration → Synthesize → SystemVerilog Language → System SystemVerilog 2017 (в Tcl это `set_option -verilog_std sysv2017`). Студия тоже читает оба: файл `.v` — как SystemVerilog, файл `.sv` — как SystemVerilog, полным фронтендом. В учебнике язык переключается кнопкой SystemVerilog | SystemVerilog.':
+    'Verilog-2001 is part of a bigger language, SystemVerilog. The board takes both: in Gowin EIDE turn on Project → Configuration → Synthesize → Verilog Language → System Verilog 2017 (in Tcl it is `set_option -verilog_std sysv2017`). The studio reads both too: a `.v` file as Verilog, an `.sv` file as SystemVerilog, with the full front end. In the textbook the language is switched by the Verilog | SystemVerilog button.',
+  '// Учебная лаборатория: входы и такты для проверки подаёт симулятор.':
+    '// The learning bench: the simulator drives the inputs and the ticks of the check.',
+  '// Модуль top: один вход a и один выход y.': '// The module top: one input a and one output y.',
+  '// TODO: соедини y с a': '// TODO: connect y to a',
+  '// y — это четыре провода сразу: [3:0].': '// y is four wires at once: [3:0].',
+  '// TODO: нужно 1010': '// TODO: it should be 1010',
+  '// TODO: переверни результат': '// TODO: flip the result',
+  '// TODO: нужны старшие биты': '// TODO: the older bits are needed',
+  '// TODO: поменяй части местами': '// TODO: swap the parts',
+  '// TODO: при нажатой кнопке должно быть 9': '// TODO: with the button pressed it should be 9',
+  'always_ff @(posedge clk), logic и стрелка <=.':
+    'always_ff @(posedge clk), logic and the arrow <=.',
+  '// TODO: запомни d': '// TODO: remember d',
+  '// TODO: b должен брать значение из a': '// TODO: b should take its value from a',
+  '// TODO: добавь вариант для 2': '// TODO: add the case for 2',
+  '// выход равен параметру': '// the output equals the parameter',
+  '// TODO: замени на подключение inv': '// TODO: replace with an instance of inv',
+  'module, input, output, logic и assign.': 'module, input, output, logic and assign.',
+  'logic — объявление сигнала. assign led_n = выражение; задаёт его источник.':
+    'logic declares a signal. assign led_n = an expression; gives it its source.',
+  'Что объявляет `input logic button`?': 'What does `input logic button` declare?',
+  'input задаёт направление порта; logic задаёт тип сигнала.':
+    'input sets the direction of the port; logic sets the type of the signal.',
+  '// Назначение реальных контактов описано в pins.cst; изучите его перед загрузкой.':
+    '// The real pins are assigned in pins.cst; read it before loading.',
+  '// Соедините штатную кнопку и LED. Суффикс _n означает активный низкий уровень.':
+    '// Connect the onboard button and LED. The suffix _n means an active low level.',
+  '// TODO: выход должен повторять вход': '// TODO: the output should follow the input',
+  '// Проект для симуляции: перед сборкой для платы нужны внешние входы и свои назначения .cst.':
+    '// A project for simulation: before a board build it needs real inputs and its own .cst assignments.',
+  '// Логическая 1 означает высокий уровень; физические LED Tang Nano 20K включаются уровнем 0.':
+    '// A logic 1 is a high level; the physical LEDs of the Tang Nano 20K are turned on by a 0.',
+  '// Сигнал y отмечает различие входов.': '// The signal y marks a difference of the inputs.',
+  '// TODO: OR ошибается при двух единицах': '// TODO: OR gets it wrong for two ones',
+  "// [3:0] — четыре отдельных провода; 4'd1 — четырёхбитовая десятичная единица.":
+    "// [3:0] is four separate wires; 4'd1 is a four-bit decimal one.",
+  '// TODO: прибавьте единицу': '// TODO: add one',
+  'case · always_comb · полное присваивание': 'case · always_comb · a complete assignment',
+  '// Две кнопки задают code, ровно один LED включён нулём.':
+    '// Two buttons set code; exactly one LED is lit by a zero.',
+  '// TODO: добавьте случай code = 2': '// TODO: add the case of code = 2',
+  '// Регистр меняется на положительном фронте, а между фронтами хранит значение.':
+    '// The register changes on the positive edge and keeps its value between the edges.',
+  '// TODO: запомните вход data': '// TODO: remember the input data',
+  '// Учебный светофор: один переход на один такт симуляции.':
+    '// A learning traffic light: one transition per one tick of the simulation.',
+  '// Это логические лампы; прямое подключение к активным низким LED потребует инвертора.':
+    '// These are logic lamps; driving the active-low LEDs directly will take an inverter.',
+  '// TODO: какой цвет следующий?': '// TODO: which colour is next?',
+  '// TODO: LED должен загораться при нажатии': '// TODO: the LED should light when pressed',
+  '// TODO: разделить частоту на 4': '// TODO: divide the frequency by 4',
+  х: 'x',
+  'зависит от ширины': 'it depends on the width',
+  '// 0, 1 или 2': '// 0, 1 or 2',
+  '// Урок: литералы без ширины': '// Lesson: width-less literals',
+  "// TODO: используй '0 и '1": "// TODO: use '0 and '1",
+  '// Урок: блок по назначению': '// Lesson: a block per purpose',
+  '// TODO: запоминай d по фронту, когда load = 1;':
+    '// TODO: remember d on an edge when load = 1;',
+  '// между фронтами q хранит значение.': '// between edges q keeps its value.',
+  '// Урок: автомат на enum': '// Lesson: an automaton on an enum',
+  '// TODO: противоположное состояние': '// TODO: the opposite state',
+  '// Урок: unique case': '// Lesson: unique case',
+  '// TODO: вариант для 2': '// TODO: the case for 2',
+  '// Урок: struct packed': '// Lesson: struct packed',
+  '// TODO: разбери команду через struct:': '// TODO: take the instruction apart with a struct:',
+  '// поля op и arg': '// the fields op and arg',
+  '// Урок: интерфейс с modport': '// Lesson: an interface with a modport',
+  '// TODO: ответь на запрос: ack = req': '// TODO: answer the request: ack = req',
+  '// Урок: функция с return': '// Lesson: a function with return',
+  '// TODO: функция, возвращающая большее': '// TODO: a function returning the greater',
+  '// логика без памяти\nalways_comb\n    y = a & b;\n\n// регистры\nalways_ff @(posedge clk)\n    q <= d;':
+    '// logic without memory\nalways_comb\n    y = a & b;\n\n// registers\nalways_ff @(posedge clk)\n    q <= d;',
+  'insn_t word;\n\nalways_comb begin\n    word = insn;      // шина целиком\n    op  = word.op;    // поле по имени\n    arg = word.arg;\nend':
+    'insn_t word;\n\nalways_comb begin\n    word = insn;      // the whole bus\n    op  = word.op;    // a field by name\n    arg = word.arg;\nend',
+  '// состояния с именами вместо кодов\ntypedef enum logic [1:0] {\n    RED, GREEN, YELLOW\n} state_t;\n\nstate_t state, next;\n\nalways_comb begin\n    unique case (state)\n        RED:    next = GREEN;\n        GREEN:  next = YELLOW;\n        default: next = RED;\n    endcase\nend':
+    '// states with names instead of codes\ntypedef enum logic [1:0] {\n    RED, GREEN, YELLOW\n} state_t;\n\nstate_t state, next;\n\nalways_comb begin\n    unique case (state)\n        RED:    next = GREEN;\n        GREEN:  next = YELLOW;\n        default: next = RED;\n    endcase\nend',
 };

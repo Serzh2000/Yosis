@@ -23,11 +23,17 @@ export interface BookDef {
   chapters: ChapterDef[];
   /** The reference at the end of the book. */
   reference: PageDef[];
+  /** What is called differently when the book is read in SystemVerilog. */
+  sv?: { title?: string; summary?: string };
 }
 export interface ChapterDef {
   id: string;
   title: string;
   lessons: LessonDef[];
+  /** The title in SystemVerilog. */
+  sv?: { title?: string };
+  /** A chapter that exists only in SystemVerilog: the reader leaves it out in Verilog. */
+  svOnly?: true;
 }
 export interface LessonDef {
   id: string;
@@ -35,6 +41,8 @@ export interface LessonDef {
   /** Minutes the lesson takes, for the contents. */
   minutes?: number;
   pages: PageDef[];
+  /** The title in SystemVerilog. */
+  sv?: { title?: string };
 }
 export interface PageDef {
   /** Stable and unique within the book; addresses use it, never a page number. */
@@ -43,6 +51,41 @@ export interface PageDef {
   blocks: Block[];
   /** At most one task per page. */
   task?: TaskDef;
+  /** The page in SystemVerilog: what is not derived from the Verilog text by rule. */
+  sv?: PageTwin;
+  /**
+   * The page is already written for SystemVerilog — it compares the languages or exists only in
+   * it. The rule of `src/lib/systemverilog.ts` leaves such a page as it is.
+   */
+  svComplete?: true;
+}
+
+/**
+ * The SystemVerilog form of a block. A page without a twin is shown converted
+ * (`src/lib/systemverilog.ts`): `logic` for `reg` and `wire`, `always_ff` and `always_comb` for
+ * `always @`. What is said in words about `reg`, `wire` or `always`, an automaton worth an
+ * `enum`, a latch — is written as a twin, of the same kind as the block it replaces.
+ */
+export type BlockTwin =
+  | { kind: 'text'; md: string }
+  | { kind: 'code'; code: string }
+  | {
+      kind: 'quiz';
+      question?: string;
+      /** All the options, as many as in Verilog, in the same order: the answer stays. */
+      options: string[];
+      explain?: string;
+      feedback?: Record<number, string>;
+    };
+export interface PageTwin {
+  title?: string;
+  /** By the index of the block in the page. */
+  blocks?: Record<number, BlockTwin>;
+  /** What the task says. */
+  text?: string;
+  /** The practice in a file `top.sv`, judged by the same checks. */
+  exercise?: Exercise;
+  hints?: string[];
 }
 export type Block =
   /** Limited markdown: paragraphs, **bold**, `code`, lists. */
@@ -55,8 +98,18 @@ export type Block =
       caption?: string;
       /** A button puts this code into the learner's editor. */
       insertable?: boolean;
+      /** The page whose task must be done before this listing opens: a worked answer. */
+      unlockedBy?: string;
     }
-  | { kind: 'quiz'; question: string; options: string[]; answer: number; explain: string }
+  | {
+      kind: 'quiz';
+      question: string;
+      options: string[];
+      answer: number;
+      explain: string;
+      /** A clue for a wrong option: it leads to the reasoning without naming the right answer. */
+      feedback?: Record<number, string>;
+    }
   /** Parts of the bench that this page offers in the tray. */
   | { kind: 'parts'; items: { def: string; count: number }[] };
 

@@ -230,30 +230,48 @@ export const lessons: Lesson[] = [
   },
 ];
 
+/**
+ * The output ports a lesson compares, the most significant bit first: a name alone,
+ * or several in braces, as `{valid, data}`.
+ */
+export function lessonOutputs(output: string): string[] {
+  return output.startsWith('{')
+    ? output
+        .slice(1, -1)
+        .split(',')
+        .map((name) => name.trim())
+    : [output];
+}
+
 /** Sample at an explicit time when given, or after the positive edge of the specified cycle. */
 export function checkLessonTrace(
   lesson: Pick<Lesson, 'output' | 'cases' | 'config'>,
   trace: VcdTrace,
   ports: Record<string, import('../../shared/types').YosysPort>,
 ): LessonVerdict[] {
-  const port = Object.hasOwn(ports, lesson.output) ? ports[lesson.output] : undefined;
-  const signal = port?.direction === 'output' ? topSignal(trace, lesson.output) : undefined;
+  const parts = lessonOutputs(lesson.output).map((name) => {
+    const port = Object.hasOwn(ports, name) ? ports[name] : undefined;
+    return { port, signal: port?.direction === 'output' ? topSignal(trace, name) : undefined };
+  });
+  const whole = parts.every(
+    ({ port, signal }) => port && signal && port.bits.length === signal.width,
+  );
+  const width = parts.reduce((sum, { signal }) => sum + (signal?.width ?? 0), 0);
   return lesson.cases.map((item) => {
     const timeNs = item.timeNs ?? (item.cycle + 0.75) * lesson.config.periodNs;
     const sample = (timeNs * 1e6) / trace.timescaleFs;
-    const actual = signal && sample <= trace.endTime ? valueAt(signal, sample) : t('нет сигнала');
-    const expected = signal ? item.expected.padStart(signal.width, '0') : item.expected;
+    const inRange = sample <= trace.endTime;
+    const actual =
+      whole && inRange
+        ? parts.map(({ signal }) => valueAt(signal!, sample)).join('')
+        : t('нет сигнала');
+    const expected = whole ? item.expected.padStart(width, '0') : item.expected;
     return {
       title: item.title,
       inputs: item.inputs,
       expected: item.expected,
       actual,
-      passed:
-        !!signal &&
-        port?.bits.length === item.expected.length &&
-        signal.width === item.expected.length &&
-        sample <= trace.endTime &&
-        actual === expected,
+      passed: !!whole && width === item.expected.length && actual === expected,
     };
   });
 }

@@ -207,7 +207,7 @@ endmodule
         md: t(
           'Константы пишут заглавными буквами, чтобы их не путали с сигналами. Дальше имя ставят туда, где раньше стояло число: схема не изменилась, но читается как предложение.\n\nЕсли состояний станет больше или номера поменяются, правят одну строку с `localparam`, а условия остаются как есть.',
         ),
-        code: 'assign busy = (state == RUN) || (state == WAIT);',
+        code: 'assign busy = (state == RUN)\n           || (state == WAIT);',
       },
     ],
     quiz: {
@@ -248,7 +248,8 @@ module top (
     localparam WAIT = 2'd2;
     localparam DONE = 2'd3;
 
-    assign busy = (state == RUN) || (state == WAIT);
+    assign busy = (state == RUN)
+                || (state == WAIT);
 endmodule
 `,
       output: 'busy',
@@ -276,7 +277,7 @@ endmodule
         md: t(
           'Чтобы сделать побитовое И двух четырёхбитных шин, можно написать четыре строки `assign` вручную. А для 32 бит? Блок **generate for** повторяет кусок схемы в цикле — не во времени, а в «пространстве»: в итоге получится столько отдельных элементов, сколько шагов в цикле.\n\nСчётчик цикла объявляют особым словом `genvar`: это переменная, которая существует только при сборке схемы и не превращается в провод.',
         ),
-        code: 'genvar i;\ngenerate\n    for (i = 0; i < 4; i = i + 1) begin : bits\n        assign y[i] = a[i] & b[i];\n    end\nendgenerate',
+        code: 'genvar i;\ngenerate\n    for (i = 0; i < 4; i = i + 1)\n    begin : bits\n        assign y[i] = a[i] & b[i];\n    end\nendgenerate',
       },
       {
         title: t('Имя блока и шаг цикла'),
@@ -311,7 +312,8 @@ module top (
 );
     genvar i;
     generate
-        for (i = 0; i < 4; i = i + 1) begin : bits
+        for (i = 0; i < 4; i = i + 1)
+        begin : bits
             assign y[i] = a[i]; // TODO: И с b[i]
         end
     endgenerate
@@ -325,7 +327,8 @@ module top (
 );
     genvar i;
     generate
-        for (i = 0; i < 4; i = i + 1) begin : bits
+        for (i = 0; i < 4; i = i + 1)
+        begin : bits
             assign y[i] = a[i] & b[i];
         end
     endgenerate

@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import type { WireProgress } from '../../../shared/learn-sync';
 import { sha256Bytes } from '../../lib/programming-client';
 import { sessionStore, STORAGE_KEYS } from '../../lib/storage';
@@ -22,10 +31,12 @@ import {
   lessonStates,
   progressOf,
   sortStudents,
+  type ActivityFilter,
   type RosterFilter,
   type SortKey,
 } from './cabinet-logic';
 import { fromWire } from './sync';
+import { Modal } from './Modal';
 import { Message, ProfileCard } from './ProfileCard';
 
 const openBooks = books.filter((book) => book.available);
@@ -43,11 +54,42 @@ function download(name: string, text: string) {
 
 type Tab = 'class' | 'people';
 
+const studentInUrl = () => new URLSearchParams(location.search).get('student');
+
+function teacherUrl(student: string | null): string {
+  const url = new URL(location.href);
+  if (student === null) url.searchParams.delete('student');
+  else url.searchParams.set('student', student);
+  return url.pathname + url.search + url.hash;
+}
+
+function RosterLink({
+  student,
+  onNavigate,
+  children,
+}: {
+  student: string | null;
+  onNavigate: () => void;
+  children: ReactNode;
+}) {
+  const follow = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return;
+    event.preventDefault();
+    onNavigate();
+  };
+  return (
+    <a className="acct-link acct-roster-link" href={teacherUrl(student)} onClick={follow}>
+      {children}
+    </a>
+  );
+}
+
 export function TeacherCabinet({ teacherId }: { teacherId: string }) {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [problem, setProblem] = useState('');
   const [tab, setTab] = useState<Tab>('class');
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState(studentInUrl);
   const reload = useCallback(async () => {
     try {
       setOverview(await api.overview());
@@ -60,79 +102,114 @@ export function TeacherCabinet({ teacherId }: { teacherId: string }) {
   useEffect(() => {
     void reload();
   }, [reload]);
+  useEffect(() => {
+    const followHistory = () => setOpenId(studentInUrl());
+    window.addEventListener('popstate', followHistory);
+    return () => window.removeEventListener('popstate', followHistory);
+  }, []);
+  useEffect(() => {
+    if (openId) window.scrollTo(0, 0);
+  }, [openId]);
+
+  const openStudent = (id: string) => {
+    history.pushState({ teacherRoster: true }, '', teacherUrl(id));
+    setOpenId(id);
+  };
+  const closeStudent = () => {
+    if (history.state?.teacherRoster) history.back();
+    else {
+      history.replaceState(history.state, '', teacherUrl(null));
+      setOpenId(null);
+    }
+    void reload();
+  };
 
   if (!overview)
     return problem ? <Message text={problem} bad /> : <p role="status">{t('Загрузка…')}</p>;
   const student = openId ? overview.students.find((item) => item.id === openId) : undefined;
-  if (student)
-    return (
-      <StudentPage
-        summary={student}
-        overview={overview}
-        onBack={() => {
-          setOpenId(null);
-          void reload();
-        }}
-        onChanged={reload}
-      />
-    );
   return (
     <>
-      {problem ? <Message text={problem} bad /> : null}
-      <Summary overview={overview} />
-      <div className="acct-tabs page" role="tablist" aria-label={t('Разделы кабинета')}>
-        {(
-          [
-            ['class', t('Класс')],
-            ['people', t('Ученики и классы')],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            className={tab === id ? 'on' : undefined}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
+      {openId &&
+        (student ? (
+          <StudentPage
+            key={student.id}
+            summary={student}
+            overview={overview}
+            onBack={closeStudent}
+            onChanged={reload}
+          />
+        ) : (
+          <section className="acct-card">
+            <h2>{t('Ученик не найден')}</h2>
+            <RosterLink student={null} onNavigate={closeStudent}>
+              {t('← Ко всему классу')}
+            </RosterLink>
+          </section>
         ))}
-      </div>
-      {tab === 'class' ? (
-        <>
-          {issuance.result && (
-            <button type="button" className="acct-btn" onClick={() => setTab('people')}>
-              {t('Открыть выданные пароли')}
+      <div hidden={!!openId}>
+        {problem ? <Message text={problem} bad /> : null}
+        <div className="acct-tabs page" role="tablist" aria-label={t('Разделы кабинета')}>
+          {(
+            [
+              ['class', t('Класс')],
+              ['people', t('Ученики и классы')],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              className={tab === id ? 'on' : undefined}
+              onClick={() => setTab(id)}
+            >
+              {label}
             </button>
-          )}
-          <ClassTable overview={overview} onOpen={setOpenId} />
-        </>
-      ) : (
-        <People overview={overview} onOpen={setOpenId} onChanged={reload} issuance={issuance} />
-      )}
-      <details className="acct-card">
-        <summary>{t('Мой пароль и имя')}</summary>
-        <ProfileCard />
-      </details>
+          ))}
+        </div>
+        {tab === 'class' ? (
+          <>
+            {issuance.result && (
+              <button type="button" className="acct-btn" onClick={() => setTab('people')}>
+                {t('Открыть выданные пароли')}
+              </button>
+            )}
+            <ClassTable overview={overview} onOpen={openStudent} />
+          </>
+        ) : (
+          <People overview={overview} onOpen={openStudent} onChanged={reload} issuance={issuance} />
+        )}
+        <details className="acct-card">
+          <summary>{t('Мой пароль и имя')}</summary>
+          <ProfileCard />
+        </details>
+      </div>
     </>
   );
 }
 
-function Summary({ overview }: { overview: Overview }) {
-  const now = Date.now();
-  const s = classSummary(overview.students, now);
-  const cards: [number, string][] = [
-    [s.total, t('учеников')],
-    [s.activeToday, t('заходили за сутки')],
-    [s.stuck, t('застряли')],
-    [s.away, t('не заходили неделю')],
+function Summary({
+  totals,
+  activity,
+  onChange,
+}: {
+  totals: ReturnType<typeof classSummary>;
+  activity: ActivityFilter;
+  onChange: (next: ActivityFilter) => void;
+}) {
+  const cards: [ActivityFilter, string, number][] = [
+    ['all', t('Все ученики'), totals.total],
+    ['today', t('Активны за сутки'), totals.activeToday],
+    ['stuck', t('Застряли'), totals.stuck],
+    ['away', t('Не заходили неделю'), totals.away],
   ];
   return (
     <ul className="acct-stats" aria-label={t('Сводка по ученикам')}>
-      {cards.map(([n, label]) => (
-        <li key={label}>
-          <strong>{n}</strong> {label}
+      {cards.map(([key, label, count]) => (
+        <li key={key}>
+          <button type="button" aria-pressed={activity === key} onClick={() => onChange(key)}>
+            <span>{label}</span> <strong>{count}</strong>
+          </button>
         </li>
       ))}
     </ul>
@@ -145,17 +222,25 @@ function bookById(id: string): BookDef {
 
 function ClassTable({ overview, onOpen }: { overview: Overview; onOpen: (id: string) => void }) {
   const [bookId, setBookId] = useState(openBooks[0]!.id);
+  const [chapterId, setChapterId] = useState('');
   const [sort, setSort] = useState<SortKey>('name');
   const [filter, setFilter] = useState<RosterFilter>({
     query: '',
     classId: 'all',
-    onlyStuck: false,
+    activity: 'all',
   });
   const book = bookById(bookId);
-  const columns = useMemo(() => lessonColumns(book), [book]);
+  const columns = useMemo(
+    () => lessonColumns(book).filter((column) => !chapterId || column.chapterId === chapterId),
+    [book, chapterId],
+  );
   const rows = useMemo(
     () => sortStudents(filterStudents(overview.students, filter), sort, book),
     [overview.students, filter, sort, book],
+  );
+  const totals = classSummary(
+    filterStudents(overview.students, { ...filter, activity: 'all' }),
+    Date.now(),
   );
   const className = (id: string | null) =>
     overview.classes.find((item) => item.id === id)?.name ?? '';
@@ -163,13 +248,30 @@ function ClassTable({ overview, onOpen }: { overview: Overview; onOpen: (id: str
   return (
     <section className="acct-card" aria-labelledby="acct-matrix-h">
       <h2 id="acct-matrix-h">{t('Ученики и уроки')}</h2>
-      <div className="acct-toolbar">
+      <div className="acct-toolbar acct-roster-toolbar">
         <label>
           <span>{t('Книга')}</span>
-          <select value={bookId} onChange={(e) => setBookId(e.target.value)}>
+          <select
+            value={bookId}
+            onChange={(e) => {
+              setBookId(e.target.value);
+              setChapterId('');
+            }}
+          >
             {openBooks.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>{t('Глава')}</span>
+          <select value={chapterId} onChange={(e) => setChapterId(e.target.value)}>
+            <option value="">{t('Все главы')}</option>
+            {book.chapters.map((chapter) => (
+              <option key={chapter.id} value={chapter.id}>
+                {chapter.title}
               </option>
             ))}
           </select>
@@ -206,27 +308,24 @@ function ClassTable({ overview, onOpen }: { overview: Overview; onOpen: (id: str
             <option value="progress">{t('По числу выполненных заданий')}</option>
           </select>
         </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={filter.onlyStuck}
-            onChange={(e) => setFilter({ ...filter, onlyStuck: e.target.checked })}
-          />
-          <span>{t('Только застрявшие')}</span>
-        </label>
         <button
           type="button"
           className="acct-btn"
           disabled={!rows.length}
-          onClick={() => download(`class-${book.id}.csv`, classCsv(rows, book, className))}
+          onClick={() => download(`class-${book.id}.csv`, classCsv(rows, book, className, columns))}
         >
           {t('Скачать CSV')}
         </button>
       </div>
+      <Summary
+        totals={totals}
+        activity={filter.activity}
+        onChange={(activity) => setFilter({ ...filter, activity })}
+      />
       <p className="acct-legend">
         <span className="cell done">✓</span> {t('пройден')} <span className="cell started">◐</span>{' '}
-        {t('начат')} <span className="cell new">·</span>{' '}
-        {t('не начат. Застрял — три неудачные проверки прошивки подряд на одном задании.')}
+        {t('начат')} <span className="cell new">·</span> {t('не начат')}.{' '}
+        {t('Застряли после трёх неудачных проверок одного задания подряд.')}
       </p>
       {rows.length === 0 ? (
         <p>
@@ -238,7 +337,7 @@ function ClassTable({ overview, onOpen }: { overview: Overview; onOpen: (id: str
         </p>
       ) : (
         <div
-          className="acct-scroll"
+          className="acct-scroll acct-roster-scroll"
           tabIndex={0}
           role="region"
           aria-label={t('Таблица «ученик × урок»')}
@@ -250,8 +349,8 @@ function ClassTable({ overview, onOpen }: { overview: Overview; onOpen: (id: str
             <thead>
               <tr>
                 <th scope="col">{t('Ученик')}</th>
-                <th scope="col">{t('Заходил')}</th>
-                <th scope="col">{t('Задания')}</th>
+                <th scope="col">{t('Последний вход')}</th>
+                <th scope="col">{t('Задания в книге')}</th>
                 <th scope="col">{t('Застрял')}</th>
                 {columns.map((column) => (
                   <th key={column.no} scope="col" className="lesson" title={column.lesson.title}>
@@ -262,18 +361,14 @@ function ClassTable({ overview, onOpen }: { overview: Overview; onOpen: (id: str
             </thead>
             <tbody>
               {rows.map((student) => {
-                const states = lessonStates(student, book);
+                const states = lessonStates(student, book, columns);
                 const share = bookProgress(book, progressOf(student, book.id));
                 return (
                   <tr key={student.id}>
                     <th scope="row">
-                      <button
-                        type="button"
-                        className="acct-link"
-                        onClick={() => onOpen(student.id)}
-                      >
+                      <RosterLink student={student.id} onNavigate={() => onOpen(student.id)}>
                         {student.displayName}
-                      </button>
+                      </RosterLink>
                     </th>
                     <td>{ago(student.lastActiveAt, now)}</td>
                     <td>
@@ -330,9 +425,9 @@ function People({
           <ul className="acct-people">
             {overview.students.map((student) => (
               <li key={student.id}>
-                <button type="button" className="acct-link" onClick={() => onOpen(student.id)}>
+                <RosterLink student={student.id} onNavigate={() => onOpen(student.id)}>
                   {student.displayName}
-                </button>
+                </RosterLink>
                 <span>{student.login}</span>
                 <span>
                   {overview.classes.find((item) => item.id === student.classId)?.name ??
@@ -670,9 +765,12 @@ function StudentPage({
     password: string;
   } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetPending, setResetPending] = useState(false);
   const load = useCallback(async () => {
     try {
       setDetail(await api.student(summary.id));
+      setProblem('');
     } catch (error) {
       setProblem(problemText(error));
     }
@@ -691,6 +789,21 @@ function StudentPage({
       setMsg({ text: problemText(error), bad: true });
     }
   };
+  const resetPassword = async () => {
+    setResetPending(true);
+    setMsg(null);
+    try {
+      const { displayName, login, password } = await api.resetPassword(summary.id);
+      setFresh({ displayName, login, password });
+      setConfirmReset(false);
+      await onChanged();
+    } catch (error) {
+      setMsg({ text: problemText(error), bad: true });
+      setConfirmReset(false);
+    } finally {
+      setResetPending(false);
+    }
+  };
   const book = bookById(bookId);
   const wire: WireProgress = detail?.books ?? {};
   const progress = fromWire(wire[book.id] ?? { done: {}, skipped: {}, quiz: {} }).progress;
@@ -701,15 +814,15 @@ function StudentPage({
   return (
     <>
       <p>
-        <button type="button" className="acct-link" onClick={onBack}>
+        <RosterLink student={null} onNavigate={onBack}>
           {t('← Ко всему классу')}
-        </button>
+        </RosterLink>
       </p>
       <section className="acct-card" aria-labelledby="acct-student-h">
         <h2 id="acct-student-h">{summary.displayName}</h2>
         <p className="acct-meta">
-          {t('Логин')} <strong>{summary.login}</strong> · {t('заходил:')}{' '}
-          {ago(summary.lastActiveAt)} ·{t('зарегистрирован')}{' '}
+          {t('Логин')} <strong>{summary.login}</strong> · {t('Последний вход')}{' '}
+          {ago(summary.lastActiveAt)} · {t('зарегистрирован')}{' '}
           {new Date(summary.createdAt).toLocaleDateString(dateLocale())}
           {summary.mustChangePassword ? t(' · пароль временный') : ''}
         </p>
@@ -721,6 +834,122 @@ function StudentPage({
             })}
           </p>
         ) : null}
+      </section>
+
+      <section className="acct-card" aria-labelledby="acct-attempts-h">
+        <h2 id="acct-attempts-h">{t('Проверки заданий')}</h2>
+        {!detail ? (
+          problem ? (
+            <p>{t('Не удалось загрузить проверки.')}</p>
+          ) : (
+            <p role="status">{t('Загрузка…')}</p>
+          )
+        ) : detail.attempts.length === 0 ? (
+          <p>{t('Проверок пока не было.')}</p>
+        ) : (
+          <ul className="acct-attempts">
+            {detail.attempts.map((attempt, at) => (
+              <li key={at} className={attempt.solved ? 'ok' : 'fail'}>
+                <p>
+                  <strong>
+                    {attempt.solved
+                      ? t('Прошла')
+                      : attempt.error
+                        ? t('Не запустилась')
+                        : t('Не прошла')}
+                  </strong>{' '}
+                  {new Date(attempt.at).toLocaleString(dateLocale())} ·{' '}
+                  {describePage(
+                    openBooks.find((book) => book.id === attempt.bookId),
+                    attempt.pageId,
+                  )}
+                  {attempt.total
+                    ? ' · ' +
+                      (attempt.solved
+                        ? t('{n} из {total} проверок прошли', {
+                            n: attempt.total,
+                            total: attempt.total,
+                          })
+                        : t('{failed} из {total} проверок не прошли', {
+                            failed: attempt.failed,
+                            total: attempt.total,
+                          }))
+                    : ''}
+                </p>
+                {attempt.error || attempt.detail ? (
+                  <p className="acct-meta">{attempt.error ?? attempt.detail}</p>
+                ) : null}
+                {attempt.code ? (
+                  <details>
+                    <summary>{t('Код ученика')}</summary>
+                    <pre>{attempt.code}</pre>
+                  </details>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="acct-card" aria-labelledby="acct-lessons-h">
+        <h2 id="acct-lessons-h">{t('Прогресс')}</h2>
+        <div className="acct-toolbar">
+          <label>
+            <span>{t('Книга')}</span>
+            <select value={bookId} onChange={(e) => setBookId(e.target.value)}>
+              {openBooks.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="acct-meta">
+            {t('Заданий выполнено: {done} из {total}', { done: share.done, total: share.total })}
+          </p>
+        </div>
+        {problem ? <Message text={problem} bad /> : null}
+        {!detail && !problem && <p role="status">{t('Загрузка…')}</p>}
+        {detail && (
+          <ol className="acct-lessons">
+            {lessons.map(({ lesson, no }) => {
+              const tasks = pages.filter((item) => item.lesson === lesson && item.page.task);
+              if (!tasks.length) return null;
+              const state = lessonState(lesson, progress);
+              return (
+                <li key={lesson.id}>
+                  <h3>
+                    <span className={'cell ' + state} aria-hidden="true">
+                      {STATE_MARK[state]}
+                    </span>{' '}
+                    {t('Урок {no}. {title}', { no, title: lesson.title })}{' '}
+                    <small>({STATE_LABEL[state]})</small>
+                  </h3>
+                  <ul>
+                    {tasks.map(({ page }) => (
+                      <TaskRow
+                        key={page.id}
+                        text={page.task!.text}
+                        entry={wire[book.id]?.done[page.id]}
+                        onCredit={async (comment) => {
+                          const answer = await api.credit(summary.id, book.id, page.id, comment);
+                          setDetail((current) =>
+                            current ? { ...current, books: answer.books } : current,
+                          );
+                          await onChanged();
+                        }}
+                      />
+                    ))}
+                  </ul>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </section>
+
+      <details className="acct-card acct-student-settings">
+        <summary>{t('Настройки ученика')}</summary>
         <form className="acct-form" onSubmit={save}>
           <label>
             <span>{t('Имя')}</span>
@@ -753,23 +982,7 @@ function StudentPage({
         </form>
         {msg ? <Message {...msg} /> : null}
         <div className="acct-actions">
-          <button
-            type="button"
-            className="acct-btn"
-            onClick={async () => {
-              try {
-                const answer = await api.resetPassword(summary.id);
-                setFresh({
-                  displayName: answer.displayName,
-                  login: answer.login,
-                  password: answer.password,
-                });
-                await onChanged();
-              } catch (error) {
-                setMsg({ text: problemText(error), bad: true });
-              }
-            }}
-          >
+          <button type="button" className="acct-btn" onClick={() => setConfirmReset(true)}>
             {t('Сбросить пароль')}
           </button>
           {confirmDelete ? (
@@ -804,103 +1017,41 @@ function StudentPage({
           )}
         </div>
         {fresh ? <Credentials rows={[fresh]} /> : null}
-      </section>
+      </details>
 
-      <section className="acct-card" aria-labelledby="acct-lessons-h">
-        <h2 id="acct-lessons-h">{t('Прогресс')}</h2>
-        <div className="acct-toolbar">
-          <label>
-            <span>{t('Книга')}</span>
-            <select value={bookId} onChange={(e) => setBookId(e.target.value)}>
-              {openBooks.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="acct-meta">
-            {t('Заданий выполнено: {done} из {total}', { done: share.done, total: share.total })}
+      {confirmReset && (
+        <Modal
+          title={t('Сбросить пароль')}
+          onClose={() => {
+            if (!resetPending) setConfirmReset(false);
+          }}
+        >
+          <p>
+            {t(
+              'Текущие сеансы ученика завершатся. Для следующего входа понадобится новый временный пароль.',
+            )}
           </p>
-        </div>
-        {problem ? <Message text={problem} bad /> : null}
-        <ol className="acct-lessons">
-          {lessons.map(({ lesson, no }) => {
-            const tasks = pages.filter((item) => item.lesson === lesson && item.page.task);
-            if (!tasks.length) return null;
-            const state = lessonState(lesson, progress);
-            return (
-              <li key={lesson.id}>
-                <h3>
-                  <span className={'cell ' + state} aria-hidden="true">
-                    {STATE_MARK[state]}
-                  </span>{' '}
-                  {t('Урок {no}. {title}', { no, title: lesson.title })}{' '}
-                  <small>({STATE_LABEL[state]})</small>
-                </h3>
-                <ul>
-                  {tasks.map(({ page }) => (
-                    <TaskRow
-                      key={page.id}
-                      text={page.task!.text}
-                      entry={wire[book.id]?.done[page.id]}
-                      onCredit={async (comment) => {
-                        const answer = await api.credit(summary.id, book.id, page.id, comment);
-                        setDetail((current) =>
-                          current ? { ...current, books: answer.books } : current,
-                        );
-                        await onChanged();
-                      }}
-                    />
-                  ))}
-                </ul>
-              </li>
-            );
-          })}
-        </ol>
-      </section>
-
-      <section className="acct-card" aria-labelledby="acct-attempts-h">
-        <h2 id="acct-attempts-h">{t('Проверки прошивки')}</h2>
-        {!detail ? (
-          <p role="status">{t('Загрузка…')}</p>
-        ) : detail.attempts.length === 0 ? (
-          <p>{t('Проверок пока не было.')}</p>
-        ) : (
-          <ul className="acct-attempts">
-            {detail.attempts.map((attempt, at) => (
-              <li key={at} className={attempt.solved ? 'ok' : 'fail'}>
-                <p>
-                  <strong>
-                    {attempt.solved
-                      ? t('Прошла')
-                      : attempt.error
-                        ? t('Не запустилась')
-                        : t('Не прошла')}
-                  </strong>{' '}
-                  {new Date(attempt.at).toLocaleString(dateLocale())} ·{' '}
-                  {describePage(bookById(attempt.bookId), attempt.pageId)}
-                  {attempt.total
-                    ? t(' · не прошло {failed} из {total}', {
-                        failed: attempt.failed,
-                        total: attempt.total,
-                      })
-                    : ''}
-                </p>
-                {attempt.error || attempt.detail ? (
-                  <p className="acct-meta">{attempt.error ?? attempt.detail}</p>
-                ) : null}
-                {attempt.code ? (
-                  <details>
-                    <summary>{t('Код ученика')}</summary>
-                    <pre>{attempt.code}</pre>
-                  </details>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          <div className="acct-actions">
+            <button
+              type="button"
+              className="acct-btn"
+              data-autofocus
+              disabled={resetPending}
+              onClick={() => setConfirmReset(false)}
+            >
+              {t('Отмена')}
+            </button>
+            <button
+              type="button"
+              className="acct-btn danger"
+              disabled={resetPending}
+              onClick={() => void resetPassword()}
+            >
+              {t('Выдать новый пароль')}
+            </button>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

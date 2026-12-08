@@ -104,6 +104,9 @@ export function VerilogTask({
       <div className="learn-sim-editor">
         <Suspense fallback={<p className="learn-note">{t('Загружаем редактор…')}</p>}>
           <SourceEditor
+            // The language switch changes the name of the file, and Monaco keeps a model per
+            // name: without the key it would show the stale model instead of the saved draft.
+            key={project.files[0]!.name}
             source={project.files[0]!}
             project={project}
             syntaxAvailable

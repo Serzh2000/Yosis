@@ -1,4 +1,5 @@
 import { t } from '../lib/i18n';
+import { BookOpen, Lock } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { partById } from '../lib/lab/catalog';
 import type { Block } from './content/schema';
@@ -35,16 +36,30 @@ export function Markdown({ md }: { md: string }) {
   );
 }
 
+/** The state of a quiz: what was tried, whether its options are open, and what answering does. */
+export interface QuizView {
+  /** The option chosen last, if any. */
+  chosen?: number;
+  /** Options that were tried and were wrong; they stay crossed out. */
+  wrong: number[];
+  /** Seconds until the options open again after a wrong answer; 0 while they are open. */
+  wait: number;
+  onAnswer: (choice: number) => void;
+  /** Opens the first page of the lesson. */
+  onReread: () => void;
+}
+
 export function BlockView({
   block,
-  chosen,
-  onAnswer,
+  quiz,
+  unlocked = true,
   onInsert,
 }: {
   block: Block;
-  /** The option picked in a quiz block, if any. */
-  chosen?: number;
-  onAnswer?: (choice: number) => void;
+  /** The quiz of the page, when the block is one. */
+  quiz?: QuizView;
+  /** Whether a listing that waits for a task (`unlockedBy`) may be read. */
+  unlocked?: boolean;
   onInsert?: (code: string) => void;
 }) {
   switch (block.kind) {
@@ -65,49 +80,93 @@ export function BlockView({
       return (
         <figure className="learn-code">
           {block.caption ? <figcaption>{block.caption}</figcaption> : null}
-          <pre>
-            <code>{block.code}</code>
-          </pre>
-          {block.insertable && onInsert ? (
-            <button type="button" className="button subtle" onClick={() => onInsert(block.code)}>
-              {t('В редактор')}
-            </button>
-          ) : null}
+          {unlocked ? (
+            <>
+              <pre>
+                <code>{block.code}</code>
+              </pre>
+              {block.insertable && onInsert ? (
+                <button
+                  type="button"
+                  className="button subtle"
+                  onClick={() => onInsert(block.code)}
+                >
+                  {t('В редактор')}
+                </button>
+              ) : null}
+            </>
+          ) : (
+            <p className="learn-locked" role="note">
+              <Lock size={15} aria-hidden="true" />{' '}
+              {t('Разбор откроется, когда задание будет выполнено.')}
+            </p>
+          )}
         </figure>
       );
     case 'quiz': {
-      const answered = chosen !== undefined;
+      const view = quiz!;
+      const solved = view.chosen === block.answer;
+      const tried = solved ? [] : view.wrong;
+      const last = tried[tried.length - 1];
+      // A second miss earns the explanation of the right answer as a stronger clue.
+      const clue =
+        last === undefined
+          ? ''
+          : (block.feedback?.[last] ?? (tried.length > 1 ? block.explain : ''));
       return (
-        <div className="learn-quiz">
+        <div className="learn-quiz" data-state={solved ? 'solved' : view.wait ? 'paused' : 'open'}>
           <p className="learn-quiz-q">{block.question}</p>
           <div className="learn-quiz-options" role="radiogroup" aria-label={block.question}>
             {block.options.map((option, index) => {
-              const state = !answered
-                ? ''
-                : index === block.answer
+              const state = solved
+                ? index === block.answer
                   ? 'right'
-                  : index === chosen
-                    ? 'wrong'
+                  : 'dim'
+                : index === last
+                  ? 'wrong'
+                  : tried.includes(index)
+                    ? 'tried'
                     : '';
+              const closed = solved || view.wait > 0 || tried.includes(index);
               return (
                 <button
                   key={index}
                   type="button"
                   role="radio"
-                  aria-checked={chosen === index}
+                  aria-checked={view.chosen === index}
+                  disabled={closed}
                   className={`learn-option ${state}`}
-                  onClick={() => onAnswer?.(index)}
+                  onClick={() => view.onAnswer(index)}
                 >
                   {option}
                 </button>
               );
             })}
           </div>
-          {answered ? (
-            <p className={`learn-quiz-note ${chosen === block.answer ? 'right' : 'wrong'}`}>
-              {chosen === block.answer ? t('Верно. ') : t('Пока не то. ')}
+          {solved ? (
+            <p className="learn-quiz-note right">
+              {t('Верно. ')}
               {block.explain}
             </p>
+          ) : last !== undefined ? (
+            <div className="learn-quiz-note wrong">
+              <p>
+                {t('Пока не то. ')}
+                {clue || t('Перечитай объяснение и подумай, что произойдёт на самом деле.')}
+              </p>
+              <div className="learn-quiz-help">
+                <button type="button" className="button subtle" onClick={view.onReread}>
+                  <BookOpen size={14} aria-hidden="true" /> {t('Перечитать теорию')}
+                </button>
+                {view.wait > 0 ? (
+                  <span className="learn-quiz-wait" role="status">
+                    {t('Ответить снова можно через {n} с', { n: view.wait })}
+                  </span>
+                ) : (
+                  <span className="learn-quiz-wait">{t('Попробуй ещё раз.')}</span>
+                )}
+              </div>
+            </div>
           ) : null}
         </div>
       );

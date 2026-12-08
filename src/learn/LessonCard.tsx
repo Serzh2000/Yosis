@@ -1,16 +1,10 @@
 import { t } from '../lib/i18n';
 import { BookOpen, Check, ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react';
-import {
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type PointerEvent,
-  type ReactNode,
-} from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { BlockView } from './Blocks';
 import { Contents } from './Contents';
 import type { BookDef, FlatPage } from './content/schema';
+import type { Hdl } from '../lib/hdl';
 import type { BookProgress } from './progress';
 import { routeOf, stageInfo, stagesOfLesson } from './stages';
 import { localStore } from '../lib/storage';
@@ -47,12 +41,15 @@ export interface Learning {
   /** «Задание не выполнено. Всё равно дальше?» is on the page. */
   confirmSkip: boolean;
   onSkipAnswer: (go: boolean) => void;
-  /** The button of the account: sign in, or the way to the cabinet. */
-  accountButton: ReactNode;
   /** The books of the app, how far each is, and the way to open another one. */
   books: { id: string; title: string; available: boolean; done: number; total: number }[];
   onPickBook: (bookId: string) => void;
+  /** The language of the listings, and the way to change it. */
+  hdl: Hdl;
+  onHdl: (next: Hdl) => void;
   onAnswer: (pageId: string, choice: number) => void;
+  /** Achievements the learner has earned in this book, by id. */
+  achievements: string[];
   onInsert?: (code: string) => void;
 }
 
@@ -125,7 +122,7 @@ export function LessonCard({
         n: chapterLessons.indexOf(lesson) + 1,
         total: chapterLessons.length,
       })
-    : t('Справочник');
+    : `${book.title} · ${t('Справочник')}`;
   const stageIds = stagesOfLesson(steps);
   const route = routeOf(stageIds);
   const here = stageIds[at] ?? 'idea';
@@ -140,8 +137,42 @@ export function LessonCard({
         : t('Дальше');
   const { status } = learning;
   const task = page.task;
+  // The text of a task is written on the page as formatted text; the box does not repeat it.
+  const taskOnPage =
+    !!task &&
+    page.blocks.some((block) => block.kind === 'text' && block.md.trim() === task.text.trim());
   // Hints come one at a time, from a nudge to almost the answer; a new page starts again.
   const [asked, setAsked] = useState({ page: '', shown: 0 });
+  // Wrong choices of a quiz stay crossed; a wrong answer closes the options for a while, longer
+  // each time, so the question is not solved by trying every option in turn.
+  const [misses, setMisses] = useState<Record<string, number[]>>({});
+  const [locked, setLocked] = useState({ page: '', until: 0 });
+  const [now, setNow] = useState(Date.now());
+  const waiting = locked.page === page.id ? Math.max(0, locked.until - now) : 0;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), 250);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  const quizBlock = page.blocks.find((block) => block.kind === 'quiz');
+  const chosen = quizBlock?.kind === 'quiz' ? learning.progress.quiz[page.id] : undefined;
+  const missed = misses[page.id] ?? [];
+  // A wrong choice kept from an earlier visit counts as tried as well.
+  const tried =
+    quizBlock?.kind === 'quiz' &&
+    chosen !== undefined &&
+    chosen !== quizBlock.answer &&
+    !missed.includes(chosen)
+      ? [...missed, chosen]
+      : missed;
+  const answer = (choice: number) => {
+    learning.onAnswer(page.id, choice);
+    if (quizBlock?.kind !== 'quiz' || choice === quizBlock.answer) return;
+    setMisses((all) => ({ ...all, [page.id]: [...tried, choice] }));
+    setNow(Date.now());
+    setLocked({ page: page.id, until: Date.now() + (tried.length ? 8000 : 4000) });
+  };
+  const reread = () => steps[0] && onGo(steps[0].id);
   const hints = task && (task.kind === 'sim' || task.kind === 'circuit') ? (task.hints ?? []) : [];
   const shown = asked.page === page.id ? Math.min(asked.shown, hints.length) : 0;
   return (
@@ -172,7 +203,6 @@ export function LessonCard({
             >
               <BookOpen size={17} />
             </button>
-            {learning.accountButton}
           </span>
         </div>
         <h2>{lesson?.title ?? t('Справочник')}</h2>
@@ -209,15 +239,29 @@ export function LessonCard({
       <article key={page.id} className="lc-body" data-done={done || undefined}>
         {page.title ? <h3 className="lc-page-title">{page.title}</h3> : null}
         <div className="lc-blocks">
-          {page.blocks.map((block, k) => (
-            <BlockView
-              key={k}
-              block={block}
-              chosen={block.kind === 'quiz' ? learning.progress.quiz[page.id] : undefined}
-              onAnswer={(choice) => learning.onAnswer(page.id, choice)}
-              onInsert={learning.onInsert}
-            />
-          ))}
+          {page.blocks.map((block, k) => {
+            // A worked answer waits for the page whose task opens it.
+            const gate = block.kind === 'code' ? block.unlockedBy : undefined;
+            return (
+              <BlockView
+                key={k}
+                block={block}
+                quiz={
+                  block.kind === 'quiz'
+                    ? {
+                        chosen,
+                        wrong: tried,
+                        wait: Math.ceil(waiting / 1000),
+                        onAnswer: answer,
+                        onReread: reread,
+                      }
+                    : undefined
+                }
+                unlocked={!gate || learning.progress.done.includes(gate)}
+                onInsert={learning.onInsert}
+              />
+            );
+          })}
         </div>
         {task ? (
           <section className={'lc-task' + (done ? ' done' : '')} aria-label={t('Задание')}>
@@ -227,7 +271,7 @@ export function LessonCard({
             <div className="lc-task-body">
               <p>
                 <strong>{done ? t('Задание выполнено') : t('Задание')}</strong>
-                {task.kind !== 'quiz' ? <> · {task.text}</> : null}
+                {task.kind !== 'quiz' && !taskOnPage ? <> · {task.text}</> : null}
               </p>
               {status.items.length ? (
                 <ul className="lc-checklist" aria-label={t('Что нужно сделать')}>
@@ -269,8 +313,9 @@ export function LessonCard({
               ) : null}
               {task.kind === 'sim' || task.kind === 'circuit' ? (
                 <p className="lc-task-note">
-                  {t('Кнопка «Проверить» — на столе справа')}
-                  {task.kind === 'circuit' ? t(' под схемой') : t(' под кодом')}.
+                  {/* True on the bench and on a phone alike: the button sits by the work area. */}
+                  {t('Кнопка «Проверить»')}
+                  {task.kind === 'circuit' ? t(' — под схемой') : t(' — под кодом')}.
                 </p>
               ) : null}
               {hints.slice(0, shown).map((hint, at) => (
@@ -333,10 +378,14 @@ export function LessonCard({
       ) : null}
       {contentsOpen ? (
         <Contents
+          currentPageId={page.id}
           book={book}
           currentLessonId={lesson?.id ?? null}
           progress={learning.progress}
           books={learning.books}
+          achievements={learning.achievements}
+          hdl={learning.hdl}
+          onHdl={learning.onHdl}
           onPickBook={(id) => {
             onContents(false);
             learning.onPickBook(id);

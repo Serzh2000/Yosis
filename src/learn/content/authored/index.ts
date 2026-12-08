@@ -16,6 +16,7 @@ import { specs as schematicG } from './schematic-g';
 import { specs as schematicH } from './schematic-h';
 import { specs as schematicI } from './schematic-i';
 import { specs as schematicJ } from './schematic-j';
+import { specs as schematicK } from './schematic-k';
 import { specs as verilogA } from './verilog-a';
 import { specs as verilogB } from './verilog-b';
 import { specs as verilogC } from './verilog-c';
@@ -24,6 +25,13 @@ import { specs as verilogE } from './verilog-e';
 import { specs as verilogF } from './verilog-f';
 import { specs as verilogG } from './verilog-g';
 import { specs as verilogH } from './verilog-h';
+import { specs as verilogI } from './verilog-i';
+import { specs as verilogJ } from './verilog-j';
+import { specs as verilogK } from './verilog-k';
+import { specs as verilogL } from './verilog-l';
+import { specs as verilogM } from './verilog-m';
+import { specs as verilogN } from './verilog-n';
+import { svTwins } from './verilog-sv';
 import { t } from '../../../lib/i18n';
 
 /**
@@ -31,14 +39,19 @@ import { t } from '../../../lib/i18n';
  * chapters of the guided course that the book already has.
  */
 export const verilogChapters: ChapterInfo[] = [
-  { id: 'comb', title: t('В. Комбинационная логика') },
-  { id: 'arith', title: t('Г. Арифметика и сравнение') },
-  { id: 'seq', title: t('Д. Память и такт') },
-  { id: 'counters', title: t('Е. Счётчики, частоты и импульсы') },
-  { id: 'fsm', title: t('Ж. Конечные автоматы') },
-  { id: 'structure', title: t('З. Модули, параметры, массивы') },
-  { id: 'board', title: t('И. Плата: кнопки, светодиоды, выводы') },
-  { id: 'projects', title: t('К. Небольшие проекты') },
+  { id: 'comb', title: t('Ж. Комбинационная логика') },
+  { id: 'arith', title: t('З. Арифметика и сравнение') },
+  { id: 'seq', title: t('И. Память и такт') },
+  { id: 'counters', title: t('К. Счётчики, частоты и импульсы') },
+  { id: 'fsm', title: t('Л. Конечные автоматы') },
+  { id: 'structure', title: t('М. Модули, параметры, массивы') },
+  { id: 'board', title: t('Н. Плата: кнопки, светодиоды, выводы') },
+  { id: 'fpga', title: t('О. Внутри ПЛИС') },
+  { id: 'robust', title: t('П. Устойчивые схемы') },
+  { id: 'io', title: t('Р. Разговор с внешним миром') },
+  { id: 'to-board', title: t('С. От кода к плате') },
+  { id: 'projects', title: t('Т. Небольшие проекты') },
+  { id: 'real', title: t('У. Настоящая плата: детали на разъёмах') },
 ];
 
 /** The same for the schematic book. `blocks` and `bench` also hold lessons written by hand. */
@@ -49,6 +62,7 @@ export const schematicChapters: ChapterInfo[] = [
   { id: 'arith', title: t('Арифметика') },
   { id: 'compare', title: t('Сравнение и коды') },
   { id: 'flops', title: t('Триггеры и регистры') },
+  { id: 'code', title: t('Схема и код') },
   { id: 'counters', title: t('Счётчики и делители') },
   { id: 'shift', title: t('Сдвиговые регистры') },
   { id: 'fsm', title: t('Автоматы') },
@@ -66,6 +80,12 @@ export const verilogSpecs: VerilogLessonSpec[] = [
   ...verilogF,
   ...verilogG,
   ...verilogH,
+  ...verilogI,
+  ...verilogJ,
+  ...verilogK,
+  ...verilogL,
+  ...verilogM,
+  ...verilogN,
 ];
 export const schematicSpecs: SchematicLessonSpec[] = [
   ...schematicA,
@@ -78,6 +98,7 @@ export const schematicSpecs: SchematicLessonSpec[] = [
   ...schematicH,
   ...schematicI,
   ...schematicJ,
+  ...schematicK,
 ];
 export const verilogBenchSpecs: BenchLessonSpec[] = benchVerilog;
 export const schematicBenchSpecs: BenchLessonSpec[] = benchSchematic;
@@ -100,7 +121,10 @@ function chaptersFrom(chapters: ChapterInfo[], entries: Entry[]): ChapterDef[] {
 
 export const authoredVerilogChapters = (): ChapterDef[] =>
   chaptersFrom(verilogChapters, [
-    ...verilogSpecs.map((spec) => ({ chapter: spec.chapter, lesson: verilogLesson(spec) })),
+    ...verilogSpecs.map((spec) => ({
+      chapter: spec.chapter,
+      lesson: verilogLesson(spec, svTwins[spec.id]),
+    })),
     ...verilogBenchSpecs.map((spec) => ({ chapter: spec.chapter, lesson: benchLesson(spec) })),
   ]);
 

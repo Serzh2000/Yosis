@@ -3,12 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-import type { Project, SimulationResult } from '../shared/types';
 import { SimulationManager } from '../server/simulations';
-import { validateProject, validateSimulationConfig } from '../server/validation';
-import { checkLessonTrace } from '../src/lib/lessons';
-import { parseVcd } from '../src/lib/vcd';
 import {
   schematicExercise,
   schematicSolution,
@@ -16,31 +11,11 @@ import {
 } from '../src/learn/content/authored/build';
 import { schematic as schematicSpecs, verilog as verilogSpecs } from './learn-authored-specs';
 import type { Exercise } from '../src/learn/content/schema';
+import { summary, verdicts } from './learn-sim';
 
 // Every authored lesson must be solvable and not solved already: the starter fails at least one
 // case, the reference solution passes all of them, both through the real Yosys → Icarus path.
 // LEARN_FILE=verilog-b limits the run to the lessons of one file: an author runs just their own.
-
-async function verdicts(manager: SimulationManager, exercise: Exercise, project: Project) {
-  let result: SimulationResult = await manager.create(
-    validateProject(project),
-    validateSimulationConfig(exercise.config),
-  );
-  const deadline = Date.now() + 60_000;
-  while (result.status === 'queued' || result.status === 'running') {
-    assert.ok(Date.now() < deadline, `${project.name}: the simulation did not finish`);
-    await delay(25);
-    result = await manager.get(result.id);
-  }
-  assert.equal(result.status, 'success', `${project.name}: ${result.error}\n${result.logs}`);
-  assert.ok(result.vcd, `${project.name}: no waveform`);
-  return checkLessonTrace(exercise, parseVcd(result.vcd), result.ports ?? {});
-}
-const summary = (items: Awaited<ReturnType<typeof verdicts>>) =>
-  items
-    .filter((item) => !item.passed)
-    .map((item) => `${item.title}: expected ${item.expected}, got ${item.actual}`)
-    .join('; ');
 
 async function run(
   label: string,
@@ -148,7 +123,13 @@ test(
       { id: 'async-reset', incorrect: [synchronous] },
       { id: 'sync-vs-async', incorrect: [synchronous, constantZero] },
       { id: 'ram-8x4', incorrect: [clockedRead] },
-    ];
+    ].filter(({ id }) => verilogSpecs.some((entry) => entry.id === id));
+    // LEARN_FILE may point at a file that holds none of these lessons: nothing to check then.
+    if (!scenarios.length) {
+      await manager.close();
+      await rm(directory, { recursive: true, force: true });
+      return;
+    }
     try {
       for (const { id, incorrect } of scenarios) {
         const spec = verilogSpecs.find((entry) => entry.id === id)!;

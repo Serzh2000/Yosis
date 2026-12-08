@@ -19,11 +19,14 @@ import type { StudentSummary } from './api';
 
 export interface LessonColumn {
   lesson: LessonDef;
+  chapterId: string;
   /** Number in the book, from 1. */
   no: number;
 }
 export const lessonColumns = (book: BookDef): LessonColumn[] =>
-  book.chapters.flatMap((chapter) => chapter.lessons).map((lesson, at) => ({ lesson, no: at + 1 }));
+  book.chapters
+    .flatMap((chapter) => chapter.lessons.map((lesson) => ({ lesson, chapterId: chapter.id })))
+    .map((column, at) => ({ ...column, no: at + 1 }));
 
 /** The progress of a learner in one book, in the form the textbook's own helpers expect. */
 export function progressOf(student: StudentSummary, bookId: string): BookProgress {
@@ -34,10 +37,14 @@ export function progressOf(student: StudentSummary, bookId: string): BookProgres
   };
 }
 
-export function lessonStates(student: StudentSummary, book: BookDef): LessonState[] {
+export function lessonStates(
+  student: StudentSummary,
+  book: BookDef,
+  columns = lessonColumns(book),
+): LessonState[] {
   const progress = progressOf(student, book.id);
   const answered = new Set(student.answered?.[book.id]);
-  return lessonColumns(book).map((column) => lessonState(column.lesson, progress, answered));
+  return columns.map((column) => lessonState(column.lesson, progress, answered));
 }
 
 export function resumePlace(userId: string, books: BookDef[], base?: StorageGetter) {
@@ -72,13 +79,24 @@ export function describeStuck(stuck: StudentSummary['stuck']): string {
 }
 
 export type SortKey = 'name' | 'activity' | 'progress';
+export type ActivityFilter = 'all' | 'today' | 'stuck' | 'away';
 export interface RosterFilter {
   query: string;
   classId: string | 'all' | 'none';
-  onlyStuck: boolean;
+  activity: ActivityFilter;
 }
 
-export function filterStudents(students: StudentSummary[], filter: RosterFilter): StudentSummary[] {
+const DAY = 24 * 60 * 60 * 1000;
+const activeToday = (student: StudentSummary, now: number) =>
+  student.lastActiveAt !== null && now - student.lastActiveAt < DAY;
+const away = (student: StudentSummary, now: number) =>
+  student.lastActiveAt === null || now - student.lastActiveAt > 7 * DAY;
+
+export function filterStudents(
+  students: StudentSummary[],
+  filter: RosterFilter,
+  now = Date.now(),
+): StudentSummary[] {
   const query = filter.query.trim().toLowerCase();
   return students.filter((student) => {
     if (query && !`${student.displayName} ${student.login}`.toLowerCase().includes(query))
@@ -86,7 +104,9 @@ export function filterStudents(students: StudentSummary[], filter: RosterFilter)
     if (filter.classId === 'none' && student.classId) return false;
     if (filter.classId !== 'all' && filter.classId !== 'none' && student.classId !== filter.classId)
       return false;
-    if (filter.onlyStuck && !student.stuck) return false;
+    if (filter.activity === 'today') return activeToday(student, now);
+    if (filter.activity === 'stuck') return !!student.stuck;
+    if (filter.activity === 'away') return away(student, now);
     return true;
   });
 }
@@ -106,14 +126,12 @@ export function sortStudents(
   });
 }
 
-const DAY = 24 * 60 * 60 * 1000;
 export function classSummary(students: StudentSummary[], now: number) {
   return {
     total: students.length,
-    activeToday: students.filter((s) => s.lastActiveAt !== null && now - s.lastActiveAt < DAY)
-      .length,
+    activeToday: students.filter((student) => activeToday(student, now)).length,
     stuck: students.filter((s) => s.stuck).length,
-    away: students.filter((s) => s.lastActiveAt === null || now - s.lastActiveAt > 7 * DAY).length,
+    away: students.filter((student) => away(student, now)).length,
   };
 }
 
@@ -146,8 +164,8 @@ export function classCsv(
   students: StudentSummary[],
   book: BookDef,
   className: (id: string | null) => string,
+  columns = lessonColumns(book),
 ): string {
-  const columns = lessonColumns(book);
   const head = [
     t('Имя'),
     t('Логин'),
@@ -156,7 +174,7 @@ export function classCsv(
     t('Заданий выполнено'),
     t('Заданий всего'),
     t('Застрял'),
-    ...columns.map((column) => t('Урок {n}', { n: column.no })),
+    ...columns.map(({ no, lesson }) => t('Урок {no}: {title}', { no, title: lesson.title })),
   ];
   const rows = students.map((student) => {
     const share = bookProgress(book, progressOf(student, book.id));
@@ -170,7 +188,7 @@ export function classCsv(
       share.done,
       share.total,
       describeStuck(student.stuck),
-      ...lessonStates(student, book).map((state) => STATE_LABEL[state]),
+      ...lessonStates(student, book, columns).map((state) => STATE_LABEL[state]),
     ];
   });
   return '﻿' + [head, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n') + '\r\n';

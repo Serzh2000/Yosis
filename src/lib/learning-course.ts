@@ -59,22 +59,22 @@ export interface CourseAnswerResult {
 const coreLevels: CourseLevel[] = [
   {
     id: 'orientation',
-    title: t('1. Осмотр мастерской'),
+    title: t('В. Осмотр мастерской'),
     description: t('Что такое ПЛИС, где писать схему и как проверить её без платы.'),
   },
   {
     id: 'logic',
-    title: t('2. Логика и данные'),
+    title: t('Г. Логика и данные'),
     description: t('Входы, выходы, логические элементы, шины и выбор сигналов.'),
   },
   {
     id: 'memory',
-    title: t('3. Время и память'),
+    title: t('Д. Время и память'),
     description: t('Тактовый фронт, регистр, сброс, разрешение и счётчик.'),
   },
   {
     id: 'systems',
-    title: t('4. Устройство из блоков'),
+    title: t('Е. Устройство из блоков'),
     description: t('Автомат состояний, физические выводы, активные уровни и частота.'),
   },
 ];
@@ -629,7 +629,9 @@ const coreLessons: GuidedLesson[] = [
         t(
           'module top (...) начинает описание блока. input — сигнал входит в блок; output — выходит. endmodule закрывает блок. Названия выбираешь ты: top — верхний модуль проекта.',
         ),
-        t('module top(input wire button, output wire led_n);\n    // Здесь будет схема\nendmodule'),
+        t(
+          'module top (\n    input wire button,\n    output wire led_n\n);\n    // Здесь будет схема\nendmodule',
+        ),
       ),
       explain(
         'assign',
@@ -1005,7 +1007,7 @@ const coreLessons: GuidedLesson[] = [
         t(
           'Счётчик — регистр, новое значение которого зависит от старого. На каждом разрешённом фронте он записывает count + 1. Пауза хранит count. В отличие от предыдущего прибавителя, результат теперь зависит от истории.',
         ),
-        "always @(posedge clk)\n    if (reset) count <= 4'd0;\n    else if (enable) count <= count + 4'd1;",
+        "always @(posedge clk)\n    if (reset)\n        count <= 4'd0;\n    else if (enable)\n        count <= count + 4'd1;",
         'rtl',
       ),
       explain(
@@ -1051,7 +1053,7 @@ const coreLessons: GuidedLesson[] = [
         t(
           'Автомат состояний (FSM) хранит состояние и выбирает следующее. У светофора три фазы: RED, GREEN, YELLOW. localparam даёт числам понятные имена. Регистр state — память фазы.',
         ),
-        "localparam RED = 2'd0, GREEN = 2'd1, YELLOW = 2'd2;\nreg [1:0] state;",
+        "localparam RED = 2'd0;\nlocalparam GREEN = 2'd1;\nlocalparam YELLOW = 2'd2;\nreg [1:0] state;",
       ),
       explain(
         'decode',
@@ -1116,7 +1118,7 @@ guidedLessons.push(
         t(
           'Verilog описывает поведение button и led_n. CST связывает эти имена с контактами корпуса: S1 на 88, LED0 на 15. Открой «Выводы», выбери led_n в таблице и найди контакт 15. Масштаб и перемещение помогают рассмотреть карту. Назначения на ней записываются в CST.',
         ),
-        'IO_LOC "button" 88;\nIO_PORT "button" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;\nIO_LOC "led_n" 15;\nIO_PORT "led_n" IO_TYPE=LVCMOS33;',
+        'IO_LOC "button" 88;\nIO_PORT "button" IO_TYPE=LVCMOS33;\nIO_PORT "button" PULL_MODE=DOWN;\nIO_LOC "led_n" 15;\nIO_PORT "led_n" IO_TYPE=LVCMOS33;',
         'pins',
       ),
       quiz(

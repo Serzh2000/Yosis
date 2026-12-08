@@ -23,6 +23,7 @@ import { books } from '../src/learn/content/books';
 import { resolveConnections } from '../src/components/lab/reference/bridge';
 import type { LabLayout } from '../src/lib/lab/runtime';
 import { flattenBook } from '../src/learn/content/schema';
+import { lessonOutputs } from '../src/lib/lessons';
 
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 const BINARY = /^[01]+$/;
@@ -80,8 +81,9 @@ test('Verilog lesson descriptions are well formed', () => {
         problems.push(`${where}: expected is not binary: ${item.title}`);
     const widths = new Set(practice.cases.map((item) => bitsOf(item.expected)));
     if (widths.size > 1) problems.push(`${where}: expected values of different widths`);
-    if (!new RegExp(`\\b${practice.output}\\b`).test(portsOf(practice.solution)))
-      problems.push(`${where}: output ${practice.output} is not a port of top`);
+    for (const name of lessonOutputs(practice.output))
+      if (!new RegExp(`\\b${name}\\b`).test(portsOf(practice.solution)))
+        problems.push(`${where}: output ${name} is not a port of top`);
   }
   assert.deepEqual(problems, []);
 });

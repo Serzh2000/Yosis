@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 250" width="660" height="375" role="img" aria-label="Tang Nano 20K">
+  <defs>
+    <linearGradient id="pcb" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c3139"/>
+      <stop offset="1" stop-color="#1c2026"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#8df0b0"/>
+      <stop offset="1" stop-color="#45c477"/>
+    </radialGradient>
+    <style>
+      text { font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif; fill: #eef1f4; }
+      .chip { fill: #101216; stroke: #4a515b; stroke-width: 1.2; }
+      .metal { fill: #b4bac3; stroke: #6f757e; stroke-width: 1.2; }
+      .pin { font-size: 12px; font-weight: 700; }
+      .name { font-size: 10px; font-weight: 600; fill: #b9c0c8; }
+    </style>
+  </defs>
+
+  <!-- USB-C: power, loading of the design, and the UART port -->
+  <rect x="2" y="96" width="38" height="56" rx="8" class="metal"/>
+  <text x="17" y="128" text-anchor="middle" font-size="9" font-weight="700" style="fill:#25292e">USB</text>
+
+  <!-- The board -->
+  <rect x="32" y="12" width="402" height="226" rx="12" fill="url(#pcb)" stroke="#0c0e11" stroke-width="2"/>
+
+  <!-- BL616: the loader behind USB -->
+  <rect x="52" y="100" width="38" height="38" rx="3" class="chip"/>
+  <text x="71" y="123" text-anchor="middle" font-size="9.5" font-weight="700">BL616</text>
+  <text x="71" y="158" text-anchor="middle" class="pin">TX 69</text>
+  <text x="71" y="174" text-anchor="middle" class="pin">RX 70</text>
+
+  <!-- Clock generator -->
+  <rect x="56" y="186" width="30" height="10" rx="5" class="metal"/>
+  <text x="105" y="196" class="pin">27 MHz · 4</text>
+
+  <!-- Buttons -->
+  <circle cx="66" cy="40" r="12" fill="#e9ecef" stroke="#8a9099" stroke-width="2.5"/>
+  <text x="86" y="45" class="pin">S1 · 88</text>
+  <circle cx="66" cy="214" r="12" fill="#e9ecef" stroke="#8a9099" stroke-width="2.5"/>
+  <text x="86" y="219" class="pin">S2 · 87</text>
+
+  <!-- Six LEDs, lit by a zero -->
+  <text x="203" y="188" text-anchor="middle" class="name">LED0 … LED5</text>
+  <g fill="url(#glow)" stroke="#2f7a4b" stroke-width="1.5">
+    <circle cx="148" cy="208" r="7"/>
+    <circle cx="170" cy="208" r="7"/>
+    <circle cx="192" cy="208" r="7"/>
+    <circle cx="214" cy="208" r="7"/>
+    <circle cx="236" cy="208" r="7"/>
+    <circle cx="258" cy="208" r="7"/>
+  </g>
+  <text x="148" y="231" text-anchor="middle" class="pin">15</text>
+  <text x="170" y="231" text-anchor="middle" class="pin">16</text>
+  <text x="192" y="231" text-anchor="middle" class="pin">17</text>
+  <text x="214" y="231" text-anchor="middle" class="pin">18</text>
+  <text x="236" y="231" text-anchor="middle" class="pin">19</text>
+  <text x="258" y="231" text-anchor="middle" class="pin">20</text>
+
+  <!-- The FPGA -->
+  <rect x="138" y="48" width="104" height="104" rx="5" class="chip"/>
+  <circle cx="150" cy="60" r="3" fill="#4a515b"/>
+  <text x="190" y="104" text-anchor="middle" font-size="13.5" font-weight="700">GW2AR-18</text>
+
+  <!-- Flash memory -->
+  <rect x="264" y="176" width="34" height="34" rx="3" class="chip"/>
+  <text x="281" y="197" text-anchor="middle" font-size="8" font-weight="700" style="fill:#b9c0c8">FLASH</text>
+
+  <!-- Connectors -->
+  <rect x="262" y="22" width="132" height="15" rx="3" class="metal"/>
+  <text x="328" y="34" text-anchor="middle" font-size="9.5" font-weight="700" style="fill:#25292e">FPC</text>
+  <rect x="408" y="88" width="30" height="74" rx="5" class="metal"/>
+  <rect x="416" y="110" width="14" height="30" rx="2" fill="#25292e"/>
+</svg>

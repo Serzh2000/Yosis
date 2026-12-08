@@ -236,7 +236,7 @@ export const specs: VerilogLessonSpec[] = [
       starter:
         "// Урок: два из трёх\nmodule top (\n    input wire a,\n    input wire b,\n    input wire c,\n    output wire y\n);\n    assign y = 1'b0; // TODO: большинство из a, b, c\nendmodule\n",
       solution:
-        '// Урок: два из трёх\nmodule top (\n    input wire a,\n    input wire b,\n    input wire c,\n    output wire y\n);\n    assign y = (a & b) | (a & c) | (b & c);\nendmodule\n',
+        '// Урок: два из трёх\nmodule top (\n    input wire a,\n    input wire b,\n    input wire c,\n    output wire y\n);\n    assign y = (a & b) | (a & c)\n             | (b & c);\nendmodule\n',
       output: 'y',
       cases: table(['a', 'b', 'c'], ['0', '0', '0', '1', '0', '1', '1', '1']),
       hints: [
@@ -381,7 +381,7 @@ export const specs: VerilogLessonSpec[] = [
       starter:
         "// Урок: демультиплексор 1 в 4\nmodule top (\n    input wire d,\n    input wire [1:0] s,\n    output wire [3:0] y\n);\n    assign y = 4'b0000; // TODO: d в бит с номером s\nendmodule\n",
       solution:
-        "// Урок: демультиплексор 1 в 4\nmodule top (\n    input wire d,\n    input wire [1:0] s,\n    output wire [3:0] y\n);\n    assign y = d ? (4'b0001 << s) : 4'b0000;\nendmodule\n",
+        "// Урок: демультиплексор 1 в 4\nmodule top (\n    input wire d,\n    input wire [1:0] s,\n    output wire [3:0] y\n);\n    assign y = d ? (4'b0001 << s)\n                 : 4'b0000;\nendmodule\n",
       output: 'y',
       cases: rows(
         [0, 1].flatMap((d) =>

@@ -1,19 +1,25 @@
 import { t, withUrlLanguage } from '../lib/i18n';
+import { request } from '../lib/api';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Cpu, GraduationCap, Workflow } from 'lucide-react';
+import { ArrowLeft, Check, Cpu, Moon, Sun, Trophy, Workflow } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme';
+import { achievementTitle, diffAchievements, ownedFor } from './achievements';
 import { AccountButton } from './account/AccountButton';
 import { AccountProvider, useAccount } from './account/AccountProvider';
 import { Bench, judgeBench } from './BenchTask';
 import { books } from './content/books';
 import { flattenBook, type BenchState, type BookDef, type PageDef } from './content/schema';
+import { bookInHdl } from './content/variant';
+import { useHdl } from '../hooks/useHdl';
 import { LessonCard, type TaskStatus } from './LessonCard';
 import {
   bookProgress,
   learnerScope,
   learnerStorage,
+  loadAchievements,
   loadCurrent,
   loadPlace,
+  saveAchievements,
   saveCurrent,
   savePlace,
 } from './progress';
@@ -21,6 +27,7 @@ import { learnRoutePath, learnView, parseLearnRoute } from './routes';
 import { SchematicTask } from './SchematicTask';
 import { resolveStart } from './start';
 import { deskFor, type DeskView } from './stages';
+import { studioReturnHref } from './studio-return';
 import { exerciseDraft } from './drafts';
 import { useLearnProgress } from './useLearnProgress';
 import type { RunResult } from './useExerciseRun';
@@ -34,6 +41,11 @@ const DESIGN_LABEL = { verilog: t('Код'), schematic: t('Схема') } as con
 
 /** Entry of the textbook: the lesson screen, or one of the two cabinets that live beside it. */
 export default function LearnApp() {
+  // Lesson checks and the syntax check run on the server of the studio and need its guest
+  // session. The textbook may be the first page a learner opens, so it starts the session itself.
+  useEffect(() => {
+    void request('/api/session').catch(() => {});
+  }, []);
   const view = learnView(location.pathname);
   if (view === 'book')
     return (
@@ -60,11 +72,20 @@ function Lesson({ owner }: { owner: string | null }) {
   const storage = useMemo(() => learnerStorage(owner), [owner]);
   const place = useCallback((id: string) => loadPlace(id, storage), [storage]);
   const { theme, toggleTheme } = useTheme();
+  const [hdl, setHdl] = useHdl();
+  // The same book in the chosen language: the pages keep their ids, so the address works in both.
+  const shelfBooks = useMemo(() => books.map((item) => bookInHdl(item, hdl)), [hdl]);
   const [route, setRoute] = useState(() =>
     resolveStart(parseLearnRoute(location.pathname), books, loadCurrent(storage), place),
   );
-  const book = books.find((item) => item.id === route.bookId)!;
+  const book = shelfBooks.find((item) => item.id === route.bookId)!;
   const pages = useMemo(() => flattenBook(book), [book]);
+  // A page of the SystemVerilog-only chapter does not exist in Verilog: return to the place
+  // the reader was left at.
+  useEffect(() => {
+    if (pages.some((item) => item.page.id === route.pageId)) return;
+    setRoute(resolveStart({ bookId: route.bookId }, shelfBooks, loadCurrent(storage), place));
+  }, [pages, route.pageId, route.bookId, shelfBooks, storage, place]);
   const index = Math.max(
     0,
     pages.findIndex((item) => item.page.id === route.pageId),
@@ -78,6 +99,28 @@ function Lesson({ owner }: { owner: string | null }) {
   const learner = useLearnProgress(book, owner, account.sync);
   const progress = learner.progress;
   const done = progress.done.includes(page.id);
+
+  // Achievements are only ever added: a new one is remembered and announced once.
+  const [awards, setAwards] = useState<string[]>(() => loadAchievements(storage));
+  const [award, setAward] = useState<string | null>(null);
+  const queued = useRef<string[]>([]);
+  useEffect(() => {
+    const diff = diffAchievements(book, progress, awards);
+    if (!diff.fresh.length) return;
+    saveAchievements(diff.all, storage);
+    setAwards(diff.all);
+    queued.current = [...queued.current, ...diff.fresh];
+    setAward((now) => now ?? queued.current.shift() ?? null);
+    // The list is saved, not announced again, when the book is merely reopened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [book, progress]);
+  useEffect(() => {
+    if (!award) return;
+    const timer = window.setTimeout(() => {
+      setAward(queued.current.shift() ?? null);
+    }, 4200);
+    return () => clearTimeout(timer);
+  }, [award]);
 
   // The address follows the page, and the page is remembered for next time.
   useEffect(() => {
@@ -96,8 +139,10 @@ function Lesson({ owner }: { owner: string | null }) {
     return () => window.removeEventListener('popstate', back);
   }, [storage, place]);
   const go = useCallback((bookId: string, pageId: string) => {
+    const path = learnRoutePath({ bookId, pageId });
+    if (location.pathname === path) return;
     setRoute({ bookId, pageId });
-    history.pushState(null, '', withUrlLanguage(learnRoutePath({ bookId, pageId })));
+    history.pushState(null, '', withUrlLanguage(path));
   }, []);
   const goPage = useCallback((pageId: string) => go(book.id, pageId), [go, book.id]);
 
@@ -231,7 +276,7 @@ function Lesson({ owner }: { owner: string | null }) {
 
   const shelf = useMemo(
     () =>
-      books.map((item) => {
+      shelfBooks.map((item) => {
         const total = bookProgress(
           item,
           item.id === book.id ? progress : account.sync.loadBookProgress(owner, item.id),
@@ -244,16 +289,42 @@ function Lesson({ owner }: { owner: string | null }) {
           total: total.total,
         };
       }),
-    [account.sync, book.id, owner, progress],
+    [account.sync, book.id, owner, progress, shelfBooks],
   );
+  const achievements = useMemo(() => ownedFor(book, awards), [book, awards]);
 
   return (
     <div className="learn-root" data-theme-mode={theme}>
       <header className="learn-top">
-        <a className="learn-brand" href="/" title={t('К студии')}>
-          <GraduationCap size={18} /> <strong>Logra</strong> <span>{t('учебник')}</span>
+        <a
+          className="learn-brand"
+          href={studioReturnHref()}
+          aria-label={t('К студии')}
+          title={t('К студии')}
+        >
+          <ArrowLeft size={17} aria-hidden="true" />
+          <strong>Logra</strong>
         </a>
         <BookTitle book={book} />
+        {/* The language of listings and tasks; it exists where the book has both. */}
+        {book.id === 'verilog' && (
+          <div className="learn-views learn-lang" role="group" aria-label={t('Язык описания схем')}>
+            <button
+              type="button"
+              aria-pressed={hdl === 'verilog'}
+              onClick={() => setHdl('verilog')}
+            >
+              Verilog
+            </button>
+            <button
+              type="button"
+              aria-pressed={hdl === 'systemverilog'}
+              onClick={() => setHdl('systemverilog')}
+            >
+              SystemVerilog
+            </button>
+          </div>
+        )}
         <div className="learn-views" role="group" aria-label={t('Что на столе')}>
           <button type="button" aria-pressed={view === 'design'} onClick={() => setView('design')}>
             {DESIGN_LABEL[book.mode]}
@@ -262,12 +333,25 @@ function Lesson({ owner }: { owner: string | null }) {
             {t('Плата')}
           </button>
         </div>
-        <span className="learn-top-space" />
-        <button type="button" className="learn-top-button" onClick={toggleTheme}>
-          {theme === 'dark' ? t('Светлая тема') : t('Тёмная тема')}
-        </button>
+        <div className="learn-top-actions">
+          <button
+            type="button"
+            className="learn-top-button"
+            aria-label={theme === 'dark' ? t('Светлая тема') : t('Тёмная тема')}
+            title={theme === 'dark' ? t('Светлая тема') : t('Тёмная тема')}
+            onClick={toggleTheme}
+          >
+            {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+          </button>
+          <AccountButton />
+        </div>
       </header>
-      <div className={'learn-desk' + (folded ? ' card-folded' : '')}>
+      {/* A narrow screen shares its height by what the page asks for: the desk, or only reading. */}
+      <div
+        className={'learn-desk' + (folded ? ' card-folded' : '')}
+        data-view={view}
+        data-work={wanted ?? 'none'}
+      >
         <section
           className="desk-view"
           hidden={view !== 'design'}
@@ -308,10 +392,12 @@ function Lesson({ owner }: { owner: string | null }) {
             status,
             confirmSkip,
             onSkipAnswer,
-            accountButton: <AccountButton />,
             books: shelf,
             onPickBook: pickBook,
+            hdl,
+            onHdl: setHdl,
             onAnswer,
+            achievements,
             onInsert: insertTarget
               ? (code) => {
                   const saved = exerciseDraft('draft', insertTarget.id, owner).load();
@@ -357,6 +443,17 @@ function Lesson({ owner }: { owner: string | null }) {
             </div>
           </div>
         ) : null}
+        {award ? (
+          <div className="learn-award" role="status">
+            <span className="learn-award-seal" aria-hidden="true">
+              <Trophy size={18} />
+            </span>
+            <span>
+              <small>{t('Достижение')}</small>
+              <strong>{achievementTitle(book, award)}</strong>
+            </span>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -366,7 +463,7 @@ function BookTitle({ book }: { book: BookDef }) {
   const Icon = MODE_ICON[book.mode];
   return (
     <span className="learn-book-title">
-      <Icon size={15} /> {book.title}
+      <Icon size={16} aria-hidden="true" /> <span>{book.title}</span>
     </span>
   );
 }

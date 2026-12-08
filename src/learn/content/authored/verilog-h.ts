@@ -22,7 +22,7 @@ export const specs: VerilogLessonSpec[] = [
           'Выходы с низким активным уровнем принято называть с суффиксом `_n` (от слова negative): `led_n`. Так по имени видно, что 0 означает «включено».\n\nЧтобы не думать наоборот, внутри схемы удобно держать обычный сигнал `state`: 1 значит «светодиод должен гореть». А на выход его отдаёт инверсия: `led_n = ~state`.',
         ),
         code: t(
-          'wire state = a & b;      // 1: пора гореть\nassign led_n = ~state;   // на ножку уходит 0',
+          '// 1: пора гореть\nwire state = a & b;\n// на ножку уходит 0\nassign led_n = ~state;',
         ),
       },
     ],
@@ -39,9 +39,9 @@ export const specs: VerilogLessonSpec[] = [
         'Светодиод должен гореть, когда нажаты обе кнопки a и b. Внутри посчитай state = a & b, а на выход led_n отдай его инверсию.',
       ),
       starter:
-        "// Урок: светодиод горит нулём\nmodule top (\n    input wire a,\n    input wire b,\n    output wire led_n\n);\n    wire state = a & b; // 1: светодиод должен гореть\n    assign led_n = 1'b1; // TODO: выход с низким активным уровнем\nendmodule\n",
+        "// Урок: светодиод горит нулём\nmodule top (\n    input wire a,\n    input wire b,\n    output wire led_n\n);\n    // 1: светодиод должен гореть\n    wire state = a & b;\n    assign led_n = 1'b1; // TODO: выход с низким активным уровнем\nendmodule\n",
       solution:
-        '// Урок: светодиод горит нулём\nmodule top (\n    input wire a,\n    input wire b,\n    output wire led_n\n);\n    wire state = a & b; // 1: светодиод должен гореть\n    assign led_n = ~state;\nendmodule\n',
+        '// Урок: светодиод горит нулём\nmodule top (\n    input wire a,\n    input wire b,\n    output wire led_n\n);\n    // 1: светодиод должен гореть\n    wire state = a & b;\n    assign led_n = ~state;\nendmodule\n',
       output: 'led_n',
       cases: table(['a', 'b'], ['1', '1', '1', '0']),
       hints: [
@@ -65,7 +65,7 @@ export const specs: VerilogLessonSpec[] = [
           'Когда светодиодов несколько, их удобно объединить в один выход-шину: `output wire [1:0] led_n`. Он состоит из двух проводов: `led_n[0]` и `led_n[1]`. Номер в квадратных скобках называют **индексом**, нумерация идёт с нуля.\n\nКаждый провод шины можно присвоить отдельно, как обычный сигнал.',
         ),
         code: t(
-          'assign led_n[0] = ~a;   // первый светодиод\nassign led_n[1] = ~b;   // второй светодиод',
+          '// первый светодиод\nassign led_n[0] = ~a;\n// второй светодиод\nassign led_n[1] = ~b;',
         ),
       },
       {
@@ -542,7 +542,7 @@ export const specs: VerilogLessonSpec[] = [
         md: t(
           'Два датчика из трёх: сработали s1 и s2, или s1 и s3, или s2 и s3. Каждое «и» это `&`, а «или» между вариантами это `|`. Всё вместе связываем через `&` с `armed`.\n\nСкобки ставим явно, чтобы порядок действий был виден сразу.',
         ),
-        code: 'wire two = (s1 & s2) | (s1 & s3) | (s2 & s3);\nassign alarm = armed & two;',
+        code: 'wire two = (s1 & s2) | (s1 & s3)\n         | (s2 & s3);\nassign alarm = armed & two;',
       },
     ],
     quiz: {
@@ -564,7 +564,7 @@ export const specs: VerilogLessonSpec[] = [
       starter:
         "// Урок: два датчика из трёх\nmodule top (\n    input wire armed,\n    input wire s1,\n    input wire s2,\n    input wire s3,\n    output wire alarm\n);\n    assign alarm = 1'b0; // TODO: охрана включена и сработали два из трёх\nendmodule\n",
       solution:
-        '// Урок: два датчика из трёх\nmodule top (\n    input wire armed,\n    input wire s1,\n    input wire s2,\n    input wire s3,\n    output wire alarm\n);\n    wire two = (s1 & s2) | (s1 & s3) | (s2 & s3);\n    assign alarm = armed & two;\nendmodule\n',
+        '// Урок: два датчика из трёх\nmodule top (\n    input wire armed,\n    input wire s1,\n    input wire s2,\n    input wire s3,\n    output wire alarm\n);\n    wire two = (s1 & s2) | (s1 & s3)\n             | (s2 & s3);\n    assign alarm = armed & two;\nendmodule\n',
       output: 'alarm',
       cases: table(
         ['armed', 's1', 's2', 's3'],
