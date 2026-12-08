@@ -7004,4 +7004,237 @@ export const content: Record<string, string> = {
     'insn_t word;\n\nalways_comb begin\n    word = insn;      // the whole bus\n    op  = word.op;    // a field by name\n    arg = word.arg;\nend',
   '// состояния с именами вместо кодов\ntypedef enum logic [1:0] {\n    RED, GREEN, YELLOW\n} state_t;\n\nstate_t state, next;\n\nalways_comb begin\n    unique case (state)\n        RED:    next = GREEN;\n        GREEN:  next = YELLOW;\n        default: next = RED;\n    endcase\nend':
     '// states with names instead of codes\ntypedef enum logic [1:0] {\n    RED, GREEN, YELLOW\n} state_t;\n\nstate_t state, next;\n\nalways_comb begin\n    unique case (state)\n        RED:    next = GREEN;\n        GREEN:  next = YELLOW;\n        default: next = RED;\n    endcase\nend',
+  'Параметры: один модуль, разные пороги': 'Parameters: one module, different limits',
+  'Модуль с настройкой': 'A module with a setting',
+  '`parameter` — число, которое задают при установке модуля, а не внутри него. Один и тот же компаратор можно поставить дважды с разными порогами: схема размножается по числу установок, а текст модуля остаётся один. Параметры задают в `#( … )` перед именем порта.':
+    '`parameter` is a number given when the module is placed, not inside it. The same comparator can be placed twice with different limits: the circuit is copied once per placement, while the text of the module stays one. Parameters go in `#( … )` before the port list.',
+  'Как переопределить': 'How to override it',
+  'При установке значение называют по имени: `over #(.LIMIT(9)) u (...)`. Без `#( … )` берётся число по умолчанию. Параметр известен при сборке, поэтому в плате он превращается в обычную константу — никакого «параметра» внутри кристалла нет.':
+    'When placing the module, name the value: `over #(.LIMIT(9)) u (...)`. Without `#( … )` the default number is used. The parameter is known at build time, so on the board it becomes an ordinary constant — there is no "parameter" inside the chip.',
+  'Где параметр LIMIT становится числом?': 'Where does the parameter LIMIT become a number?',
+  'При сборке: в плате остаётся готовая константа':
+    'At build time: the board holds a ready constant',
+  'Во время работы: плата читает LIMIT из памяти':
+    'While running: the board reads LIMIT from memory',
+  'Его меняет кнопка на плате': 'A button on the board changes it',
+  'Параметр известен синтезатору заранее, поэтому он подставляется в схему как обычное число.':
+    'The parameter is known to the synthesizer in advance, so it is put into the circuit as an ordinary number.',
+  'Параметр не хранится в памяти. Откуда синтезатор берёт число — до работы или во время?':
+    'A parameter is not stored in memory. Where does the synthesizer get the number — before running or during it?',
+  'Кнопка меняет вход, а не параметр. Параметр задают в тексте.':
+    'A button changes an input, not a parameter. A parameter is set in the text.',
+  'Модуль over уже готов. Поставь его дважды: low с порогом по умолчанию (5) и high с порогом 12. Выходы выдай как {high, low}.':
+    'The module over is ready. Place it twice: low with the default limit (5) and high with limit 12. Output them as {high, low}.',
+  'Установка модуля: over имя (.v(v), .hit(выход));':
+    'Placing a module: over name (.v(v), .hit(output));',
+  'Второй раз задай порог: over #(.LIMIT(12)) имя (...);':
+    'The second time set the limit: over #(.LIMIT(12)) name (...);',
+  '// Урок: модуль с параметром\nmodule over #(\n    parameter int LIMIT = 5\n) (\n    input logic [3:0] v,\n    output logic hit\n);\n    assign hit = (v >= LIMIT);\nendmodule\n\nmodule top (\n    input logic [3:0] v,\n    output logic [1:0] level\n);\n    logic low, high;\n    // TODO: поставь over два раза\n    assign level = {high, low};\nendmodule\n':
+    '// Lesson: a module with a parameter\nmodule over #(\n    parameter int LIMIT = 5\n) (\n    input logic [3:0] v,\n    output logic hit\n);\n    assign hit = (v >= LIMIT);\nendmodule\n\nmodule top (\n    input logic [3:0] v,\n    output logic [1:0] level\n);\n    logic low, high;\n    // TODO: place over twice\n    assign level = {high, low};\nendmodule\n',
+  'Автомат на enum: замок с двумя нажатиями': 'An automaton on an enum: a lock with two presses',
+  'Два блока: следующее и текущее': 'Two blocks: the next state and the current one',
+  'Автомат удобно писать двумя блоками. `always_comb` решает, каким будет следующее состояние (`next`), а `always_ff` на фронте такта кладёт его в `state`. Имена состояний задаёт `typedef enum`, поэтому в `case` читаются слова, а не числа.':
+    'It is convenient to write an automaton in two blocks. `always_comb` decides what the next state (`next`) will be, and `always_ff` puts it into `state` on the clock edge. `typedef enum` gives the states names, so `case` reads words instead of numbers.',
+  'Сначала next = state': 'First next = state',
+  'Первая строка `next = state;` — значение по умолчанию: без нажатия автомат стоит на месте. Без неё в `always_comb` появились бы ветки без присваивания, и синтезатор поставил бы защёлку. Регистр с общим сбросом остаётся в одном маленьком `always_ff`.':
+    'The first line `next = state;` is the default: without a press the automaton stays where it is. Without it `always_comb` would have branches with no assignment, and the synthesizer would build a latch. The register with a common reset stays in one small `always_ff`.',
+  'Зачем в always_comb первой строкой писать next = state?':
+    'Why write next = state as the first line of always_comb?',
+  'Чтобы без нажатия автомат оставался на месте и не появилась защёлка':
+    'So that without a press the automaton stays put and no latch appears',
+  'Чтобы автомат сбрасывался в начальное состояние':
+    'So that the automaton resets to the initial state',
+  'Чтобы состояние менялось на каждом такте': 'So that the state changes on every clock',
+  'Значение по умолчанию закрывает все ветки case. Тогда next определён всегда и защёлка не нужна.':
+    'A default closes every branch of the case. Then next is always defined and no latch is needed.',
+  'Сброс стоит в always_ff с reset. Что делает next = state — меняет или удерживает?':
+    'The reset is in always_ff with reset. What does next = state do — change or hold?',
+  'Смена состояния происходит только по нажатию. Строка next = state её как раз не вызывает.':
+    'The state changes only on a press. The line next = state is exactly what does not cause one.',
+  'Замок открывается двумя нажатиями кнопки: LOCKED → HALF → OPEN. Третье нажатие закрывает его снова. led горит, пока замок OPEN. Допиши переходы.':
+    'The lock opens with two presses of the button: LOCKED → HALF → OPEN. A third press closes it again. led is lit while the lock is OPEN. Fill in the transitions.',
+  'В каждой ветке case проверь btn и задай next для следующего состояния.':
+    'In each branch of the case check btn and set next to the following state.',
+  'LOCKED идёт в HALF, HALF — в OPEN, OPEN возвращается в LOCKED.':
+    'LOCKED goes to HALF, HALF goes to OPEN, OPEN returns to LOCKED.',
+  'После сброса замок закрыт': 'After reset the lock is closed',
+  'Одно нажатие: ещё закрыт': 'One press: still closed',
+  'Второе нажатие: открыт': 'Second press: open',
+  'Без нажатия остаётся открытым': 'Stays open without a press',
+  'Третье нажатие: закрыт': 'Third press: closed',
+  '// Урок: замок с двумя нажатиями\nmodule top (\n    input logic clk,\n    input logic reset,\n    input logic btn,\n    output logic led\n);\n    typedef enum logic [1:0] {\n        LOCKED, HALF, OPEN\n    } state_t;\n    state_t state, next;\n\n    always_comb begin\n        next = state;\n        // TODO: переходы по нажатию btn\n    end\n\n    always_ff @(posedge clk) begin\n        if (reset) state <= LOCKED;\n        else       state <= next;\n    end\n\n    assign led = (state == OPEN);\nendmodule\n':
+    '// Lesson: a lock with two presses\nmodule top (\n    input logic clk,\n    input logic reset,\n    input logic btn,\n    output logic led\n);\n    typedef enum logic [1:0] {\n        LOCKED, HALF, OPEN\n    } state_t;\n    state_t state, next;\n\n    always_comb begin\n        next = state;\n        // TODO: transitions on a btn press\n    end\n\n    always_ff @(posedge clk) begin\n        if (reset) state <= LOCKED;\n        else       state <= next;\n    end\n\n    assign led = (state == OPEN);\nendmodule\n',
+  'Утверждения: проверка вместо глаз': 'Assertions: a check instead of eyes',
+  'Что утверждение говорит о схеме': 'What an assertion says about the circuit',
+  '`assert` — это строка, которая должна быть истинной всегда. Её пишут в испытательном стенде, а не в плате: синтезатор её не строит. Вместо того чтобы смотреть на волны, стенд сам кричит, когда правило нарушено.':
+    '`assert` is a line that must always be true. It is written in a testbench, not on the board: the synthesizer does not build it. Instead of staring at waves, the testbench shouts by itself when the rule is broken.',
+  '// стенд, не плата\nalways @(posedge clk)\n    assert (!(red && green))\n        else $error("оба сразу");':
+    '// testbench, not the board\nalways @(posedge clk)\n    assert (!(red && green))\n        else $error("both on");',
+  'То же правило в схеме': 'The same rule as a circuit',
+  'Правило можно записать и обычной логикой — выходом `bad`, который равен 1, когда правило нарушено. Такой «сторож» строится в плате и годится для светодиода тревоги. Хорошее правило короткое: «никогда оба сразу», «после запроса всегда ответ».':
+    'A rule can also be written as ordinary logic — an output `bad` that is 1 when the rule is broken. Such a "watchdog" is built on the board and suits an alarm LED. A good rule is short: "never both at once", "after a request there is always an answer".',
+  'Строит ли синтезатор строку assert из испытательного стенда?':
+    'Does the synthesizer build an assert line from a testbench?',
+  'Нет: она только проверяет симуляцию и не попадает в плату':
+    'No: it only checks the simulation and does not reach the board',
+  'Да: она становится светодиодом тревоги': 'Yes: it becomes an alarm LED',
+  'Да, но только если есть clk': 'Yes, but only if there is a clk',
+  'assert — инструмент проверки. Чтобы получить тревогу на плате, правило пишут обычной логикой.':
+    'assert is a checking tool. To get an alarm on the board, write the rule as ordinary logic.',
+  'Светодиод тревоги нужно описать логикой самому. Что строит синтезатор из assert?':
+    'An alarm LED must be described with logic yourself. What does the synthesizer build from assert?',
+  'Наличие clk не делает утверждение схемой. Это проверка для симуляции.':
+    'Having a clk does not make an assertion a circuit. It is a check for simulation.',
+  'Светофор не должен включать зелёный вместе с красным или жёлтым. Сделай сторожа: bad равен 1, когда зелёный горит вместе с любым другим цветом.':
+    'A traffic light must not show green together with red or yellow. Make a watchdog: bad is 1 when green is lit together with any other colour.',
+  'Нарушение — это зелёный вместе с красным или жёлтым.':
+    'A violation is green together with red or yellow.',
+  'Сначала собери «красный или жёлтый», потом добавь «и зелёный».':
+    'First build "red or yellow", then add "and green".',
+  "// Урок: сторож правила светофора\nmodule top (\n    input logic red,\n    input logic yellow,\n    input logic green,\n    output logic bad\n);\n    // TODO: bad = 1 при нарушении\n    assign bad = 1'b0;\nendmodule\n":
+    "// Lesson: a traffic light rule watchdog\nmodule top (\n    input logic red,\n    input logic yellow,\n    input logic green,\n    output logic bad\n);\n    // TODO: bad = 1 on a violation\n    assign bad = 1'b0;\nendmodule\n",
+  '// Урок: модуль с параметром': '// Lesson: a module with a parameter',
+  '// TODO: поставь over два раза': '// TODO: place over twice',
+  '// Урок: замок с двумя нажатиями': '// Lesson: a lock with two presses',
+  '// TODO: переходы по нажатию btn': '// TODO: transitions on a btn press',
+  '// Урок: сторож правила светофора': '// Lesson: a traffic light rule watchdog',
+  '// TODO: bad = 1 при нарушении': '// TODO: bad = 1 on a violation',
+  'Из схемы в код: правим вручную': 'From the circuit to code: editing by hand',
+  'Схема уже записана кодом': 'The circuit is already written as code',
+  'Всё, что ты нарисовал в конструкторе, Логра записывает текстом: каждый блок становится строкой `assign`, а провод между блоками — именем. Этот текст можно открыть на вкладке «Код» и править руками; схема и код описывают одно устройство, поэтому правка в коде меняет и схему.':
+    'Everything you drew in the designer, Logra writes down as text: each block becomes an `assign` line, and a wire between blocks becomes a name. You can open this text on the «Code» tab and edit it by hand; the circuit and the code describe the same device, so a change in the code changes the circuit too.',
+  'Правка вместо перерисовки': 'Editing instead of redrawing',
+  'Чтобы добавить вход, не нужно рисовать заново: достаточно дописать операцию в нужной строке. Цепочка из трёх блоков выше — это «исключающее ИЛИ» двух входов. Чтобы получить нечётность трёх входов, берут её результат и снова складывают по модулю 2 с третьим входом знаком `^`.':
+    'To add an input you do not need to redraw: it is enough to extend the operation on the right line. The chain of three blocks above is the "exclusive OR" of two inputs. To get the parity of three inputs, take its result and add the third input modulo 2 with `^`.',
+  'Что произойдёт со схемой, если вручную поменять строку assign в коде?':
+    'What happens to the circuit if you change an assign line in the code by hand?',
+  'Схема изменится: код и схема описывают одно и то же устройство':
+    'The circuit changes: the code and the circuit describe the same device',
+  'Ничего: схема хранится отдельно от кода': 'Nothing: the circuit is stored apart from the code',
+  'Проект перестанет собираться': 'The project stops building',
+  'Код — это запись схемы словами. Новая строка даёт новое устройство, и синтезатор строит его заново.':
+    'The code is the circuit written in words. A new line gives a new device, and the synthesizer builds it again.',
+  'Схема строится из кода. Откуда синтезатор берёт описание устройства?':
+    'The circuit is built from the code. Where does the synthesizer get the description of the device?',
+  'Правильная строка собирается как обычно. Ломает проект только ошибка в синтаксисе.':
+    'A correct line builds as usual. Only a syntax error breaks a project.',
+  'Ниже схема из двух входов, записанная кодом: это «исключающее ИЛИ» a и b. Добавь вход c так, чтобы y был 1 при нечётном числе единиц среди a, b, c.':
+    'Below is a two-input circuit written as code: the "exclusive OR" of a and b. Add the input c so that y is 1 for an odd number of ones among a, b, c.',
+  'Цепочка t1, t2, t3 уже даёт нечётность a и b. Её не нужно переписывать.':
+    'The chain t1, t2, t3 already gives the parity of a and b. It does not need rewriting.',
+  'Результат t3 нужно ещё раз сложить по модулю 2 с входом c.':
+    'Add the result t3 modulo 2 once more with the input c.',
+  '// Урок: правка кода из схемы': '// Lesson: editing code from a circuit',
+  '// так Логра записала схему': '// this is how Logra wrote the circuit',
+  '// TODO: учти вход c': '// TODO: take the input c into account',
+  '// вход c учтён': '// the input c is taken into account',
+  'WS2812: бит из ширины импульса': 'WS2812: a bit from the pulse width',
+  'Светодиод на одной линии': 'An LED on a single line',
+  'На плате Tang Nano 20K есть умный светодиод WS2812: он подключён к контакту 79 и принимает цвет по единственному проводу. Нет ни тактового сигнала, ни адреса — значение бита кодируется только шириной импульса. Короткий высокий импульс — это 0, длинный — 1.':
+    'The Tang Nano 20K has a smart WS2812 LED: it is connected to pin 79 and takes its colour over a single wire. There is no clock and no address — the value of a bit is coded only by the pulse width. A short high pulse is a 0, a long one is a 1.',
+  '0: высокий 0,4 мкс, низкий 0,85 мкс\n1: высокий 0,8 мкс, низкий 0,45 мкс\nвесь бит: около 1,25 мкс':
+    '0: high 0.4 us, low 0.85 us\n1: high 0.8 us, low 0.45 us\nwhole bit: about 1.25 us',
+  'Время в тактах': 'Time in clock ticks',
+  'Такт платы — 27 МГц, то есть около 37 нс. Значит бит длится около 34 тактов: нулю отдают 11 тактов высокого уровня, единице — 22. Счётчик считает от 0 до 33, и пока его значение меньше порога, линия высокая. Порог выбирают по значению бита: 11 для нуля, 22 для единицы.':
+    'The board clock is 27 MHz, about 37 ns. So a bit lasts about 34 ticks: a zero gets 11 ticks of high level, a one gets 22. The counter counts from 0 to 33, and while its value is below the threshold the line is high. The threshold depends on the bit: 11 for zero, 22 for one.',
+  'Как линия WS2812 отличает 1 от 0?': 'How does the WS2812 line tell 1 from 0?',
+  'Шириной высокого импульса: у единицы он длиннее':
+    'By the width of the high pulse: it is longer for a one',
+  'Уровнем напряжения: у единицы он выше': 'By the voltage level: it is higher for a one',
+  'Отдельным проводом для единиц': 'By a separate wire for ones',
+  'Провод один, уровни одинаковые. Различается только время высокого уровня внутри бита.':
+    'There is one wire and the levels are the same. Only the time of the high level inside the bit differs.',
+  'Уровни одинаковы — 0 и 3,3 В. Что тогда различается между нулём и единицей?':
+    'The levels are the same — 0 and 3.3 V. What differs between a zero and a one, then?',
+  'Провод у светодиода один. Информацию несёт время.':
+    'The LED has a single wire. The information is carried by time.',
+  'Допиши счётчик count (сброс обнуляет, после 33 снова 0, иначе +1) и сформируй data: при bit_in = 1 высокий уровень 22 такта, при bit_in = 0 — 11 тактов от начала бита.':
+    'Finish the counter count (reset clears it, after 33 it goes to 0 again, otherwise +1) and build data: with bit_in = 1 the high level lasts 22 ticks, with bit_in = 0 it lasts 11 ticks from the start of the bit.',
+  'Счётчик должен сбрасываться в 0 после значения 33, иначе прибавлять единицу.':
+    'The counter must reset to 0 after the value 33, otherwise add one.',
+  'Высокий уровень — пока count меньше порога: 22 для единицы, 11 для нуля.':
+    'The level is high while count is below the threshold: 22 for a one, 11 for a zero.',
+  'Единица: импульс начался': 'One: the pulse has started',
+  'Единица: ещё высокий, 22-й такт': 'One: still high, the 22nd tick',
+  'Единица: высокий кончился': 'One: the high level has ended',
+  'Единица: низкий до конца бита': 'One: low until the end of the bit',
+  'Новый бит начался': 'A new bit has started',
+  'Ноль: ещё высокий, 11-й такт': 'Zero: still high, the 11th tick',
+  'Ноль: высокий кончился': 'Zero: the high level has ended',
+  'Ноль: низкий до конца бита': 'Zero: low until the end of the bit',
+  'UART: передать байт по одному проводу': 'UART: sending a byte over one wire',
+  'Кадр из десяти бит': 'A frame of ten bits',
+  'UART передаёт байт по линии `tx`, которую подключают к контакту 69 (на плате она идёт в USB-мост). В покое линия высокая. Передача начинается стартовым битом 0, потом идут 8 бит данных, младший первым, и кончается стоповым битом 1. Всего десять бит, у каждого одна и та же длительность.':
+    'UART sends a byte over the line `tx`, which is connected to pin 69 (on the board it goes to the USB bridge). At rest the line is high. A transfer starts with a start bit 0, then come 8 data bits, the least significant first, and it ends with a stop bit 1. That is ten bits in all, each of the same length.',
+  'покой: 1\nстарт: 0\nданные: D0 D1 … D7\nстоп: 1': 'rest: 1\nstart: 0\ndata: D0 D1 … D7\nstop: 1',
+  'Сдвиг по таймеру': 'A shift on a timer',
+  'Кадр собирают в десятибитный регистр `{1, данные, 0}` и сдвигают вправо раз в длительность бита; на линию выдают младший бит. На плате бит длится 234 такта (115200 бод). В уроке берём 4 такта, чтобы кадр было видно целиком; логика остаётся той же.':
+    'The frame is put into a ten-bit register `{1, data, 0}` and shifted right once per bit time; the line shows the lowest bit. On the board a bit lasts 234 ticks (115200 baud). In the lesson we take 4 ticks so that the whole frame is visible; the logic stays the same.',
+  'Какой бит байта UART отправляет первым после стартового?':
+    'Which bit of a UART byte goes first after the start bit?',
+  'Младший, D0': 'The least significant one, D0',
+  'Старший, D7': 'The most significant one, D7',
+  'Стоповый бит': 'The stop bit',
+  'UART передаёт данные младшим битом вперёд: D0, затем D1 и так до D7.':
+    'UART sends data with the lowest bit first: D0, then D1, and so on up to D7.',
+  'Со старшего начинают в других протоколах. У UART порядок обратный.':
+    'Other protocols start from the most significant bit. UART has the opposite order.',
+  'Стоп завершает кадр. После старта идут данные.':
+    'The stop bit ends the frame. Data comes after the start.',
+  'Передатчик почти готов: по send он загружает кадр и ставит busy. Допиши сдвиг: раз в 4 такта кадр сдвигается вправо (старшие разряды заполняются единицами), после десятого бита busy сбрасывается.':
+    'The transmitter is almost ready: on send it loads the frame and sets busy. Finish the shift: every 4 ticks the frame shifts right (the high bits fill with ones), and after the tenth bit busy is cleared.',
+  'Пока busy равен 1, считай tick; когда он дошёл до 3, сдвигай кадр вправо.':
+    'While busy is 1, count tick; when it reaches 3, shift the frame right.',
+  "Сдвиг вправо с единицей слева: frame <= {1'b1, frame[9:1]}; после десятого бита busy <= 0.":
+    "Shift right with a one on the left: frame <= {1'b1, frame[9:1]}; after the tenth bit busy <= 0.",
+  'Покой: линия высокая': 'Rest: the line is high',
+  'Стартовый бит': 'The start bit',
+  'После кадра линия высокая': 'After the frame the line is high',
+  '// Урок: бит для WS2812': '// Lesson: a bit for the WS2812',
+  '// TODO: считай от 0 до 33 по кругу': '// TODO: count from 0 to 33 in a circle',
+  '// TODO: ширина импульса по bit_in': '// TODO: the pulse width by bit_in',
+  '// TODO: пока busy, сдвигай кадр раз в 4 такта':
+    '// TODO: while busy, shift the frame every 4 ticks',
+  'Итог, шаг 2–4: код, выводы, прошивка': 'Capstone, steps 2–4: code, pins, firmware',
+  'Кнопка требует синхронизатора': 'A button needs a synchronizer',
+  'Кнопку нажимают в любой момент, а схема читает её только на фронте такта. Если сигнал изменится рядом с фронтом, триггер может «растеряться» и выдать мусор. Поэтому внешний вход пропускают через два триггера подряд: первый ловит сигнал, второй отдаёт его уже спокойным. Светодиод на плате горит при нуле, поэтому выход инвертируют.':
+    'A button is pressed at any moment, but the circuit reads it only on a clock edge. If the signal changes near the edge, a flip-flop can get confused and output garbage. So an outside input goes through two flip-flops in a row: the first catches the signal, the second passes it on, now calm. The LED on the board lights at zero, so the output is inverted.',
+  'Контакты и прошивка': 'Pins and firmware',
+  'Когда код проверен, остаются два шага. В файле выводов каждому порту дают контакт платы: `clk` — 4, `btn` — 87 (кнопка S2), `led_n` — 15 (светодиод LED0). Потом проект собирают: синтез, размещение, трассировка и создание файла прошивки. Прошивку записывают в плату по USB — и светодиод отвечает на нажатие.':
+    'When the code is checked, two steps remain. In the pin file each port gets a pin of the board: `clk` is 4, `btn` is 87 (button S2), `led_n` is 15 (LED0). Then the project is built: synthesis, placement, routing and the firmware file. The firmware is written to the board over USB — and the LED answers the press.',
+  'Зачем кнопку пропускают через два триггера подряд?':
+    'Why is a button passed through two flip-flops in a row?',
+  'Чтобы нестабильный сигнал успел успокоиться до того, как его прочтёт схема':
+    'So that an unstable signal has time to settle before the circuit reads it',
+  'Чтобы светодиод горел вдвое ярче': 'So that the LED shines twice as bright',
+  'Чтобы кнопка работала без контакта на плате':
+    'So that the button works without a pin on the board',
+  'Внешний сигнал не связан с тактом. Два триггера дают первому время «разобраться», и дальше схема читает уверенный уровень.':
+    'An outside signal is not tied to the clock. Two flip-flops give the first one time to sort itself out, and then the circuit reads a confident level.',
+  'Яркость от триггеров не зависит. Что они делают с сигналом: держат или усиливают?':
+    'Brightness does not depend on flip-flops. What do they do to the signal: hold it or amplify it?',
+  'Контакт нужен всегда: без него сигнал не попадёт в плату.':
+    'A pin is always needed: without it the signal does not reach the board.',
+  'Допиши синхронизатор: s1 берёт btn, s2 берёт s1; сброс обнуляет оба. Светодиод горит при нуле, поэтому led_n — это инвертированный s2.':
+    'Finish the synchronizer: s1 takes btn, s2 takes s1; reset clears both. The LED lights at zero, so led_n is the inverted s2.',
+  'В ветке else за сбросом на каждом такте s1 берёт btn, а s2 берёт s1.':
+    'In the else branch after the reset, s1 takes btn and s2 takes s1 on every clock.',
+  'Светодиод горит при нуле, значит, выход — это s2 с обратным знаком.':
+    'The LED lights at zero, so the output is s2 with the opposite sign.',
+  'Не нажато: светодиод погашен': 'Not pressed: the LED is off',
+  'Кнопка нажата: ещё один такт задержки': 'Button pressed: one more tick of delay',
+  'Держим нажатой: горит': 'Held down: it is lit',
+  'Кнопка отпущена: задержка': 'Button released: a delay',
+  'Итог, шаг 1: кнопка и светодиод на плате': 'Capstone, step 1: a button and an LED on the board',
+  'Весь путь до платы': 'The whole way to the board',
+  'Итоговая работа проходит весь путь, как настоящий проект: **1.** собрать детали на столе и соединить с платой; **2.** написать код и проверить его в симуляции; **3.** назначить контакты платы портам кода; **4.** собрать проект и записать прошивку в Tang Nano 20K. Это первый шаг — «железо».':
+    'The capstone goes the whole way, like a real project: **1.** put the parts on the bench and wire them to the board; **2.** write code and check it in simulation; **3.** give the pins of the board to the ports of the code; **4.** build the project and write the firmware to the Tang Nano 20K. This is the first step — the hardware.',
+  'Что выбрать на столе': 'What to pick on the bench',
+  'Возьмём то, что уже умеем: кнопку-вход и светодиод-выход. Сигнальные провода ведём на разные контакты разъёма, чтобы потом дать им имена `btn` и `led_n`.':
+    'Let us take what we already know: a button as an input and an LED as an output. The signal wires go to different pins of the header, so that later we can name them `btn` and `led_n`.',
+  'Поставь на стол кнопку и светодиод и подключи их сигнальные выводы к разным контактам платы.':
+    'Put a button and an LED on the table and connect their signal pins to different pins of the board.',
+  '// Итог: кнопка и светодиод на плате': '// Capstone: a button and an LED',
+  '// TODO: передай btn через два триггера': '// TODO: pass btn through two flip-flops',
+  '// TODO: светодиод горит при нуле': '// TODO: the LED lights at zero',
 };

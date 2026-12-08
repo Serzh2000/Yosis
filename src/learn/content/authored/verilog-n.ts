@@ -345,4 +345,356 @@ endmodule
       ],
     },
   },
+  {
+    id: 'real-ws2812-bit',
+    chapter: 'real',
+    title: t('WS2812: бит из ширины импульса'),
+    minutes: 10,
+    theory: [
+      {
+        title: t('Светодиод на одной линии'),
+        md: t(
+          'На плате Tang Nano 20K есть умный светодиод WS2812: он подключён к контакту 79 и принимает цвет по единственному проводу. Нет ни тактового сигнала, ни адреса — значение бита кодируется только шириной импульса. Короткий высокий импульс — это 0, длинный — 1.',
+        ),
+        code: t(
+          '0: высокий 0,4 мкс, низкий 0,85 мкс\n1: высокий 0,8 мкс, низкий 0,45 мкс\nвесь бит: около 1,25 мкс',
+        ),
+      },
+      {
+        title: t('Время в тактах'),
+        md: t(
+          'Такт платы — 27 МГц, то есть около 37 нс. Значит бит длится около 34 тактов: нулю отдают 11 тактов высокого уровня, единице — 22. Счётчик считает от 0 до 33, и пока его значение меньше порога, линия высокая. Порог выбирают по значению бита: 11 для нуля, 22 для единицы.',
+        ),
+        code: "assign data = bit_in ?\n    (count < 6'd22) :\n    (count < 6'd11);",
+      },
+    ],
+    quiz: {
+      question: t('Как линия WS2812 отличает 1 от 0?'),
+      options: [
+        t('Шириной высокого импульса: у единицы он длиннее'),
+        t('Уровнем напряжения: у единицы он выше'),
+        t('Отдельным проводом для единиц'),
+      ],
+      answer: 0,
+      explain: t(
+        'Провод один, уровни одинаковые. Различается только время высокого уровня внутри бита.',
+      ),
+      feedback: {
+        1: t('Уровни одинаковы — 0 и 3,3 В. Что тогда различается между нулём и единицей?'),
+        2: t('Провод у светодиода один. Информацию несёт время.'),
+      },
+    },
+    practice: {
+      text: t(
+        'Допиши счётчик count (сброс обнуляет, после 33 снова 0, иначе +1) и сформируй data: при bit_in = 1 высокий уровень 22 такта, при bit_in = 0 — 11 тактов от начала бита.',
+      ),
+      starter: `// Урок: бит для WS2812
+module top (
+    input wire clk,
+    input wire reset,
+    input wire bit_in,
+    output wire data
+);
+    reg [5:0] count;
+    always @(posedge clk) begin
+        if (reset) count <= 0;
+        // TODO: считай от 0 до 33 по кругу
+    end
+    // TODO: ширина импульса по bit_in
+    assign data = 1'b0;
+endmodule
+`,
+      solution: `// Урок: бит для WS2812
+module top (
+    input wire clk,
+    input wire reset,
+    input wire bit_in,
+    output wire data
+);
+    reg [5:0] count;
+    always @(posedge clk) begin
+        if (reset) count <= 0;
+        else if (count == 33) count <= 0;
+        else count <= count + 1;
+    end
+    assign data = bit_in ? (count < 22) :
+                           (count < 11);
+endmodule
+`,
+      output: 'data',
+      config: {
+        clock: 'clk',
+        reset: 'reset',
+        resetCycles: 1,
+        periodNs: 10,
+        cycles: 72,
+        inputs: { bit_in: '1' },
+        stimuli: [{ cycle: 36, inputs: { bit_in: '0' } }],
+      },
+      cases: [
+        { title: t('Единица: импульс начался'), cycle: 5, inputs: {}, expected: '1' },
+        { title: t('Единица: ещё высокий, 22-й такт'), cycle: 21, inputs: {}, expected: '1' },
+        { title: t('Единица: высокий кончился'), cycle: 22, inputs: {}, expected: '0' },
+        { title: t('Единица: низкий до конца бита'), cycle: 33, inputs: {}, expected: '0' },
+        { title: t('Новый бит начался'), cycle: 34, inputs: {}, expected: '1' },
+        {
+          title: t('Ноль: ещё высокий, 11-й такт'),
+          cycle: 44,
+          inputs: { bit_in: '0' },
+          expected: '1',
+        },
+        { title: t('Ноль: высокий кончился'), cycle: 45, inputs: { bit_in: '0' }, expected: '0' },
+        {
+          title: t('Ноль: низкий до конца бита'),
+          cycle: 67,
+          inputs: { bit_in: '0' },
+          expected: '0',
+        },
+      ],
+      hints: [
+        t('Счётчик должен сбрасываться в 0 после значения 33, иначе прибавлять единицу.'),
+        t('Высокий уровень — пока count меньше порога: 22 для единицы, 11 для нуля.'),
+        "assign data = bit_in ? (count < 6'd22) : (count < 6'd11);",
+      ],
+    },
+  },
+  {
+    id: 'real-uart-send',
+    chapter: 'real',
+    title: t('UART: передать байт по одному проводу'),
+    minutes: 12,
+    theory: [
+      {
+        title: t('Кадр из десяти бит'),
+        md: t(
+          'UART передаёт байт по линии `tx`, которую подключают к контакту 69 (на плате она идёт в USB-мост). В покое линия высокая. Передача начинается стартовым битом 0, потом идут 8 бит данных, младший первым, и кончается стоповым битом 1. Всего десять бит, у каждого одна и та же длительность.',
+        ),
+        code: t('покой: 1\nстарт: 0\nданные: D0 D1 … D7\nстоп: 1'),
+      },
+      {
+        title: t('Сдвиг по таймеру'),
+        md: t(
+          'Кадр собирают в десятибитный регистр `{1, данные, 0}` и сдвигают вправо раз в длительность бита; на линию выдают младший бит. На плате бит длится 234 такта (115200 бод). В уроке берём 4 такта, чтобы кадр было видно целиком; логика остаётся той же.',
+        ),
+        code: "frame <= {1'b1, data, 1'b0};\n...\nframe <= {1'b1, frame[9:1]};\nassign tx = busy ? frame[0] : 1'b1;",
+      },
+    ],
+    quiz: {
+      question: t('Какой бит байта UART отправляет первым после стартового?'),
+      options: [t('Младший, D0'), t('Старший, D7'), t('Стоповый бит')],
+      answer: 0,
+      explain: t('UART передаёт данные младшим битом вперёд: D0, затем D1 и так до D7.'),
+      feedback: {
+        1: t('Со старшего начинают в других протоколах. У UART порядок обратный.'),
+        2: t('Стоп завершает кадр. После старта идут данные.'),
+      },
+    },
+    practice: {
+      text: t(
+        'Передатчик почти готов: по send он загружает кадр и ставит busy. Допиши сдвиг: раз в 4 такта кадр сдвигается вправо (старшие разряды заполняются единицами), после десятого бита busy сбрасывается.',
+      ),
+      starter: `// Урок: передатчик UART
+module top (
+    input wire clk,
+    input wire reset,
+    input wire send,
+    input wire [7:0] data,
+    output wire tx
+);
+    reg busy;
+    reg [1:0] tick;
+    reg [3:0] n;
+    reg [9:0] frame;
+    always @(posedge clk) begin
+        if (reset) begin
+            busy <= 0; tick <= 0; n <= 0;
+            frame <= 10'h3FF;
+        end else if (!busy) begin
+            if (send) begin
+                frame <= {1'b1,data,1'b0};
+                busy <= 1; tick <= 0;
+                n <= 0;
+            end
+        end
+        // TODO: пока busy, сдвигай кадр раз в 4 такта
+    end
+    assign tx = busy ? frame[0] : 1'b1;
+endmodule
+`,
+      solution: `// Урок: передатчик UART
+module top (
+    input wire clk,
+    input wire reset,
+    input wire send,
+    input wire [7:0] data,
+    output wire tx
+);
+    reg busy;
+    reg [1:0] tick;
+    reg [3:0] n;
+    reg [9:0] frame;
+    always @(posedge clk) begin
+        if (reset) begin
+            busy <= 0; tick <= 0; n <= 0;
+            frame <= 10'h3FF;
+        end else if (!busy) begin
+            if (send) begin
+                frame <= {1'b1,data,1'b0};
+                busy <= 1; tick <= 0;
+                n <= 0;
+            end
+        end else if (tick == 2'd3) begin
+            tick <= 0;
+            frame <= {1'b1, frame[9:1]};
+            if (n == 9) busy <= 0;
+            else n <= n + 1;
+        end else tick <= tick + 1;
+    end
+    assign tx = busy ? frame[0] : 1'b1;
+endmodule
+`,
+      output: 'tx',
+      config: {
+        clock: 'clk',
+        reset: 'reset',
+        resetCycles: 1,
+        periodNs: 10,
+        cycles: 60,
+        inputs: { send: '0', data: '165' },
+        stimuli: [
+          { cycle: 3, inputs: { send: '1' } },
+          { cycle: 4, inputs: { send: '0' } },
+        ],
+      },
+      cases: [
+        { title: t('Покой: линия высокая'), cycle: 2, inputs: {}, expected: '1' },
+        { title: t('Стартовый бит'), cycle: 4, inputs: {}, expected: '0' },
+        { title: t('D0 = 1'), cycle: 8, inputs: {}, expected: '1' },
+        { title: t('D1 = 0'), cycle: 12, inputs: {}, expected: '0' },
+        { title: t('D2 = 1'), cycle: 16, inputs: {}, expected: '1' },
+        { title: t('D3 = 0'), cycle: 20, inputs: {}, expected: '0' },
+        { title: t('D4 = 0'), cycle: 24, inputs: {}, expected: '0' },
+        { title: t('D5 = 1'), cycle: 28, inputs: {}, expected: '1' },
+        { title: t('D6 = 0'), cycle: 32, inputs: {}, expected: '0' },
+        { title: t('D7 = 1'), cycle: 36, inputs: {}, expected: '1' },
+        { title: t('Стоповый бит'), cycle: 40, inputs: {}, expected: '1' },
+        { title: t('После кадра линия высокая'), cycle: 50, inputs: {}, expected: '1' },
+      ],
+      hints: [
+        t('Пока busy равен 1, считай tick; когда он дошёл до 3, сдвигай кадр вправо.'),
+        t(
+          "Сдвиг вправо с единицей слева: frame <= {1'b1, frame[9:1]}; после десятого бита busy <= 0.",
+        ),
+        "else if (tick == 2'd3) begin tick <= 0; frame <= {1'b1, frame[9:1]}; if (n == 9) busy <= 0; else n <= n + 1; end else tick <= tick + 1;",
+      ],
+    },
+  },
+  {
+    id: 'real-capstone-build',
+    chapter: 'real',
+    title: t('Итог, шаг 2–4: код, выводы, прошивка'),
+    minutes: 14,
+    theory: [
+      {
+        title: t('Кнопка требует синхронизатора'),
+        md: t(
+          'Кнопку нажимают в любой момент, а схема читает её только на фронте такта. Если сигнал изменится рядом с фронтом, триггер может «растеряться» и выдать мусор. Поэтому внешний вход пропускают через два триггера подряд: первый ловит сигнал, второй отдаёт его уже спокойным. Светодиод на плате горит при нуле, поэтому выход инвертируют.',
+        ),
+        code: 'always @(posedge clk) begin\n    s1 <= btn;\n    s2 <= s1;\nend\nassign led_n = ~s2;',
+      },
+      {
+        title: t('Контакты и прошивка'),
+        md: t(
+          'Когда код проверен, остаются два шага. В файле выводов каждому порту дают контакт платы: `clk` — 4, `btn` — 87 (кнопка S2), `led_n` — 15 (светодиод LED0). Потом проект собирают: синтез, размещение, трассировка и создание файла прошивки. Прошивку записывают в плату по USB — и светодиод отвечает на нажатие.',
+        ),
+        code: t('IO_LOC "clk" 4;\nIO_LOC "btn" 87;\nIO_LOC "led_n" 15;'),
+      },
+    ],
+    quiz: {
+      question: t('Зачем кнопку пропускают через два триггера подряд?'),
+      options: [
+        t('Чтобы нестабильный сигнал успел успокоиться до того, как его прочтёт схема'),
+        t('Чтобы светодиод горел вдвое ярче'),
+        t('Чтобы кнопка работала без контакта на плате'),
+      ],
+      answer: 0,
+      explain: t(
+        'Внешний сигнал не связан с тактом. Два триггера дают первому время «разобраться», и дальше схема читает уверенный уровень.',
+      ),
+      feedback: {
+        1: t('Яркость от триггеров не зависит. Что они делают с сигналом: держат или усиливают?'),
+        2: t('Контакт нужен всегда: без него сигнал не попадёт в плату.'),
+      },
+    },
+    practice: {
+      text: t(
+        'Допиши синхронизатор: s1 берёт btn, s2 берёт s1; сброс обнуляет оба. Светодиод горит при нуле, поэтому led_n — это инвертированный s2.',
+      ),
+      starter: `// Итог: кнопка и светодиод на плате
+module top (
+    input wire clk,
+    input wire reset,
+    input wire btn,
+    output wire led_n
+);
+    reg s1, s2;
+    always @(posedge clk) begin
+        if (reset) begin
+            s1 <= 0;
+            s2 <= 0;
+        end
+        // TODO: передай btn через два триггера
+    end
+    // TODO: светодиод горит при нуле
+    assign led_n = 1'b1;
+endmodule
+`,
+      solution: `// Итог: кнопка и светодиод на плате
+module top (
+    input wire clk,
+    input wire reset,
+    input wire btn,
+    output wire led_n
+);
+    reg s1, s2;
+    always @(posedge clk) begin
+        if (reset) begin
+            s1 <= 0;
+            s2 <= 0;
+        end else begin
+            s1 <= btn;
+            s2 <= s1;
+        end
+    end
+    assign led_n = ~s2;
+endmodule
+`,
+      output: 'led_n',
+      config: {
+        clock: 'clk',
+        reset: 'reset',
+        resetCycles: 1,
+        periodNs: 10,
+        cycles: 14,
+        inputs: { btn: '0' },
+        stimuli: [
+          { cycle: 3, inputs: { btn: '1' } },
+          { cycle: 8, inputs: { btn: '0' } },
+        ],
+      },
+      cases: [
+        { title: t('Не нажато: светодиод погашен'), cycle: 2, inputs: {}, expected: '1' },
+        { title: t('Кнопка нажата: ещё один такт задержки'), cycle: 3, inputs: {}, expected: '1' },
+        { title: t('Светодиод загорелся'), cycle: 4, inputs: {}, expected: '0' },
+        { title: t('Держим нажатой: горит'), cycle: 7, inputs: {}, expected: '0' },
+        { title: t('Кнопка отпущена: задержка'), cycle: 8, inputs: {}, expected: '0' },
+        { title: t('Светодиод погас'), cycle: 9, inputs: {}, expected: '1' },
+      ],
+      hints: [
+        t('В ветке else за сбросом на каждом такте s1 берёт btn, а s2 берёт s1.'),
+        t('Светодиод горит при нуле, значит, выход — это s2 с обратным знаком.'),
+        'else begin s1 <= btn; s2 <= s1; end   assign led_n = ~s2;',
+      ],
+    },
+  },
 ];

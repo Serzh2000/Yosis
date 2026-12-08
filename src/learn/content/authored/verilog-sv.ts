@@ -1556,4 +1556,401 @@ endmodule
       ],
     },
   },
+  {
+    id: 'sv-parameter',
+    chapter: 'sv',
+    title: t('Параметры: один модуль, разные пороги'),
+    minutes: 9,
+    theory: [
+      {
+        title: t('Модуль с настройкой'),
+        md: t(
+          '`parameter` — число, которое задают при установке модуля, а не внутри него. Один и тот же компаратор можно поставить дважды с разными порогами: схема размножается по числу установок, а текст модуля остаётся один. Параметры задают в `#( … )` перед именем порта.',
+        ),
+        code: 'module over #(\n    parameter int LIMIT = 5\n) (\n    input logic [3:0] v,\n    output logic hit\n);\n    assign hit = (v >= LIMIT);\nendmodule',
+      },
+      {
+        title: t('Как переопределить'),
+        md: t(
+          'При установке значение называют по имени: `over #(.LIMIT(9)) u (...)`. Без `#( … )` берётся число по умолчанию. Параметр известен при сборке, поэтому в плате он превращается в обычную константу — никакого «параметра» внутри кристалла нет.',
+        ),
+        code: 'over #(.LIMIT(9)) high_check (\n    .v(v),\n    .hit(high)\n);',
+      },
+    ],
+    quiz: {
+      question: t('Где параметр LIMIT становится числом?'),
+      options: [
+        t('При сборке: в плате остаётся готовая константа'),
+        t('Во время работы: плата читает LIMIT из памяти'),
+        t('Его меняет кнопка на плате'),
+      ],
+      answer: 0,
+      explain: t(
+        'Параметр известен синтезатору заранее, поэтому он подставляется в схему как обычное число.',
+      ),
+      feedback: {
+        1: t(
+          'Параметр не хранится в памяти. Откуда синтезатор берёт число — до работы или во время?',
+        ),
+        2: t('Кнопка меняет вход, а не параметр. Параметр задают в тексте.'),
+      },
+    },
+    practice: {
+      text: t(
+        'Модуль over уже готов. Поставь его дважды: low с порогом по умолчанию (5) и high с порогом 12. Выходы выдай как {high, low}.',
+      ),
+      starter: `// Урок: модуль с параметром
+module over #(
+    parameter int LIMIT = 5
+) (
+    input logic [3:0] v,
+    output logic hit
+);
+    assign hit = (v >= LIMIT);
+endmodule
+
+module top (
+    input logic [3:0] v,
+    output logic [1:0] level
+);
+    logic low, high;
+    // TODO: поставь over два раза
+    assign level = {high, low};
+endmodule
+`,
+      solution: `// Урок: модуль с параметром
+module over #(
+    parameter int LIMIT = 5
+) (
+    input logic [3:0] v,
+    output logic hit
+);
+    assign hit = (v >= LIMIT);
+endmodule
+
+module top (
+    input logic [3:0] v,
+    output logic [1:0] level
+);
+    logic low, high;
+    over low_check (.v(v), .hit(low));
+    over #(.LIMIT(12)) high_check (
+        .v(v), .hit(high)
+    );
+    assign level = {high, low};
+endmodule
+`,
+      output: 'level',
+      cases: comb([
+        [{ v: '0100' }, '00'],
+        [{ v: '0101' }, '01'],
+        [{ v: '1011' }, '01'],
+        [{ v: '1100' }, '11'],
+        [{ v: '1111' }, '11'],
+      ]),
+      hints: [
+        t('Установка модуля: over имя (.v(v), .hit(выход));'),
+        t('Второй раз задай порог: over #(.LIMIT(12)) имя (...);'),
+        'over low_check (.v(v), .hit(low)); over #(.LIMIT(12)) high_check (.v(v), .hit(high));',
+      ],
+    },
+  },
+  {
+    id: 'sv-enum-fsm',
+    chapter: 'sv',
+    title: t('Автомат на enum: замок с двумя нажатиями'),
+    minutes: 10,
+    theory: [
+      {
+        title: t('Два блока: следующее и текущее'),
+        md: t(
+          'Автомат удобно писать двумя блоками. `always_comb` решает, каким будет следующее состояние (`next`), а `always_ff` на фронте такта кладёт его в `state`. Имена состояний задаёт `typedef enum`, поэтому в `case` читаются слова, а не числа.',
+        ),
+        code: 'typedef enum logic [1:0] {\n    LOCKED, HALF, OPEN\n} state_t;\nstate_t state, next;\n\nalways_comb begin\n    next = state;\n    unique case (state)\n        LOCKED: if (btn) next = HALF;\n        HALF:   if (btn) next = OPEN;\n        OPEN:   if (btn) next = LOCKED;\n        default: next = LOCKED;\n    endcase\nend',
+      },
+      {
+        title: t('Сначала next = state'),
+        md: t(
+          'Первая строка `next = state;` — значение по умолчанию: без нажатия автомат стоит на месте. Без неё в `always_comb` появились бы ветки без присваивания, и синтезатор поставил бы защёлку. Регистр с общим сбросом остаётся в одном маленьком `always_ff`.',
+        ),
+        code: 'always_ff @(posedge clk) begin\n    if (reset) state <= LOCKED;\n    else       state <= next;\nend\n\nassign led = (state == OPEN);',
+      },
+    ],
+    quiz: {
+      question: t('Зачем в always_comb первой строкой писать next = state?'),
+      options: [
+        t('Чтобы без нажатия автомат оставался на месте и не появилась защёлка'),
+        t('Чтобы автомат сбрасывался в начальное состояние'),
+        t('Чтобы состояние менялось на каждом такте'),
+      ],
+      answer: 0,
+      explain: t(
+        'Значение по умолчанию закрывает все ветки case. Тогда next определён всегда и защёлка не нужна.',
+      ),
+      feedback: {
+        1: t('Сброс стоит в always_ff с reset. Что делает next = state — меняет или удерживает?'),
+        2: t(
+          'Смена состояния происходит только по нажатию. Строка next = state её как раз не вызывает.',
+        ),
+      },
+    },
+    practice: {
+      text: t(
+        'Замок открывается двумя нажатиями кнопки: LOCKED → HALF → OPEN. Третье нажатие закрывает его снова. led горит, пока замок OPEN. Допиши переходы.',
+      ),
+      starter: `// Урок: замок с двумя нажатиями
+module top (
+    input logic clk,
+    input logic reset,
+    input logic btn,
+    output logic led
+);
+    typedef enum logic [1:0] {
+        LOCKED, HALF, OPEN
+    } state_t;
+    state_t state, next;
+
+    always_comb begin
+        next = state;
+        // TODO: переходы по нажатию btn
+    end
+
+    always_ff @(posedge clk) begin
+        if (reset) state <= LOCKED;
+        else       state <= next;
+    end
+
+    assign led = (state == OPEN);
+endmodule
+`,
+      solution: `// Урок: замок с двумя нажатиями
+module top (
+    input logic clk,
+    input logic reset,
+    input logic btn,
+    output logic led
+);
+    typedef enum logic [1:0] {
+        LOCKED, HALF, OPEN
+    } state_t;
+    state_t state, next;
+
+    always_comb begin
+        next = state;
+        unique case (state)
+            LOCKED: if (btn) next = HALF;
+            HALF: if (btn) next = OPEN;
+            OPEN: if (btn) next = LOCKED;
+            default: next = LOCKED;
+        endcase
+    end
+
+    always_ff @(posedge clk) begin
+        if (reset) state <= LOCKED;
+        else       state <= next;
+    end
+
+    assign led = (state == OPEN);
+endmodule
+`,
+      output: 'led',
+      config: {
+        clock: 'clk',
+        reset: 'reset',
+        resetCycles: 1,
+        periodNs: 10,
+        cycles: 14,
+        inputs: { btn: '0' },
+        stimuli: [
+          { cycle: 3, inputs: { btn: '1' } },
+          { cycle: 4, inputs: { btn: '0' } },
+          { cycle: 6, inputs: { btn: '1' } },
+          { cycle: 7, inputs: { btn: '0' } },
+          { cycle: 10, inputs: { btn: '1' } },
+          { cycle: 11, inputs: { btn: '0' } },
+        ],
+      },
+      cases: [
+        { title: t('После сброса замок закрыт'), cycle: 2, inputs: {}, expected: '0' },
+        { title: t('Одно нажатие: ещё закрыт'), cycle: 5, inputs: {}, expected: '0' },
+        { title: t('Второе нажатие: открыт'), cycle: 8, inputs: {}, expected: '1' },
+        { title: t('Без нажатия остаётся открытым'), cycle: 9, inputs: {}, expected: '1' },
+        { title: t('Третье нажатие: закрыт'), cycle: 12, inputs: {}, expected: '0' },
+      ],
+      hints: [
+        t('В каждой ветке case проверь btn и задай next для следующего состояния.'),
+        t('LOCKED идёт в HALF, HALF — в OPEN, OPEN возвращается в LOCKED.'),
+        'LOCKED: if (btn) next = HALF; HALF: if (btn) next = OPEN; OPEN: if (btn) next = LOCKED;',
+      ],
+    },
+  },
+  {
+    id: 'sv-assert',
+    chapter: 'sv',
+    title: t('Утверждения: проверка вместо глаз'),
+    minutes: 8,
+    theory: [
+      {
+        title: t('Что утверждение говорит о схеме'),
+        md: t(
+          '`assert` — это строка, которая должна быть истинной всегда. Её пишут в испытательном стенде, а не в плате: синтезатор её не строит. Вместо того чтобы смотреть на волны, стенд сам кричит, когда правило нарушено.',
+        ),
+        code: t(
+          '// стенд, не плата\nalways @(posedge clk)\n    assert (!(red && green))\n        else $error("оба сразу");',
+        ),
+      },
+      {
+        title: t('То же правило в схеме'),
+        md: t(
+          'Правило можно записать и обычной логикой — выходом `bad`, который равен 1, когда правило нарушено. Такой «сторож» строится в плате и годится для светодиода тревоги. Хорошее правило короткое: «никогда оба сразу», «после запроса всегда ответ».',
+        ),
+        code: 'assign bad = red && green;',
+      },
+    ],
+    quiz: {
+      question: t('Строит ли синтезатор строку assert из испытательного стенда?'),
+      options: [
+        t('Нет: она только проверяет симуляцию и не попадает в плату'),
+        t('Да: она становится светодиодом тревоги'),
+        t('Да, но только если есть clk'),
+      ],
+      answer: 0,
+      explain: t(
+        'assert — инструмент проверки. Чтобы получить тревогу на плате, правило пишут обычной логикой.',
+      ),
+      feedback: {
+        1: t('Светодиод тревоги нужно описать логикой самому. Что строит синтезатор из assert?'),
+        2: t('Наличие clk не делает утверждение схемой. Это проверка для симуляции.'),
+      },
+    },
+    practice: {
+      text: t(
+        'Светофор не должен включать зелёный вместе с красным или жёлтым. Сделай сторожа: bad равен 1, когда зелёный горит вместе с любым другим цветом.',
+      ),
+      starter: `// Урок: сторож правила светофора
+module top (
+    input logic red,
+    input logic yellow,
+    input logic green,
+    output logic bad
+);
+    // TODO: bad = 1 при нарушении
+    assign bad = 1'b0;
+endmodule
+`,
+      solution: `// Урок: сторож правила светофора
+module top (
+    input logic red,
+    input logic yellow,
+    input logic green,
+    output logic bad
+);
+    assign bad = green & (red | yellow);
+endmodule
+`,
+      output: 'bad',
+      cases: comb([
+        [{ red: '1', yellow: '0', green: '0' }, '0'],
+        [{ red: '0', yellow: '1', green: '0' }, '0'],
+        [{ red: '0', yellow: '0', green: '1' }, '0'],
+        [{ red: '1', yellow: '0', green: '1' }, '1'],
+        [{ red: '0', yellow: '1', green: '1' }, '1'],
+        [{ red: '1', yellow: '1', green: '1' }, '1'],
+      ]),
+      hints: [
+        t('Нарушение — это зелёный вместе с красным или жёлтым.'),
+        t('Сначала собери «красный или жёлтый», потом добавь «и зелёный».'),
+        'assign bad = green & (red | yellow);',
+      ],
+    },
+  },
+  {
+    id: 'sv-from-schematic',
+    chapter: 'sv',
+    title: t('Из схемы в код: правим вручную'),
+    minutes: 9,
+    theory: [
+      {
+        title: t('Схема уже записана кодом'),
+        md: t(
+          'Всё, что ты нарисовал в конструкторе, Логра записывает текстом: каждый блок становится строкой `assign`, а провод между блоками — именем. Этот текст можно открыть на вкладке «Код» и править руками; схема и код описывают одно устройство, поэтому правка в коде меняет и схему.',
+        ),
+        code: 'assign t1 = ~(a & b);\nassign t2 = a | b;\nassign t3 = t1 & t2;\nassign y = t3;',
+      },
+      {
+        title: t('Правка вместо перерисовки'),
+        md: t(
+          'Чтобы добавить вход, не нужно рисовать заново: достаточно дописать операцию в нужной строке. Цепочка из трёх блоков выше — это «исключающее ИЛИ» двух входов. Чтобы получить нечётность трёх входов, берут её результат и снова складывают по модулю 2 с третьим входом знаком `^`.',
+        ),
+        code: 'assign y = t3 ^ c;',
+      },
+    ],
+    quiz: {
+      question: t('Что произойдёт со схемой, если вручную поменять строку assign в коде?'),
+      options: [
+        t('Схема изменится: код и схема описывают одно и то же устройство'),
+        t('Ничего: схема хранится отдельно от кода'),
+        t('Проект перестанет собираться'),
+      ],
+      answer: 0,
+      explain: t(
+        'Код — это запись схемы словами. Новая строка даёт новое устройство, и синтезатор строит его заново.',
+      ),
+      feedback: {
+        1: t('Схема строится из кода. Откуда синтезатор берёт описание устройства?'),
+        2: t('Правильная строка собирается как обычно. Ломает проект только ошибка в синтаксисе.'),
+      },
+    },
+    practice: {
+      text: t(
+        'Ниже схема из двух входов, записанная кодом: это «исключающее ИЛИ» a и b. Добавь вход c так, чтобы y был 1 при нечётном числе единиц среди a, b, c.',
+      ),
+      starter: `// Урок: правка кода из схемы
+module top (
+    input logic a,
+    input logic b,
+    input logic c,
+    output logic y
+);
+    // так Логра записала схему
+    logic t1, t2, t3;
+    assign t1 = ~(a & b);
+    assign t2 = a | b;
+    assign t3 = t1 & t2;
+    // TODO: учти вход c
+    assign y = t3;
+endmodule
+`,
+      solution: `// Урок: правка кода из схемы
+module top (
+    input logic a,
+    input logic b,
+    input logic c,
+    output logic y
+);
+    // так Логра записала схему
+    logic t1, t2, t3;
+    assign t1 = ~(a & b);
+    assign t2 = a | b;
+    assign t3 = t1 & t2;
+    // вход c учтён
+    assign y = t3 ^ c;
+endmodule
+`,
+      output: 'y',
+      cases: comb([
+        [{ a: '0', b: '0', c: '0' }, '0'],
+        [{ a: '1', b: '0', c: '0' }, '1'],
+        [{ a: '1', b: '1', c: '0' }, '0'],
+        [{ a: '0', b: '0', c: '1' }, '1'],
+        [{ a: '1', b: '0', c: '1' }, '0'],
+        [{ a: '1', b: '1', c: '1' }, '1'],
+      ]),
+      hints: [
+        t('Цепочка t1, t2, t3 уже даёт нечётность a и b. Её не нужно переписывать.'),
+        t('Результат t3 нужно ещё раз сложить по модулю 2 с входом c.'),
+        'assign y = t3 ^ c;',
+      ],
+    },
+  },
 ];

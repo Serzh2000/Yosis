@@ -119,14 +119,33 @@ function chaptersFrom(chapters: ChapterInfo[], entries: Entry[]): ChapterDef[] {
     .filter((chapter) => chapter.lessons.length > 0);
 }
 
+/** A bench lesson that names `before` moves to stand in front of that lesson. */
+function placeBenchLessons(entries: Entry[], benches: BenchLessonSpec[]): Entry[] {
+  const placed = [...entries];
+  for (const spec of benches) {
+    if (!spec.before) continue;
+    const from = placed.findIndex((entry) => entry.lesson.id === spec.id);
+    const [moved] = placed.splice(from, 1);
+    const to = placed.findIndex((entry) => entry.lesson.id === spec.before);
+    placed.splice(to < 0 ? placed.length : to, 0, moved!);
+  }
+  return placed;
+}
+
 export const authoredVerilogChapters = (): ChapterDef[] =>
-  chaptersFrom(verilogChapters, [
-    ...verilogSpecs.map((spec) => ({
-      chapter: spec.chapter,
-      lesson: verilogLesson(spec, svTwins[spec.id]),
-    })),
-    ...verilogBenchSpecs.map((spec) => ({ chapter: spec.chapter, lesson: benchLesson(spec) })),
-  ]);
+  chaptersFrom(
+    verilogChapters,
+    placeBenchLessons(
+      [
+        ...verilogSpecs.map((spec) => ({
+          chapter: spec.chapter,
+          lesson: verilogLesson(spec, svTwins[spec.id]),
+        })),
+        ...verilogBenchSpecs.map((spec) => ({ chapter: spec.chapter, lesson: benchLesson(spec) })),
+      ],
+      verilogBenchSpecs,
+    ),
+  );
 
 export const authoredSchematicChapters = (): ChapterDef[] =>
   chaptersFrom(schematicChapters, [

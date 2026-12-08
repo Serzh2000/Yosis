@@ -155,6 +155,8 @@ export interface BenchStep {
   pins?: string[];
 }
 export interface BenchLessonSpec extends LessonBase {
+  /** Stand directly before the lesson with this id of the same chapter; by default after them. */
+  before?: string;
   /** Parts the shelf offers on the page. */
   parts: { part: string; count: number }[];
   steps: BenchStep[];
