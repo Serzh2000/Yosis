@@ -2,10 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('manual sensor settings survive temporary tools and can be undone', async ({ page }) => {
   await page.goto('/?tab=virtual');
-  const dialog = page.getByRole('dialog', { name: 'Проекты' });
   const lab = page.getByRole('region', { name: 'Лаборатория' }).last();
-  await expect(dialog.or(lab).first()).toBeVisible({ timeout: 20000 });
-  if (await dialog.isVisible()) await page.keyboard.press('Escape');
   const card = lab.getByRole('region', { name: 'Выбранное' });
   await lab.getByRole('button', { name: /^Датчики\s+\d+$/ }).click();
   await lab
@@ -41,8 +38,8 @@ test('manual sensor settings survive temporary tools and can be undone', async (
 
 test('the light sensor and MCP3008 example opens as a runnable bench', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Готовые примеры', exact: true }).click();
   const projects = page.getByRole('dialog', { name: 'Проекты' });
-  await projects.getByRole('button', { name: /^На основе примера/ }).click();
   await projects.getByRole('button', { name: /^Все уровни/ }).click();
   const exampleTitle = 'Датчик освещённости: напряжение через АЦП MCP3008';
   await projects.getByLabel('Найти пример').fill(exampleTitle);

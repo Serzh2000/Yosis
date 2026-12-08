@@ -740,9 +740,11 @@
     min-width: 0;
     max-width: 100%;
   }
+  /* A button keeps its label and wraps to its own line rather than clip. */
   .chip-workspace .physical-controls .button {
-    flex: 1;
+    flex: 1 1 auto;
     justify-content: center;
+    min-width: max-content;
   }
   .chip-workspace .physical-resources {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -764,9 +766,6 @@
   .chip-workspace .chip-sidebar {
     display: flex;
     flex-direction: column;
-  }
-  .chip-workspace .physical-controls .button {
-    flex-basis: calc(50% - 7px);
   }
   .chip-workspace .physical-card-title > .physical-muted {
     margin-left: 0;

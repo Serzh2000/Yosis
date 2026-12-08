@@ -74,6 +74,16 @@
   margin: 0;
   text-align: center;
 }
+/* Said only when building the scene takes a while: the page stays responsive meanwhile. */
+.bench-wait {
+  position: absolute;
+  inset: 40% 10% auto;
+  margin: 0;
+  text-align: center;
+  color: var(--bench-ink);
+  font-size: 13px;
+  pointer-events: none;
+}
 .bench-viewbar {
   position: absolute;
   right: 12px;
@@ -175,10 +185,23 @@
     min-height: 44px;
   }
 }
-@media (max-width: 400px) {
-  .bench-tools-button span {
+/* On phones the tools and the view bar share the top row: the label goes before the two can meet. */
+@media (max-width: 460px) {
+  .lab-columns:not(.scene-only) .bench-tools-button span {
     display: none;
   }
+}
+/* A narrow phone cannot hold both in one row: the tools drop under the view bar. */
+@media (max-width: 349px) {
+  .lab-columns:not(.scene-only) .bench-tools {
+    top: 70px;
+    bottom: auto;
+  }
+}
+/* In a lesson the step card lies over the top-left corner of the bench. */
+.lab-columns.scene-only .bench-hint {
+  left: auto;
+  right: 12px;
 }
 .bench-tooltip {
   position: absolute;

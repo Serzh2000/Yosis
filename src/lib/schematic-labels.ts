@@ -1,4 +1,4 @@
-import { t } from './i18n';
+import { bitsLabel, t } from './i18n';
 import type { Bit } from '../../shared/types';
 import type { GraphEdge, GraphNode, GraphPort } from './netlist';
 
@@ -93,7 +93,7 @@ export function getBusTapAnnotation(
   const label = [from?.label, to?.label].filter(Boolean).join(' → ');
   return {
     label,
-    description: `${label} · ${t('{count} бит.', { count: edge.width })} ${t('Подпись указывает разряды этой ветви в общей шине.')} ${from?.aliases || to?.aliases ? t('Повторяющиеся позиции содержат один и тот же сигнал.') : t('Остальные разряды шины подключаются отдельными ветвями.')}`,
+    description: `${label} · ${bitsLabel(edge.width) + '.'} ${t('Подпись указывает разряды этой ветви в общей шине.')} ${from?.aliases || to?.aliases ? t('Повторяющиеся позиции содержат один и тот же сигнал.') : t('Остальные разряды шины подключаются отдельными ветвями.')}`,
   };
 }
 

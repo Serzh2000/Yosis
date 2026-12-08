@@ -23,9 +23,34 @@
   padding: 8px 14px;
   border-bottom: 1px solid var(--border);
 }
+/* The run controls are one piece: the gold pad and two quiet keys sharing their edges. */
 .lab-run {
   display: flex;
-  gap: 6px;
+}
+.lab-run .button {
+  border-radius: 0;
+}
+.lab-run .button:first-child {
+  border-start-start-radius: var(--radius-control);
+  border-end-start-radius: var(--radius-control);
+}
+.lab-run .button:last-child {
+  border-start-end-radius: var(--radius-control);
+  border-end-end-radius: var(--radius-control);
+}
+.lab-run .button + .button {
+  margin-inline-start: -1px;
+}
+/* On a phone the three keys stand apart as icons (mobile.css), each with its own corners. */
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .lab-run .button,
+  .lab-run .button:first-child,
+  .lab-run .button:last-child {
+    border-radius: var(--radius-control);
+  }
+  .lab-run .button + .button {
+    margin-inline-start: 0;
+  }
 }
 /* The controls come in groups; a hairline, not a gap, says where one ends. */
 .lab-speed,
@@ -45,17 +70,23 @@
   gap: 6px;
 }
 .lab-keys .button {
-  min-width: 36px;
+  min-width: 40px;
   padding-inline: 0;
   justify-content: center;
   font-variant-numeric: tabular-nums;
+}
+/* A key that is held looks like the other things that run: the gold pad. */
+.lab-toolbar .lab-keys .button[aria-pressed='true'] {
+  background: var(--pad);
+  border-color: transparent;
+  color: var(--pad-text);
 }
 .lab-speed select,
 .lab-assign select,
 .lab-terminal select,
 .lab-waves select,
 .lab-pulse select {
-  min-height: 30px;
+  min-height: 34px;
   padding: 3px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -63,6 +94,23 @@
   color: var(--text);
   font: inherit;
   font-size: 13px;
+}
+/* Board time and the sound switch sit at the right end, in one piece. */
+.lab-clock {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.lab-toolbar .icon-button {
+  width: 34px;
+  height: 34px;
+}
+/* The two switches of the columns beside the bench: lit while the column is open. */
+.lab-toolbar .icon-button[aria-pressed='true'],
+.lab-toolbar .icon-button[aria-pressed='true']:enabled:hover {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
 }
 /* Board time and the sound switch sit at the right end, in one piece. */
 .lab-clock {
@@ -115,11 +163,21 @@
     transform: translateY(-4px);
   }
 }
+/* The columns that are open name themselves in data-panels; the bench takes the rest. */
 .lab-columns {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 236px minmax(0, 1fr) 270px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.lab-columns[data-panels~='library'] {
+  grid-template-columns: 236px minmax(0, 1fr);
+}
+.lab-columns[data-panels~='side'] {
+  grid-template-columns: minmax(0, 1fr) 272px;
+}
+.lab-columns[data-panels~='library'][data-panels~='side'] {
+  grid-template-columns: 236px minmax(0, 1fr) 272px;
 }
 /* Library */
 .lab-library {
@@ -1159,14 +1217,14 @@
 .lab-side {
   min-height: 0;
   overflow: auto;
-  padding: 10px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   border-left: 1px solid var(--border);
 }
 .lab-card {
-  padding: 12px 14px;
+  padding: 14px 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
   background: var(--panel);
@@ -1174,8 +1232,9 @@
   line-height: 1.5;
 }
 .lab-card h3 {
-  margin: 0 0 6px;
+  margin: 0 0 10px;
   font-size: 15px;
+  font-weight: 650;
 }
 .lab-card p {
   margin: 0 0 8px;
@@ -1289,10 +1348,36 @@
   text-align: right;
   color: var(--text-soft);
 }
+/* The guide for an empty selection: four steps, each with its own sign, then the keys. */
 .lab-howto {
-  margin: 0 0 8px;
-  padding-left: 18px;
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   color: var(--text-soft);
+}
+.lab-howto li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+}
+.lab-howto li > svg {
+  box-sizing: content-box;
+  margin-block-start: 1px;
+  padding: 6px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.lab-keys-help {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
 }
 .lab-board-uart summary {
   font-size: 14px;
@@ -1309,7 +1394,8 @@
   --lab-part-soft: var(--text-soft);
 }
 @media (max-width: 1100px) {
-  .lab-columns {
+  .lab-columns[data-panels~='library'],
+  .lab-columns[data-panels~='library'][data-panels~='side'] {
     grid-template-columns: 200px minmax(0, 1fr);
   }
   .lab-side {
@@ -1583,10 +1669,13 @@
   list-style: none;
   color: var(--text-soft);
 }
+/* The card's commands: one under another, each as wide as the card, so no label is cut. */
 .lab-card-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: 6px;
+}
+.lab-card-actions .button {
+  width: 100%;
 }
 
 /* Bends pulled out of a wire by hand. */

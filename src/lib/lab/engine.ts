@@ -46,6 +46,10 @@ export class LabSim {
   private probes: LabProbe[] = [];
   private timed: TimedInput[] = [];
   private dirty = true;
+  /** The last tick changed nothing: every tick would be the same until an input or a timer comes. */
+  private resting = false;
+  /** Register outputs that took a new value in the tick being run. */
+  private moved = 0;
   private unstable: 'cycle' | 'budget' | undefined;
   /** Every flip-flop is clocked by the board clock itself and nothing else reads that net. */
   private simple: boolean;
@@ -130,7 +134,7 @@ export class LabSim {
     }
     if (this.values[net] === level) return;
     this.values[net] = level;
-    this.dirty = true;
+    this.touch();
   }
   /**
    * Pull a pad of the design low or push it high from outside; null lets go. The line is the
@@ -146,11 +150,16 @@ export class LabSim {
     let resolved: 0 | 1 = 1;
     for (const value of drivers.values()) if (!value) resolved = 0;
     this.ext[net] = resolved;
-    if (this.triNets.has(net)) this.dirty = true;
+    if (this.triNets.has(net)) this.touch();
     else if (this.values[net] !== resolved) {
       this.values[net] = resolved;
-      this.dirty = true;
+      this.touch();
     }
+  }
+  /** An input took another value: the gates are computed again, and the design may move. */
+  private touch() {
+    this.dirty = true;
+    this.resting = false;
   }
   drivePadAt(cycle: number, net: number, driver: string, level: 0 | 1 | null) {
     this.queue(cycle, () => this.drivePad(net, driver, level));
@@ -220,16 +229,33 @@ export class LabSim {
     return probe.high + (probe.level ? this.cycle - probe.changed : 0);
   }
 
-  /** Run whole clock cycles until the count or the time budget is used up. */
+  /**
+   * Run whole clock cycles until the count or the time budget is used up. A design at rest is
+   * not ticked: after a tick that changed nothing, every tick would be the same until a timed
+   * input comes, so there only time passes.
+   */
   run(cycles: number, budgetMs = Infinity): number {
     const start = performance.now();
     let done = 0;
     while (done < cycles) {
       const chunk = Math.min(256, cycles - done);
+      let still = false;
       for (let i = 0; i < chunk; i++) {
         if (!this.tick()) return done + i;
+        if (this.resting) {
+          done += i + 1;
+          still = true;
+          break;
+        }
       }
-      done += chunk;
+      if (!still) done += chunk;
+      else {
+        const left = cycles - done;
+        const wake = this.timed.length ? Math.max(0, this.timed[0].cycle - this.cycle) : left;
+        const jump = Math.min(wake, left);
+        this.cycle += jump;
+        done += jump;
+      }
       if (performance.now() - start >= budgetMs) break;
     }
     return done;
@@ -242,21 +268,32 @@ export class LabSim {
   }
 
   private tick() {
-    while (this.timed.length && this.timed[0].cycle <= this.cycle) this.timed.shift()!.apply();
+    // A tick that stops halfway leaves the design in no known state.
+    this.resting = false;
+    this.moved = 0;
+    let arrived = false;
+    while (this.timed.length && this.timed[0].cycle <= this.cycle) {
+      arrived = true;
+      this.timed.shift()!.apply();
+    }
     if (this.unstable && !this.dirty) return false;
+    let fired = false;
     if (this.simple) {
       if (this.dirty) {
         this.settle();
-        this.watch();
+        fired = this.watch();
       }
       const { values, dffD, dffQ, next } = this;
       const count = dffQ.length;
       for (let i = 0; i < count; i++) next[i] = values[dffD[i]];
-      for (let i = 0; i < count; i++) values[dffQ[i]] = next[i];
+      for (let i = 0; i < count; i++) {
+        if (next[i] !== values[dffQ[i]]) this.moved++;
+        values[dffQ[i]] = next[i];
+      }
       this.settle();
       if (this.clockNet !== null && this.probes.length) {
         this.values[this.clockNet] = 1;
-        this.watch(this.cycle + 0.5);
+        fired = this.watch(this.cycle + 0.5) || fired;
         this.values[this.clockNet] = 0;
       }
     } else {
@@ -264,14 +301,16 @@ export class LabSim {
       if (this.clockNet !== null) {
         this.values[this.clockNet] = 1;
         const settled = this.settleWithEdges();
-        if (settled) this.watch(this.cycle + 0.5);
+        if (settled) fired = this.watch(this.cycle + 0.5);
         this.values[this.clockNet] = 0;
         if (!settled) return false;
       }
       if (!this.settleWithEdges()) return false;
     }
     this.cycle++;
-    this.watch();
+    const seen = this.watch();
+    // Nothing arrived, moved or was seen to change: the design stands still.
+    this.resting = !arrived && !this.moved && !fired && !seen;
     return true;
   }
 
@@ -300,6 +339,7 @@ export class LabSim {
         next[i] = values[clearNets[i]] ? 0 : values[setNets[i]] ? 1 : rose ? dPrev[i] : 2;
         if (next[i] !== 2 && next[i] !== values[dffQ[i]]) changed++;
       }
+      this.moved += changed;
       if (!changed) {
         this.remember();
         this.unstable = undefined;
@@ -390,13 +430,14 @@ export class LabSim {
       probe.fire = true;
       fired++;
     }
-    if (!fired) return;
+    if (!fired) return false;
     for (let i = 0; i < probes.length; i++) {
       const probe = probes[i];
       if (!probe.fire) continue;
       probe.fire = false;
       probe.listener?.(probe.level, cycle);
     }
+    return true;
   }
 }
 

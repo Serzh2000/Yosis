@@ -16,7 +16,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { partCatalog, partPinNames, lookOf } from '../../../shared/catalog';
 import { PS2_KEY_LAYOUT } from '../../../shared/ps2-layout';
-import { breadboardRows } from '../../../shared/breadboard';
+import { breadboardRails, breadboardRows } from '../../../shared/breadboard';
 import { discreteKinds, hasLeadOffsets, leadOffsets, uprightKinds } from '../../../shared/mount';
 import {
   formatOhm,
@@ -195,34 +195,33 @@ function smdLed(color: string, x: number, y: number, z: number) {
 }
 /** An LED of the Tang Nano 20K, drawn big enough to see and to tell from its neighbours. */
 function tangLed(x: number, y: number, z: number) {
+  const red = '#b60d04';
   const material = own(
     new THREE.MeshStandardMaterial({
-      color: '#e3b45a',
-      roughness: 0.3,
-      emissive: new THREE.Color('#ffb62e'),
+      color: '#1c1212',
+      roughness: 0.65,
+      emissive: red,
       emissiveIntensity: 0,
     }),
   );
   const mesh = new THREE.Group();
-  // A pale pad under every LED shows where it is whether it is lit or not.
-  mesh.add(cylinder(2.1, 0.12, mat('#efe9d6', 0.5), x, y, z, 24));
-  mesh.add(box(2.2, 1, 1.5, material, x, y + 0.12, z));
+  mesh.add(box(2.45, 0.18, 1.8, mat('#56534e', 0.82), x, y, z));
+  mesh.add(box(2.2, 0.85, 1.5, material, x, y + 0.18, z));
   flat(mesh);
-  const halo = glow('#ffb62e', 8);
+  const halo = glow(red, 2.9);
   halo.position.set(x, y + 1.6, z);
-  const halos = halo.material as THREE.SpriteMaterial;
-  // Drawn over the pins around: the six must be countable from every side of the board, lit or not.
-  halos.depthTest = false;
+  halo.visible = false;
+  halo.material.depthTest = false;
   halo.renderOrder = 20;
-  halos.opacity = 0.45;
-  halo.scale.setScalar(3.6);
+  mesh.add(halo);
   return {
     mesh,
-    halo,
     set: (on: number) => {
-      material.emissiveIntensity = on * 1.8;
-      halos.opacity = 0.45 + on * 0.5;
-      halo.scale.setScalar(3.6 + on * 5.4);
+      const level = THREE.MathUtils.clamp(on, 0, 1);
+      material.emissiveIntensity = level * 0.7;
+      halo.visible = level > 0;
+      halo.material.opacity = level * 0.27;
+      halo.scale.setScalar(2.9 + level * 1.3);
     },
   };
 }
@@ -657,7 +656,7 @@ export function buildBoard(layout: BoardLayout, variant?: ModuleVariant): BoardM
     for (let i = 0; i < 6; i++) {
       const led = tangLed(-w + 16.6 + i * 2.7, top, -8);
       tangLeds.push(led);
-      group.add(led.mesh, led.halo);
+      group.add(led.mesh);
     }
     group.add(flat(box(2.4, 0.5, 2.4, mat('#f4f4f0', 0.4), -w + 29.5, top, -2.4)));
     for (const x of [-w + 26.5, -w + 28.1, -w + 29.7]) passive(x, 3, 1.2, '#3b3d3b');
@@ -3186,6 +3185,11 @@ function breadboardModel(layout: PartLayout): Model {
     const holes = layout.pins
       .filter((pin) => (pin.label.startsWith('2') ? 1 : 0) === board)
       .map((pin) => local(pin.label));
+    const rails = breadboardRails.map((row) => {
+      const { x: firstX, z } = local(`${prefix}${row}1`);
+      const { x: lastX } = local(`${prefix}${row}${geometry.columns}`);
+      return { firstX, lastX, z, positive: row === 'P' || row === 'Pb' };
+    });
     const labels = [
       ...Array.from({ length: geometry.columns }, (_, i) => i + 1)
         .filter((column) => column === 1 || column % 5 === 0)
@@ -3198,13 +3202,8 @@ function breadboardModel(layout: PartLayout): Model {
         { text: row, x: 2, z: local(`${prefix}${row}1`).z },
         { text: row, x: width - 2, z: local(`${prefix}${row}1`).z },
       ]),
-      ...(['P', 'N', 'Pb', 'Nb'] as const).map((rail) => ({
-        text: rail.startsWith('P') ? '+' : '−',
-        x: 2,
-        z: local(`${prefix}${rail}1`).z,
-      })),
     ];
-    const texture = paintBreadboard(width, depth, holes, labels);
+    const texture = paintBreadboard(width, depth, holes, rails, labels);
     const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), [
       mat(palette.breadboard, 0.75),
       mat(palette.breadboard, 0.75),

@@ -413,6 +413,8 @@ export const lab: Record<string, string> = {
   'Нет модели для детали {id}': 'There is no model for the part {id}',
   'Светодиоды платы': 'Board LEDs',
   'Кнопки платы': 'Board buttons',
+  'Удерживать кнопку': 'Hold button',
+  'Отпустить кнопку': 'Release button',
   'USB-терминал платы': 'Board USB terminal',
   // Группы деталей
   'Макетные платы': 'Breadboards',
@@ -482,6 +484,11 @@ export const lab: Record<string, string> = {
   да: 'yes',
   нет: 'no',
   Выбранное: 'Selection',
+  'Панели лаборатории': 'Laboratory panels',
+  'Список деталей': 'Parts list',
+  'Показать или скрыть список деталей': 'Show or hide the parts list',
+  'Панель выбора': 'Selection panel',
+  'Показать или скрыть панель выбора': 'Show or hide the selection panel',
   Провод: 'Wire',
   'Провод пока не доходит до вывода детали: подключите второй конец.':
     'The wire does not reach a part pin yet: connect the other end.',
@@ -498,13 +505,16 @@ export const lab: Record<string, string> = {
     'Pins 69 (circuit TX) and 70 (circuit RX), as on a real USB connector.',
   'Убрать всё со стола': 'Clear the whole bench',
   'Открыть «Выводы»': 'Open Pins',
-  'Найти среди {n} деталей': 'Search among {n} parts',
+  'Найти среди': 'Search among',
+  'one|детали': 'part',
+  'other|деталей': 'parts',
   'Добавить деталь: {title}': 'Add a part: {title}',
   'Назначить сигнал контакту {fpga}': 'Assign a signal to pin {fpga}',
   'Контакт {fpga} не назначен.': 'Pin {fpga} is not assigned.',
   'Сигнал:': 'Signal:',
   'Не удалось запустить 3D-сцену (WebGL): {failed}':
     'Could not start the 3D scene (WebGL): {failed}',
+  'Готовим монтажный стол…': 'Preparing the bench…',
   'плата, контакт {name}': 'board, pin {name}',
   'плата, {name}': 'board, {name}',
   'макетка, {name}': 'breadboard, {name}',
@@ -602,7 +612,8 @@ export const lab: Record<string, string> = {
   Такт: 'Tick',
   'Начать сначала, как после включения питания': 'Start over, as after powering on',
   Сброс: 'Reset',
-  'Кнопка {name} на плате: держите нажатой': 'Button {name} on the board: hold it pressed',
+  'ЛКМ нажимает {name}. ПКМ открывает меню удержания.':
+    'Left-click to press {name}. Right-click to open the hold menu.',
   'Правка стола': 'Edit the bench',
   Отменить: 'Undo',
   'Отменить (Ctrl+Z)': 'Undo (Ctrl+Z)',
@@ -611,6 +622,8 @@ export const lab: Record<string, string> = {
   'Показать весь стол (клавиша 0)': 'Show the whole bench (key 0)',
   'Схема считается на {rate}. Настоящая плата делает {real} млн тактов в секунду: браузер столько не успевает, поэтому время на плате идёт медленнее часов.':
     'The circuit is calculated at {rate}. A real board makes {real} million ticks a second: the browser cannot keep up, so board time runs slower than a clock.',
+  'Схема считается на {rate}, как на настоящей плате: время на плате идёт вровень с часами.':
+    'The circuit is calculated at {rate}, as on a real board: board time keeps pace with the clock.',
   'Готовим схему…': 'Preparing the circuit…',
   'Такта на выводе 4 нет · ': 'No clock on pin 4 · ',
   'Пауза · ': 'Paused · ',

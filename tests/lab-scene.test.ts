@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { disposeBoardMarks } from '../src/components/lab/reference/src/mcu/scene/stage';
+import { disposeBoardMarks, Stage } from '../src/components/lab/reference/src/mcu/scene/stage';
+import { box, setPick } from '../src/components/lab/reference/src/mcu/scene/materials';
 import { circuitPart, resolveConnections, toProject } from '../src/components/lab/reference/bridge';
 import { liveOf } from '../src/components/lab/reference/live';
 import {
@@ -15,18 +16,20 @@ import {
   turnOffset,
 } from '../src/components/lab/reference/src/mcu/scene/layout';
 import { canMount, moduleProfiles } from '../src/components/lab/reference/shared/physical';
+import type { SimulationFrame } from '../src/components/lab/reference/shared/mcu';
 import { leadHoles, mountLinks } from '../src/components/lab/reference/shared/mount';
 import { partCatalog } from '../src/components/lab/reference/shared/catalog';
-import { buildPart } from '../src/components/lab/reference/src/mcu/scene/models';
+import { buildBoard, buildPart } from '../src/components/lab/reference/src/mcu/scene/models';
 import { segmentScreen } from '../src/components/lab/reference/src/mcu/scene/textures';
 import { addPart } from '../src/lib/lab/layout-ops';
 import { analogSensors } from '../src/lib/lab/analog-sensors';
 import { migrateLayout } from '../src/lib/lab/migrate';
 import { boardRect, meets, overlaps, rectOf } from '../src/lib/lab/footprints';
 import { BOARD_CLOCK_HZ } from '../src/lib/lab/devices';
+import { ButtonHolds } from '../src/lib/lab/button-holds';
 import { withSupply } from '../src/lib/lab/supply';
 import { HEADER, padTerminal } from '../src/lib/lab/pads';
-import { LabRuntime, type LabLayout, type LabPart } from '../src/lib/lab/runtime';
+import { BOARD_BUTTONS, LabRuntime, type LabLayout, type LabPart } from '../src/lib/lab/runtime';
 
 const part = (def: string, opts: LabPart['opts'] = {}, uid = def): LabPart => ({
   def,
@@ -484,6 +487,137 @@ test('all Tang supply contacts are selectable and contacts on one rail share a n
   }
 });
 
+test('every breadboard power row has a continuous stripe clear of sockets and marks at both ends', (context) => {
+  type Area = { color: string; x: number; y: number; width: number; height: number };
+  const faces: Area[][] = [];
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      createElement: () => {
+        const areas: Area[] = [];
+        faces.push(areas);
+        const paint = {
+          fillStyle: '',
+          fillRect(x: number, y: number, width: number, height: number) {
+            areas.push({ color: this.fillStyle, x, y, width, height });
+          },
+          fillText() {},
+        };
+        return { getContext: () => paint };
+      },
+    },
+  });
+  context.after(() => Reflect.deleteProperty(globalThis, 'document'));
+
+  for (const [value, count] of [
+    [0, 1],
+    [1, 1],
+    [2, 2],
+  ]) {
+    const model = buildPart(partLayout({ ...circuitPart(part('breadboard')), value }));
+    context.after(() => model.dispose());
+    assert.equal(faces.length, count);
+    for (const areas of faces.splice(0)) {
+      const power = areas.filter(({ color }) => color === '#b83c35' || color === '#315fa5');
+      const stripes = power
+        .filter(({ width }) => width > areas[0].width / 2)
+        .sort((a, b) => a.y - b.y);
+      assert.deepEqual(
+        stripes.map(({ color }) => color),
+        ['#b83c35', '#315fa5', '#315fa5', '#b83c35'],
+      );
+      const sockets = areas.filter(({ color }) => color === '#e1d7c4');
+      for (const stripe of stripes) {
+        assert.ok(
+          sockets.every(
+            (hole) => hole.y >= stripe.y + stripe.height || hole.y + hole.height <= stripe.y,
+          ),
+        );
+      }
+      const marks = power.filter((area) => !stripes.includes(area));
+      assert.equal(marks.filter(({ x }) => x < stripes[0].x).length, 6);
+      assert.equal(marks.filter(({ x }) => x > stripes[0].x + stripes[0].width).length, 6);
+    }
+  }
+});
+
+test('Tang Nano user LEDs only glow when driven and show red PWM levels independently', (context) => {
+  const paint = new Proxy(
+    {
+      measureText: () => ({ width: 1 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+    },
+    { get: (target, key) => Reflect.get(target, key) ?? (() => {}) },
+  );
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ getContext: () => paint }) },
+  });
+  context.after(() => Reflect.deleteProperty(globalThis, 'document'));
+  const board = buildBoard(boardLayout('tangnano20k'));
+  context.after(() => board.dispose());
+
+  const halos: THREE.Sprite[] = [];
+  board.group.traverse((object) => {
+    if (object instanceof THREE.Sprite) halos.push(object);
+  });
+  halos.sort((first, second) => first.position.x - second.position.x);
+  assert.equal(halos.length, 6);
+  const isDark = (halo: THREE.Sprite) => !halo.visible && halo.material.opacity === 0;
+  assert.ok(halos.every(isDark));
+
+  board.setBoardLeds?.([0, 0.25, 1]);
+  assert.deepEqual(
+    halos.map(({ visible }) => visible),
+    [false, true, true, false, false, false],
+  );
+  const dim = halos[1].material;
+  const bright = halos[2].material;
+  assert.ok(dim.opacity > 0 && dim.opacity < bright.opacity);
+  assert.ok(bright.color.r < 0.7);
+  assert.ok(bright.color.r > 4 * Math.max(bright.color.g, bright.color.b));
+
+  board.setBoardLeds?.([]);
+  assert.ok(halos.every(isDark));
+});
+
+test('Tang Nano header pins have no simulated glow, including after a board switch', (context) => {
+  const geometry = new THREE.PlaneGeometry();
+  const material = new THREE.MeshBasicMaterial();
+  const pinGlow = new THREE.InstancedMesh(geometry, material, 2);
+  context.after(() => {
+    pinGlow.dispose();
+    geometry.dispose();
+    material.dispose();
+  });
+  const stage = Object.create(Stage.prototype) as Stage;
+  Object.assign(stage, {
+    pinGlow: null,
+    spots: new Map([
+      ['board:15', { x: 0, y: 0, z: 0 }],
+      ['board:13', { x: 0, y: 0, z: 0 }],
+    ]),
+  });
+  const high = (id: string): SimulationFrame => ({
+    time: 0,
+    serial: '',
+    edges: [],
+    pins: [{ id, mode: 'OUTPUT', level: 1, duty: 1 }],
+  });
+
+  stage['syncPinGlow']('tangnano20k', high('15'));
+  assert.equal(stage['pinGlow'], null);
+
+  Object.assign(stage, { pinGlow });
+  stage['syncPinGlow']('uno', high('13'));
+  assert.equal(pinGlow.count, 1);
+  stage['syncPinGlow']('tangnano20k', high('15'));
+  assert.equal(pinGlow.count, 0);
+  stage['syncPinGlow']('uno', high('13'));
+  assert.equal(pinGlow.count, 1);
+});
+
 test('ADC silkscreen uses MCP3008 and retains its SPI pins', () => {
   const adc = circuitPart(part('adc-mcp3008'));
   assert.equal(moduleProfiles[adc.kind]?.marking, 'MCP3008');
@@ -700,6 +834,171 @@ test('docking preserves both header rows and the board collision bounds', () => 
   assert.ok(!meets(rect, { x0: edge + 0.5, x1: edge + 1, z0: rect.z0, z1: rect.z1 }, 0));
 });
 
+test('a docked board receives button presses and shields the breadboard under it', (context) => {
+  const content = new THREE.Group();
+  const material = new THREE.MeshBasicMaterial();
+  const pcb = box(24, 2, 16, material, 0, 5, 0);
+  const keys = (['S1', 'S2'] as const).map((id, index) => {
+    const key = box(6, 2, 4, material, index === 0 ? -7 : 7, 7, 1);
+    setPick(key, { type: 'board-key', id });
+    return { id, key };
+  });
+  const button = box(4, 2, 4, material, 20, 3, -12);
+  content.add(
+    setPick(pcb, { type: 'board' }),
+    setPick(button, { type: 'control', id: 'button' }),
+    ...keys.map(({ key }) => key),
+  );
+  content.updateMatrixWorld(true);
+  context.after(() => {
+    material.dispose();
+    pcb.geometry.dispose();
+    button.geometry.dispose();
+    for (const { key } of keys) key.geometry.dispose();
+  });
+
+  const camera = new THREE.OrthographicCamera(-50, 50, 50, -50, 1, 200);
+  camera.position.set(0, 50, 50);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  // Lower a point along the view direction so its breadboard hole shares the same screen point.
+  const underneath = ({ x, y, z }: THREE.Vector3) => ({ x, y: 0, z: z - y });
+  const blank = new THREE.Vector3(0, 7, 0);
+  const openHole = { x: 20, y: 0, z: 0 };
+  const header = { x: 10, y: 10, z: 7 };
+  const presses: [string, boolean][] = [];
+  // Use the stage's actual picking code with a camera and meshes, without creating a renderer.
+  const stage = Object.create(Stage.prototype) as Stage;
+  Object.assign(stage, {
+    content,
+    camera,
+    width: 400,
+    height: 400,
+    zoom: 4,
+    raycaster: new THREE.Raycaster(),
+    boardBounds: new THREE.Box3().setFromObject(pcb),
+    boardOcclusionRay: new THREE.Ray(),
+    boardIntersection: new THREE.Vector3(),
+    spots: new Map([
+      ...keys.map(({ id, key }) => [`bb:${id}`, underneath(key.position)] as const),
+      ['bb:covered', underneath(blank)],
+      ['bb:open', openHole],
+      ['board:5V', header],
+    ]),
+    hidden: new Set(),
+    input: { project: toProject({ parts: [], wires: [] }) },
+    host: { focus() {} },
+    renderer: {
+      domElement: { setPointerCapture() {}, getBoundingClientRect: () => ({ left: 0, top: 0 }) },
+    },
+    targetGoal: new THREE.Vector3(),
+    velocity: new THREE.Vector2(),
+    events: { hover() {}, boardKey: (id: string, down: boolean) => presses.push([id, down]) },
+    disposed: true,
+  });
+  const press = (point: { x: number; y: number; z: number }) => {
+    const { x, y } = stage.project(point);
+    stage['onPointerDown']({
+      button: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: x,
+      clientY: y,
+    } as PointerEvent);
+    return stage['mode'];
+  };
+
+  for (const { id, key } of keys) {
+    assert.deepEqual(press(key.position), { kind: 'boardkey', id });
+    assert.deepEqual(stage['contextTarget'](stage.project(key.position)), {
+      type: 'board-key',
+      id,
+    });
+  }
+  assert.deepEqual(stage['contextTarget'](stage.project(button.position)), {
+    type: 'part',
+    id: 'button',
+  });
+  assert.deepEqual(presses, [
+    ['S1', true],
+    ['S2', true],
+  ]);
+  assert.equal(press(blank).kind, 'pan');
+  assert.equal(stage['terminalAt'](stage.project(blank), '', '', 20), '');
+  for (const [terminal, point] of [
+    ['bb:open', openHole],
+    ['board:5V', header],
+  ] as const) {
+    const mode = press(point);
+    assert.equal(mode.kind, 'pull');
+    assert.equal(mode.from, terminal);
+  }
+});
+
+test('a latched button stays down while other board and bench buttons are pressed', () => {
+  const benchButton = part('button', {}, 'bench-button');
+  const mechanicalLatch = part('button', { latching: true }, 'mechanical-latch');
+  const layout = withSupply({
+    parts: [benchButton, mechanicalLatch],
+    wires: [{ id: 'bench-input', from: 'bench-button:OUT', to: 'board:75' }],
+  });
+  const runtime = new LabRuntime(
+    {
+      top: 'top',
+      nets: 5,
+      gates: [],
+      dffs: [],
+      ports: ['first', 'second', 'bench'].map((name, index) => ({
+        name,
+        direction: 'input',
+        bits: [index + 2],
+        offset: 0,
+        upto: false,
+      })),
+    },
+    {
+      name: 'Button combination',
+      top: 'top',
+      board: 'tangnano20k',
+      files: [
+        {
+          name: 'board.cst',
+          content: 'IO_LOC "first" 88;\nIO_LOC "second" 87;\nIO_LOC "bench" 75;',
+        },
+      ],
+    },
+    layout,
+  );
+  const holds = new ButtonHolds(runtime);
+  const levels = () => {
+    runtime.advance(0, 0);
+    return Array.from(runtime.sim.values.slice(2, 5));
+  };
+
+  assert.deepEqual(levels(), [0, 0, 0]);
+  assert.equal(holds.canHold(mechanicalLatch.uid), false);
+  holds.toggleLatch(BOARD_BUTTONS, 0);
+  holds.press(BOARD_BUTTONS, 0, true);
+  holds.press(BOARD_BUTTONS, 0, false);
+  holds.press(BOARD_BUTTONS, 1, true);
+  holds.toggleLatch(benchButton.uid, 0);
+  assert.deepEqual(levels(), [1, 1, 1]);
+  assert.deepEqual(liveOf(runtime, layout).boardKeys, [true, true]);
+  assert.equal(liveOf(runtime, layout).inputs.get(benchButton.uid)?.value, 1);
+
+  holds.press(BOARD_BUTTONS, 1, false);
+  holds.press(benchButton.uid, 0, true);
+  holds.toggleLatch(benchButton.uid, 0);
+  assert.deepEqual(levels(), [1, 0, 1]);
+  holds.press(benchButton.uid, 0, false);
+  assert.deepEqual(levels(), [1, 0, 0]);
+  assert.deepEqual(benchButton.opts, {});
+
+  assert.equal(holds.releaseAll(), true);
+  assert.equal(holds.isLatched(BOARD_BUTTONS, 0), false);
+  assert.deepEqual(levels(), [0, 0, 0]);
+});
+
 test('clearing highlights releases geometries and both material types', () => {
   const group = new THREE.Group();
   const fill = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
@@ -832,5 +1131,136 @@ test('the hexadecimal model uses one digit without a colon', (context) => {
     time: 0,
   });
   assert.equal(segments, 8, 'background and seven segments');
-  assert.deepEqual(dots, [4], 'a decimal point without colon dots');
+  assert.deepEqual(dots, [4], 'a decimal point without a colon');
+});
+
+test('a new board is built in steps and drawn only once its shaders are ready', async (t) => {
+  const paint = new Proxy(
+    {
+      measureText: () => ({ width: 1 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+    },
+    { get: (target, key) => Reflect.get(target, key) ?? (() => {}) },
+  );
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ getContext: () => paint }) },
+  });
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'));
+
+  const bench = withSupply({
+    parts: [part('breadboard', { columns: 63 }, 'bb'), part('led'), part('button')],
+    wires: [{ id: 'clock', from: 'board:75', to: 'bb:a7' }],
+  });
+  const project = toProject(bench);
+  // A stage without a renderer: what the build touches is real, the drawing is written down.
+  const log: string[] = [];
+  const stage = Object.create(Stage.prototype) as Stage;
+  const idle = {
+    drawMarks() {},
+    syncPolarity() {},
+    drawGuidePins() {},
+    syncTools() {},
+    syncLive() {},
+    syncSelection() {},
+    placeCamera() {},
+    drawPinLabels() {},
+  };
+  Object.assign(stage, idle, {
+    content: new THREE.Group(),
+    board: null,
+    boardId: '',
+    boardBounds: new THREE.Box3(),
+    boardMarks: new THREE.Group(),
+    boardPartList: [],
+    parts: new Map(),
+    wires: new Map(),
+    polarity: new Map(),
+    knobHolders: new Map(),
+    drops: new Map(),
+    layouts: new Map(),
+    spots: new Map(),
+    hidden: new Set(),
+    carrying: '',
+    landing: '',
+    fitted: false,
+    input: null,
+    steps: null,
+    build: 0,
+    made: 0,
+    held: new Set<number>(),
+    holdSerial: 0,
+    sceneKey: '',
+    scene: Object.assign(new THREE.Scene(), { environment: new THREE.Texture() }),
+    shadowLight: new THREE.DirectionalLight(),
+    renderer: { shadowMap: { needsUpdate: false } },
+    events: {
+      preparing: (on: boolean) => log.push(on ? 'preparing' : 'shown'),
+      view() {},
+    },
+    lightRoom: () => log.push('room'),
+    // Framing is not what this test is about; the request for a frame is.
+    fit: () => log.push('fit'),
+    requestRender: () => log.push('requested'),
+    outline: {
+      prepare: async () => {
+        log.push('compiling');
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        log.push('compiled');
+      },
+    },
+  });
+  const input = {
+    project,
+    frame: {} as SimulationFrame,
+    solution: {} as never,
+    selected: '',
+    pending: '',
+  };
+  // Lets the staged build and the shader compilation finish, however long this machine takes.
+  const settle = async () => {
+    const limit = performance.now() + 5000;
+    while (stage['held'].size && performance.now() < limit)
+      await new Promise((resolve) => setTimeout(resolve, 5));
+  };
+
+  stage.sync(input);
+  // Nothing is built in the caller's turn, and the hold is on before anything else can draw.
+  assert.deepEqual(log, ['preparing', 'requested']);
+  assert.equal(stage['parts'].size, 0);
+  assert.equal(stage['held'].size, 1, 'frames are held while the scene is being built');
+  await settle();
+  assert.ok(stage['board']);
+  assert.equal(stage['parts'].size, project.parts.length);
+  assert.equal(stage['wires'].size, project.wires.length);
+  assert.equal(stage['steps'], null);
+  assert.equal(stage['held'].size, 0);
+  assert.ok(log.indexOf('room') < log.indexOf('compiling'), 'the room comes first');
+  assert.ok(
+    log.indexOf('compiled') < log.lastIndexOf('shown'),
+    'the scene is shown after its shaders',
+  );
+  assert.ok(
+    log.lastIndexOf('requested') > log.indexOf('compiled'),
+    'a frame is asked for once all is ready',
+  );
+
+  // The same project again, with a new frame of the simulation: nothing is built another time.
+  log.length = 0;
+  const builds = stage['build'];
+  stage.sync({ ...input, frame: {} as SimulationFrame });
+  assert.equal(stage['build'], builds);
+  assert.deepEqual(log, ['requested']);
+
+  // A part added while the student works is built at once, and its shaders compiled before a frame.
+  log.length = 0;
+  const larger = toProject(addPart(bench, 'led').layout);
+  stage.sync({ ...input, project: larger });
+  assert.equal(stage['parts'].size, larger.parts.length);
+  assert.deepEqual(log, ['requested', 'preparing', 'compiling']);
+  await settle();
+  // The hold goes first: a frame asked for while held would be dropped, and none would follow.
+  assert.deepEqual(log.slice(3), ['compiled', 'shown', 'requested']);
+  assert.equal(stage['held'].size, 0);
 });

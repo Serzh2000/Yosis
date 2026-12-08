@@ -74,6 +74,27 @@ const BASE_AZIMUTH = (36 * Math.PI) / 180;
 const QUARTER = Math.PI / 2;
 const DISTANCE = 600;
 const ZOOM = { min: 1.2, max: 22 };
+/** The longest stretch of building the scene before the page gets a turn, in milliseconds. */
+const SLICE_MS = 8;
+/** Hands the thread over: the page paints, answers input and runs its own work before the next step. */
+const turn: () => Promise<void> =
+  typeof MessageChannel === 'undefined'
+    ? () => new Promise((resolve) => setTimeout(resolve, 0))
+    : () =>
+        new Promise((resolve) => {
+          const channel = new MessageChannel();
+          channel.port1.onmessage = () => {
+            channel.port1.close();
+            resolve();
+          };
+          channel.port2.postMessage(0);
+          channel.port2.close();
+        });
+/** The board of the project and where it stands: a change of it rebuilds the whole scene. */
+const sceneKeyOf = (project: McuProject): string => {
+  const shift = dockShift(project);
+  return `${project.board}:${project.module ?? ''}:${shift ? `${shift.x.toFixed(2)},${shift.z.toFixed(2)}` : ''}`;
+};
 
 export interface StageInput {
   project: McuProject;
@@ -123,11 +144,17 @@ export interface StageEvents {
   notice?: (text: string) => void;
   /** A key of the FPGA board was pressed or let go. */
   boardKey?: (id: 'S1' | 'S2', down: boolean) => void;
+  /** The scene is being built or its shaders compiled: there is nothing to show or to pick yet. */
+  preparing?: (on: boolean) => void;
 }
 export interface ContextInfo {
   x: number;
   y: number;
-  target: { type: 'part' | 'wire' | 'tool'; id: string } | { type: 'board' } | null;
+  target:
+    | { type: 'part' | 'wire' | 'tool'; id: string }
+    | { type: 'board-key'; id: 'S1' | 'S2' }
+    | { type: 'board' }
+    | null;
 }
 export interface Theme {
   dark: boolean;
@@ -268,8 +295,13 @@ export class Stage {
   private velocity = new THREE.Vector2();
   private keys = new Set<string>();
   private fitted = false;
+  /** Pixels of the view's left side lying under a floating card; the whole bench is framed beside it. */
+  coveredLeft: () => number = () => 0;
   // Content.
   private board: BoardModel | null = null;
+  private boardBounds = new THREE.Box3();
+  private boardOcclusionRay = new THREE.Ray();
+  private boardIntersection = new THREE.Vector3();
   private releasePinch: () => void;
   private boardId = '';
   private parts = new Map<string, { model: Model; key: string; part: CircuitPart }>();
@@ -338,6 +370,15 @@ export class Stage {
   private labelKey = '';
   private labelProject: McuProject | null = null;
   private labelSpots: Map<string, PinSpot> | null = null;
+  /** Steps of the scene not built yet, and the number of the build they belong to. */
+  private steps: Generator<void> | null = null;
+  private build = 0;
+  /** Models made by the latest change: they may need shader programs of their own. */
+  private made = 0;
+  /** Builds and compilations under way, by number: nothing is drawn while any is. */
+  private held = new Set<number>();
+  private holdSerial = 0;
+  private sceneKey = '';
 
   constructor(
     private host: HTMLElement,
@@ -362,13 +403,6 @@ export class Stage {
     host.prepend(canvas);
     this.pinLabels = new PinLabels(host);
     this.outline = new OutlineRenderer(this.renderer);
-
-    const environment = new THREE.PMREMGenerator(this.renderer);
-    const room = new RoomEnvironment();
-    this.scene.environment = environment.fromScene(room, 0.04).texture;
-    this.scene.environmentIntensity = 0.4;
-    room.dispose();
-    environment.dispose();
 
     const hemisphere = new THREE.HemisphereLight('#fffaf3', '#c2ae90', 0.5);
     const key = new THREE.DirectionalLight('#fff6ea', 1.2);
@@ -444,7 +478,7 @@ export class Stage {
     this.observer.observe(host);
     this.resize();
     this.releasePinch = preventNativePinch(canvas);
-    canvas.addEventListener('pointerdown', this.onPointerDown);
+    canvas.addEventListener('pointerdown', (event) => this.onPointerDown(event));
     canvas.addEventListener('pointermove', this.onPointerMove);
     canvas.addEventListener('pointerup', this.onPointerUp);
     canvas.addEventListener('pointercancel', this.onPointerUp);
@@ -469,16 +503,35 @@ export class Stage {
     const previous = this.input;
     this.input = input;
     const { project } = input;
-    if (!previous || previous.project !== project) this.syncContent(project);
+    this.made = 0;
+    if (!previous || previous.project !== project) this.setContent(project);
     this.syncTools(input.tools ?? []);
     this.syncLive();
     this.syncSelection();
     this.syncPolarity(project);
-    if (!this.fitted) {
+    // While a new board is being built in steps, the scene is framed once all of it is there.
+    if (!this.fitted && !this.steps) {
       this.fitted = true;
       this.fit(false);
     }
     this.requestRender();
+    // Models that appeared are drawn only once their shaders are ready: a new frame with an
+    // unlinked program would stop the page for its compilation.
+    if (this.made && !this.steps) void this.recompile();
+  }
+
+  /**
+   * Brings the scene up to a project that changed. A new board rebuilds everything: that is done
+   * in steps, with the shaders compiled before the first frame. A small change is made at once.
+   */
+  private setContent(project: McuProject) {
+    const key = sceneKeyOf(project),
+      fresh = key !== this.sceneKey;
+    this.sceneKey = key;
+    const build = ++this.build;
+    this.steps = this.contentSteps(project);
+    if (fresh) void this.inSteps(build);
+    else this.atOnce();
   }
 
   /**
@@ -488,7 +541,7 @@ export class Stage {
   dropAt(client: { clientX: number; clientY: number }, part: CircuitPart) {
     const input = this.input;
     const ground = input && this.groundAt(this.pointer(client));
-    if (!input || !ground) return null;
+    if (!input || !ground || this.steps) return null;
     const center = { x: ground.x, y: 0, z: ground.z };
     const mount = this.mountAt(input.project, part, center);
     return { ...partOrigin(part, center), mount };
@@ -657,10 +710,10 @@ export class Stage {
       const part = this.parts.get(id);
       if (part) box.copy(solidBox(part.model.group));
     } else box.copy(solidBox(this.content));
-    this.frameBox(box, id ? ZOOM.max : 9, animate, lift);
+    this.frameBox(box, id ? ZOOM.max : 9, animate, lift, id ? 0 : this.coveredLeft());
   }
-  /** Moves and zooms the camera so that the box fills the view. */
-  private frameBox(box: THREE.Box3, maxZoom: number, animate = true, lift = 0) {
+  /** Moves and zooms the camera so that the box fills the view, or the part of it left free by a card. */
+  private frameBox(box: THREE.Box3, maxZoom: number, animate = true, lift = 0, coveredLeft = 0) {
     if (box.isEmpty()) return;
     const corners: THREE.Vector3[] = [];
     for (const x of [box.min.x, box.max.x])
@@ -678,7 +731,10 @@ export class Stage {
       h = Math.max(h, Math.abs(d.dot(view.up)));
     }
     const zoom = THREE.MathUtils.clamp(
-      Math.min((this.width * 0.42) / Math.max(w, 1), (this.height * 0.42) / Math.max(h, 1)),
+      Math.min(
+        ((this.width - coveredLeft) * 0.42) / Math.max(w, 1),
+        (this.height * 0.42) / Math.max(h, 1),
+      ),
       ZOOM.min,
       maxZoom,
     );
@@ -688,6 +744,9 @@ export class Stage {
         new THREE.Vector3(-view.up.x, 0, -view.up.z).normalize(),
         (lift * this.height) / zoom / Math.sin(ELEVATION),
       );
+    // A card over the left side: the bench goes to the middle of what remains. The view's right
+    // axis is horizontal, so screen pixels turn into table units with no correction.
+    if (coveredLeft) center.addScaledVector(view.right, -coveredLeft / 2 / zoom);
     this.targetGoal.copy(center);
     this.zoomGoal = zoom;
     if (!animate) {
@@ -734,9 +793,14 @@ export class Stage {
         holder.updateWorldMatrix(true, false);
         const normal = new THREE.Vector3(0, 0, 1).transformDirection(holder.matrixWorld);
         if (normal.dot(direction) > -0.1) continue;
-        const screen = this.project(holder.localToWorld(new THREE.Vector3(0, 0, 2.5))),
+        const at = holder.localToWorld(new THREE.Vector3(0, 0, 2.5)),
+          screen = this.project(at),
           distance = Math.hypot(screen.x - point.x, screen.y - point.y);
-        if (distance < spec.radius * this.zoom + (this.coarse ? 20 : 9) && distance < nearest) {
+        if (
+          distance < spec.radius * this.zoom + (this.coarse ? 20 : 9) &&
+          distance < nearest &&
+          !this.behindBoard(at)
+        ) {
           nearest = distance;
           best = { part, index };
         }
@@ -973,16 +1037,104 @@ export class Stage {
       part.kind === 'breadboard' || layout.mounted ? leads : 0,
     ]);
   }
+  /** The scene of a project that changed while the student works: every step at once. */
   private syncContent(project: McuProject, moved?: Moved) {
-    const shift = dockShift(project),
-      boardKey = `${project.board}:${project.module ?? ''}:${shift ? `${shift.x.toFixed(2)},${shift.z.toFixed(2)}` : ''}`;
+    ++this.build;
+    this.steps = this.contentSteps(project, moved);
+    this.atOnce();
+    if (this.made) void this.recompile();
+  }
+  private atOnce() {
+    const steps = this.steps!;
+    this.steps = null;
+    for (const _step of steps) {
+      // One step after another, in this very turn.
+    }
+  }
+  /** Builds the scene a step per turn of the event loop, then compiles the shaders. */
+  private async inSteps(build: number) {
+    const hold = ++this.holdSerial;
+    this.held.add(hold);
+    this.events.preparing?.(true);
+    try {
+      // The laboratory's own panels get painted before the heavy work begins.
+      await turn();
+      if (this.over(build)) return;
+      this.lightRoom();
+      const steps = this.steps!;
+      let slice = performance.now();
+      while (!steps.next().done) {
+        if (this.over(build)) return;
+        // Only a step that ran long costs the page a turn.
+        if (performance.now() - slice < SLICE_MS) continue;
+        slice = performance.now();
+        await turn();
+      }
+      if (this.over(build)) return;
+      this.steps = null;
+      if (!this.fitted) {
+        this.fitted = true;
+        this.fit(false);
+      }
+      await this.outline.prepare(this.scene, this.camera);
+    } finally {
+      this.release(hold);
+    }
+    if (this.over(build)) return;
+    this.requestRender();
+  }
+  /** Models just made may need shader programs of their own: compile them before the next frame. */
+  private async recompile() {
+    const hold = ++this.holdSerial;
+    this.held.add(hold);
+    this.events.preparing?.(true);
+    try {
+      if (!this.scene.environment) this.lightRoom();
+      await this.outline.prepare(this.scene, this.camera);
+    } finally {
+      this.release(hold);
+    }
+    this.requestRender();
+  }
+  /** One reason to wait is gone; the scene is still being prepared while another remains. */
+  private release(hold: number) {
+    this.held.delete(hold);
+    this.events.preparing?.(this.held.size > 0);
+  }
+  /** Whether a build has lost the scene: a newer one began, or the stage is gone. */
+  private over(build: number) {
+    return this.disposed || build !== this.build;
+  }
+  /** The room the bench reflects. Its map costs about as much as the whole scene, so it comes once the page has had a turn. */
+  private lightRoom() {
+    const environment = new THREE.PMREMGenerator(this.renderer);
+    const room = new RoomEnvironment();
+    this.scene.environment = environment.fromScene(room, 0.04).texture;
+    this.scene.environmentIntensity = 0.4;
+    room.dispose();
+    environment.dispose();
+  }
+  /**
+   * The scene of a project as a sequence of steps. Each step leaves a scene that makes sense,
+   * so the steps run one after another while the student works and one per turn of the event
+   * loop when a new board is built, which is everything at once.
+   */
+  private *contentSteps(project: McuProject, moved?: Moved): Generator<void> {
+    const boardKey = sceneKeyOf(project);
     if (this.boardId !== boardKey) {
       if (this.board) {
         this.content.remove(this.board.group);
         this.board.dispose();
       }
-      const layout = boardLayout(project.board, shift);
+      const layout = boardLayout(project.board, dockShift(project));
       this.board = buildBoard(layout, project.module);
+      const { center, width, depth } = layout;
+      this.boardBounds.min.set(center.x - width / 2, center.y + STANDOFF, center.z - depth / 2);
+      this.boardBounds.max.set(
+        center.x + width / 2,
+        center.y + STANDOFF + PCB,
+        center.z + depth / 2,
+      );
       this.boardId = boardKey;
       this.boardPartList = boardParts(project.board, layout.width, layout.depth, project.module);
       this.boardMarks = new THREE.Group();
@@ -990,7 +1142,9 @@ export class Stage {
       this.content.add(this.board.group);
       this.drawMarks();
       this.fitted = false;
+      this.made++;
     }
+    yield;
     this.layouts = benchLayout(project, moved);
     const seen = new Set<string>(),
       riding = new Set(
@@ -1012,6 +1166,7 @@ export class Stage {
           part.mount &&
           JSON.stringify(entry?.part.mount ?? null) !== JSON.stringify(part.mount);
         const model = buildPart(layout, carry);
+        this.made++;
         model.group.userData.baseY = model.group.position.y;
         if (part.kind === 'scope') {
           const holders: THREE.Object3D[] = [];
@@ -1041,6 +1196,7 @@ export class Stage {
         (entry.model.group.userData.baseY as number) + lift,
         layout.center.z,
       );
+      yield;
     }
     for (const [id, entry] of this.parts)
       if (!seen.has(id)) {
@@ -1067,30 +1223,46 @@ export class Stage {
           this.spots.set(id, { ...spot, y: spot.y + CARRY_LIFT });
     this.syncPolarity(project);
     this.drawGuidePins();
-    this.syncWires(project);
+    yield* this.wireSteps(project);
     this.fitShadow();
     this.renderer.shadowMap.needsUpdate = true;
   }
-  private syncWires(project: McuProject) {
+  /** The jumpers, one per step. */
+  private *wireSteps(project: McuProject): Generator<void> {
     const roles = wireRoles(project),
       seen = new Set<string>();
-    project.wires.forEach((wire, lane) => {
+    for (const [lane, wire] of project.wires.entries()) {
       const a = this.spots.get(wire.from),
         b = this.spots.get(wire.to);
-      if (!a || !b) return;
-      seen.add(wire.id);
-      const color = wireColor(wire.id, roles.get(wire.id), wire.color),
-        key = JSON.stringify([a.x, a.y, a.z, a.insertion, b.x, b.y, b.z, b.insertion, color, lane]);
-      const entry = this.wires.get(wire.id);
-      if (entry?.key === key) return;
-      if (entry) {
-        this.content.remove(entry.model.group);
-        entry.model.dispose();
+      if (a && b) {
+        seen.add(wire.id);
+        const color = wireColor(wire.id, roles.get(wire.id), wire.color),
+          key = JSON.stringify([
+            a.x,
+            a.y,
+            a.z,
+            a.insertion,
+            b.x,
+            b.y,
+            b.z,
+            b.insertion,
+            color,
+            lane,
+          ]);
+        const entry = this.wires.get(wire.id);
+        if (!entry || entry.key !== key) {
+          if (entry) {
+            this.content.remove(entry.model.group);
+            entry.model.dispose();
+          }
+          const model = buildWire(wire.id, a, b, color, lane);
+          this.made++;
+          this.wires.set(wire.id, { model, key });
+          this.content.add(model.group);
+        }
       }
-      const model = buildWire(wire.id, a, b, color, lane);
-      this.wires.set(wire.id, { model, key });
-      this.content.add(model.group);
-    });
+      yield;
+    }
     for (const [id, entry] of this.wires)
       if (!seen.has(id)) {
         this.content.remove(entry.model.group);
@@ -1204,6 +1376,7 @@ export class Stage {
       let entry = this.tools.get(tool.id);
       if (!entry) {
         entry = { model: buildTool(tool.id, tool.kind), kind: tool.kind, tool };
+        this.made++;
         this.tools.set(tool.id, entry);
         this.toolLayer.add(entry.model.group);
       }
@@ -1241,10 +1414,18 @@ export class Stage {
       this.board.setPinLed(pin?.level === 1 ? Math.max(0.35, pin.duty || 1) : 0);
       this.board.setPowerLed(1);
       this.board.setBoardLeds?.(input.boardLeds ?? []);
-      this.board.setBoardKeys?.(input.boardKeys ?? []);
+      this.syncBoardKeys();
     }
-    this.syncPinGlow(frame);
+    this.syncPinGlow(input.project.board, frame);
     this.animating = animating;
+  }
+  /** The cap travels as soon as it is held, even before the circuit is ready. */
+  private syncBoardKeys() {
+    const held = this.mode.kind === 'boardkey' ? this.mode.id : null;
+    this.board?.setBoardKeys?.([
+      held === 'S1' || !!this.input?.boardKeys?.[0],
+      held === 'S2' || !!this.input?.boardKeys?.[1],
+    ]);
   }
   /** What the oscilloscope `part` sees on its probes this frame. */
   private scopeFeed(part: CircuitPart): ScopeFeed | undefined {
@@ -1357,8 +1538,12 @@ export class Stage {
       this.input?.pending === id ? '#f0a53a' : '#1aa3a1',
     );
   }
-  /** Lights every header pin of the board that reads HIGH: amber for outputs, teal for inputs. */
-  private syncPinGlow(frame: SimulationFrame) {
+  /** Lights simulated HIGH header pins on MCU boards. */
+  private syncPinGlow(board: McuBoardId, frame: SimulationFrame) {
+    if (board === 'tangnano20k') {
+      if (this.pinGlow) this.pinGlow.count = 0;
+      return;
+    }
     const pins = frame.pins.filter(
       (pin) => pin.level === 1 && pin.mode !== 'ANALOG' && this.spots.has(`board:${pin.id}`),
     );
@@ -1727,6 +1912,8 @@ export class Stage {
       // Keep drawing while the flash fades, without signalling a camera change.
       if (!this.disposed) this.frameRequest ||= requestAnimationFrame(this.frameLoop);
     }
+    // Being built or compiled: the last picture stays up, and the page keeps answering meanwhile.
+    if (this.held.size) return;
     this.placeCamera();
     this.outline.render(this.scene, this.camera, this.zoom, this.pixelRatio);
     this.drawPinLabels();
@@ -1761,6 +1948,15 @@ export class Stage {
   private ndc(point: { x: number; y: number }) {
     return new THREE.Vector2((point.x / this.width) * 2 - 1, -(point.y / this.height) * 2 + 1);
   }
+  /** Screen-space reach may extend under the FPGA board, but cannot select through its PCB. */
+  private behindBoard(point: Vec3) {
+    if (point.y >= this.boardBounds.max.y) return false;
+    const ray = this.boardOcclusionRay;
+    ray.origin.copy(point);
+    // An orthographic camera uses parallel rays. Its local +Z points back towards the viewer.
+    ray.direction.setFromMatrixColumn(this.camera.matrixWorld, 2);
+    return ray.intersectBox(this.boardBounds, this.boardIntersection) !== null;
+  }
   /** Nearest pin within reach in screen space; pins are small, so this beats ray hits. */
   private terminalAt(
     point: { x: number; y: number },
@@ -1781,6 +1977,7 @@ export class Stage {
       const screen = this.project(spot),
         d = Math.hypot(screen.x - point.x, screen.y - point.y);
       if (d < distance || (includeHidden && Math.abs(d - distance) < 0.5 && this.hidden.has(id))) {
+        if (!id.startsWith('board:') && this.behindBoard(spot)) continue;
         distance = d;
         best = id;
       }
@@ -1799,9 +1996,10 @@ export class Stage {
    * Pin under the pointer, unless a part body is in the way: a part on the breadboard covers the
    * holes beneath it, and only its own header pins can be grabbed through it.
    */
-  private pinAt(point: { x: number; y: number }, hint = false) {
+  private pinAt(point: { x: number; y: number }, pick?: Pick, hint = false) {
     const reach = hint ? Math.min(28, Math.max(22, this.zoom * 1.8)) : 0;
-    const pick = this.hit(point)?.pick;
+    if (pick?.type === 'board-key') return '';
+    if (pick?.type === 'board') return this.terminalAt(point, '', 'board', reach, hint);
     if (pick?.type === 'control' && !hint) return '';
     if (pick?.type === 'wire-end') {
       // A plugged jumper's housing is wider than the pitch and covers the neighbouring holes:
@@ -1958,9 +2156,10 @@ export class Stage {
 
   // ------------------------------------------------------------ pointer
 
-  private onPointerDown = (event: PointerEvent) => {
+  private onPointerDown(event: PointerEvent) {
     const input = this.input;
-    if (!input) return;
+    // Nothing of a scene still being built can be picked, so nothing of it catches the press.
+    if (!input || this.steps) return;
     this.host.focus({ preventScroll: true });
     const canvas = this.renderer.domElement;
     canvas.setPointerCapture(event.pointerId);
@@ -2006,23 +2205,25 @@ export class Stage {
       return;
     }
     if (event.button !== 0) return;
+    const found = this.hit(point);
+    const pick = found?.pick;
+    if (pick?.type === 'board-key') {
+      this.mode = { kind: 'boardkey', id: pick.id };
+      this.syncBoardKeys();
+      this.requestRender();
+      this.events.boardKey?.(pick.id, true);
+      return;
+    }
     // Knobs are small: they win over everything near them, in a generous screen-space reach.
-    const knob = this.knobAt(point);
+    const knob = pick?.type === 'board' ? null : this.knobAt(point);
     if (knob) {
       this.events.select(knob.part.id);
       this.beginDial(knob.part, knob.index, point);
       return;
     }
-    const terminal = this.pinAt(point);
+    const terminal = this.pinAt(point, pick);
     if (terminal) {
       this.mode = { kind: 'pull', from: terminal, ...point, moved: false };
-      return;
-    }
-    const found = this.hit(point);
-    const pick = found?.pick;
-    if (pick?.type === 'board-key') {
-      this.events.boardKey?.(pick.id, true);
-      this.mode = { kind: 'boardkey', id: pick.id };
       return;
     }
     if (pick?.type === 'control') {
@@ -2124,7 +2325,7 @@ export class Stage {
       target: this.targetGoal.clone(),
       clear: !pick,
     };
-  };
+  }
   private lastMove = { x: 0, y: 0, t: 0 };
   private onPointerMove = (event: PointerEvent) => {
     const input = this.input;
@@ -2182,8 +2383,8 @@ export class Stage {
           if (entry) entry.model.group.visible = false;
           this.hiddenWire = mode.wire;
         }
-        this.showPreview(from, point);
         const landing = this.terminalAt(point, from, '', this.dragReach());
+        this.showPreview(from, point, landing);
         // Name the pin the jumper is about to land on, so the student never wires blind. The
         // tooltip changes only when the pin does: a React update per mouse move would lag.
         if (landing !== this.hoverTerminal)
@@ -2383,6 +2584,7 @@ export class Stage {
         break;
       case 'boardkey':
         this.events.boardKey?.(mode.id, false);
+        this.syncBoardKeys();
         break;
       case 'dial': {
         // A click without a drag steps the knob: on its right half forward, on its left back.
@@ -2397,21 +2599,7 @@ export class Stage {
       }
       case 'pan':
         if (!mode.moved && mode.menu) {
-          const found = this.hit(point),
-            pick = found?.pick;
-          this.events.context({
-            ...point,
-            target:
-              pick?.type === 'part' || pick?.type === 'control'
-                ? { type: 'part', id: pick.id }
-                : pick?.type === 'tool'
-                  ? { type: 'tool', id: pick.id }
-                  : pick?.type === 'wire' || pick?.type === 'wire-end'
-                    ? { type: 'wire', id: pick.id }
-                    : pick?.type === 'board'
-                      ? { type: 'board' }
-                      : null,
-          });
+          this.events.context({ ...point, target: this.contextTarget(point) });
         } else if (!mode.moved && mode.clear) {
           if (input.pending) this.events.cancel();
           this.events.select('');
@@ -2422,8 +2610,9 @@ export class Stage {
     this.updateMarker();
     this.requestRender();
   };
-  private contextTarget(point: { x: number; y: number }) {
+  private contextTarget(point: { x: number; y: number }): ContextInfo['target'] {
     const pick = this.hit(point)?.pick;
+    if (pick?.type === 'board-key') return pick;
     return pick?.type === 'part' || pick?.type === 'control'
       ? { type: 'part' as const, id: pick.id }
       : pick?.type === 'tool'
@@ -2441,8 +2630,11 @@ export class Stage {
     this.clearPreview();
     this.showHiddenWire();
     if (mode.kind === 'press' || mode.kind === 'stick') this.events.value(mode.id, 0);
-    else if (mode.kind === 'boardkey') this.events.boardKey?.(mode.id, false);
-    else if (mode.kind === 'part' && this.input) {
+    else if (mode.kind === 'boardkey') {
+      this.events.boardKey?.(mode.id, false);
+      this.syncBoardKeys();
+      this.requestRender();
+    } else if (mode.kind === 'part' && this.input) {
       this.carrying = '';
       this.syncContent(this.input.project);
     }
@@ -2484,7 +2676,9 @@ export class Stage {
   }
   /** Updates the tooltip and cursor; returns what the pointer rests on for `inspect`. */
   private hoverDetail(point: { x: number; y: number }): string {
-    const knob = this.knobAt(point),
+    const found = this.hit(point),
+      pick = found?.pick,
+      knob = pick?.type === 'board' || pick?.type === 'board-key' ? null : this.knobAt(point),
       canvasStyle = this.renderer.domElement.style;
     this.markKnob(knob);
     if (knob) {
@@ -2503,7 +2697,7 @@ export class Stage {
       return '';
     }
     const input = this.input!;
-    const terminal = this.pinAt(point, true);
+    const terminal = this.pinAt(point, pick, true);
     if (terminal !== this.hoverTerminal) {
       this.hoverTerminal = terminal;
       this.updateMarker();
@@ -2519,7 +2713,7 @@ export class Stage {
         ? `pin:${this.spots.get(terminal)?.label ?? ''}`
         : `term:${terminal}`;
     }
-    const inert = this.inertPinAt(point);
+    const inert = pick?.type === 'board-key' ? null : this.inertPinAt(point);
     if (inert) {
       const screen = this.project(inert);
       canvas.style.cursor = 'help';
@@ -2531,15 +2725,17 @@ export class Stage {
       });
       return `pin:${inert.label}`;
     }
-    const found = this.hit(point);
-    if (found?.pick.type === 'board') {
-      const named = this.boardPartAt(found.at);
+    if (found && (pick?.type === 'board' || pick?.type === 'board-key')) {
+      const named =
+        pick.type === 'board-key'
+          ? this.boardPartList.find((part) => part.id === pick.id.toLowerCase())
+          : this.boardPartAt(found.at);
       if (named) {
         const top = this.board!.group.localToWorld(
             new THREE.Vector3(named.x, STANDOFF + PCB + named.h, named.z),
           ),
           screen = this.project(top);
-        canvas.style.cursor = 'help';
+        canvas.style.cursor = pick.type === 'board-key' ? 'pointer' : 'help';
         this.events.hover({ x: screen.x, y: screen.y, title: named.title, detail: named.detail });
         return `part:${named.id}`;
       }
@@ -2677,10 +2873,10 @@ export class Stage {
     return best;
   }
   private inertPins = new Map<string, PinSpot[]>();
-  private showPreview(from: string, point: { x: number; y: number }, snap = '') {
+  private showPreview(from: string, point: { x: number; y: number }, snap: string) {
     const start = this.spots.get(from);
     if (!start) return;
-    const target = this.spots.get(snap || this.terminalAt(point, from, '', this.dragReach()));
+    const target = this.spots.get(snap);
     const end = target
       ? { ...target, y: target.y + 8.5 }
       : (() => {

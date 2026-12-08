@@ -1,4 +1,4 @@
-import { RotateCw, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { Cable, Package, RotateCw, SlidersHorizontal, Tag, Trash2, X, Zap } from 'lucide-react';
 import type { Connections } from './reference/bridge';
 import { pinLink, wireFpga, wirePins } from '../../lib/lab/wire-info';
 import { headerByFpga } from '../../lib/lab/pads';
@@ -294,27 +294,39 @@ export function SidePanel({
             <h3>{t('Как пользоваться')}</h3>
             <ol className="lab-howto">
               <li>
-                {t(
-                  'Нажмите деталь в списке слева — она встанет на макетную плату, или перетащите её на стол.',
-                )}
+                <Package size={16} aria-hidden="true" />
+                <span>
+                  {t(
+                    'Нажмите деталь в списке слева — она встанет на макетную плату, или перетащите её на стол.',
+                  )}
+                </span>
               </li>
               <li>
-                {t(
-                  'У каждой детали есть плюс и минус: соедините VCC с 3V3 (или 5V), а GND — с GND платы проводами. Без питания деталь не работает.',
-                )}
+                <Zap size={16} aria-hidden="true" />
+                <span>
+                  {t(
+                    'У каждой детали есть плюс и минус: соедините VCC с 3V3 (или 5V), а GND — с GND платы проводами. Без питания деталь не работает.',
+                  )}
+                </span>
               </li>
               <li>
-                {t(
-                  'Потяните от вывода детали, отверстия макетки или контакта платы к другому контакту — появится провод.',
-                )}
+                <Cable size={16} aria-hidden="true" />
+                <span>
+                  {t(
+                    'Потяните от вывода детали, отверстия макетки или контакта платы к другому контакту — появится провод.',
+                  )}
+                </span>
               </li>
               <li>
-                {t(
-                  'Если контакт ещё не назначен сигналу, выберите сигнал: в этой панели или у места, куда упал провод.',
-                )}
+                <Tag size={16} aria-hidden="true" />
+                <span>
+                  {t(
+                    'Если контакт ещё не назначен сигналу, выберите сигнал: в этой панели или у места, куда упал провод.',
+                  )}
+                </span>
               </li>
             </ol>
-            <p>
+            <p className="lab-keys-help">
               {t(
                 'Q и E поворачивают стол, колесо меняет масштаб, 0 показывает весь стол. Правая кнопка мыши открывает меню.',
               )}

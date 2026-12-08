@@ -66,6 +66,16 @@ const TOOL_ICONS: Record<ToolKind, typeof Wrench> = {
 
 const NO_TOOLS: BenchTool[] = [];
 
+/** Width of a lesson's step card where it lies over the left side of the bench, in pixels. */
+function cardOverBench(bench: HTMLElement) {
+  // On a narrow screen the card stands above the bench instead of over it.
+  if (!window.matchMedia('(min-width: 901px)').matches) return 0;
+  const card = bench.closest('.learn-desk')?.querySelector<HTMLElement>('.lc');
+  if (!card) return 0;
+  const covered = card.getBoundingClientRect().right - bench.getBoundingClientRect().left;
+  return covered > 0 ? covered + 12 : 0;
+}
+
 export interface SceneEvents {
   select: (id: string) => void;
   terminal: (id: string) => void;
@@ -122,6 +132,7 @@ export function LabScene({
   const host = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
   const [failed, setFailed] = useState('');
+  const [waiting, setWaiting] = useState(false);
   const [labels, setLabels] = useState(true);
   const [hover, setHover] = useState<HoverInfo | null>(null);
   const [placement, setPlacement] = useState<PlacementInfo | null>(null);
@@ -135,6 +146,8 @@ export function LabScene({
     const element = host.current;
     if (!element) return;
     let created: Stage;
+    let alive = true;
+    let wait = 0;
     try {
       created = new Stage(element, {
         select: (id) => handlers.current.select(id),
@@ -158,6 +171,17 @@ export function LabScene({
         view: () => undefined,
         notice: (text) => handlers.current.notice(text),
         boardKey: (id, down) => handlers.current.boardKey(id, down),
+        // The scene is built in steps and its shaders compiled between them. A quick one must
+        // not flash a message: it shows only when the bench takes a while, and goes before it
+        // appears.
+        preparing: (on) => {
+          window.clearTimeout(wait);
+          if (!on || !alive) {
+            setWaiting(false);
+            return;
+          }
+          wait = window.setTimeout(() => setWaiting(true), 600);
+        },
       });
     } catch (error) {
       setFailed(error instanceof Error ? error.message : String(error));
@@ -165,6 +189,7 @@ export function LabScene({
     }
     stage.current = created;
     created.setPinLabels(true);
+    created.coveredLeft = () => cardOverBench(element);
     const root = document.documentElement;
     const theme = () => created.setTheme({ dark: root.dataset.theme !== 'light' });
     theme();
@@ -172,6 +197,8 @@ export function LabScene({
     observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
     return () => {
       observer.disconnect();
+      alive = false;
+      window.clearTimeout(wait);
       created.dispose();
       stage.current = null;
     };
@@ -241,6 +268,7 @@ export function LabScene({
           {t('Не удалось запустить 3D-сцену (WebGL): {failed}', { failed })}
         </p>
       )}
+      {waiting && <p className="bench-wait">{t('Готовим монтажный стол…')}</p>}
       <p className="bench-hint">
         <Cable size={14} />
         <span>{t('Тяните от контакта к контакту')}</span>

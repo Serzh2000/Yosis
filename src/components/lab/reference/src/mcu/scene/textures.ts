@@ -245,7 +245,8 @@ export function paintMarking(
 export function paintBreadboard(
   width: number,
   depth: number,
-  holes: { x: number; z: number; rail?: 'P' | 'N' }[],
+  holes: { x: number; z: number }[],
+  rails: { firstX: number; lastX: number; z: number; positive: boolean }[],
   labels: { text: string; x: number; z: number }[],
 ) {
   const scale = 22,
@@ -255,15 +256,17 @@ export function paintBreadboard(
   g.fillRect(0, 0, canvas.width, canvas.height);
   g.fillStyle = '#e4dccb';
   g.fillRect(0, px(depth / 2 + 1.27 - 0.9), canvas.width, px(1.8));
-  for (const [z, color] of [
-    [1.2, '#d64a3a'],
-    [7.6, '#3d6fc4'],
-  ] as const) {
-    g.fillStyle = color;
-    g.globalAlpha = 0.65;
-    g.fillRect(px(2), px(z), canvas.width - px(4), px(0.35));
+  for (const { firstX, lastX, z, positive } of rails) {
+    // The two stripes frame the sockets, mirrored at the opposite edge.
+    const outward = z < depth / 2 ? -1 : 1;
+    const stripeZ = z + (positive ? outward : -outward) * 1.75;
+    g.fillStyle = positive ? '#b83c35' : '#315fa5';
+    g.fillRect(px(firstX - 0.95), px(stripeZ - 0.22), px(lastX - firstX + 1.9), px(0.44));
+    for (const x of [firstX - 2.8, lastX + 2.8]) {
+      g.fillRect(px(x - 0.8), px(z - 0.18), px(1.6), px(0.36));
+      if (positive) g.fillRect(px(x - 0.18), px(z - 0.8), px(0.36), px(1.6));
+    }
   }
-  g.globalAlpha = 1;
   for (const hole of holes) {
     g.fillStyle = '#e1d7c4';
     g.fillRect(px(hole.x - 0.95), px(hole.z - 0.95), px(1.9), px(1.9));

@@ -59,6 +59,11 @@ void main() {
   gl_FragColor = vec4(inked, alpha);
 }`;
 
+/** Where three keeps the program a material was last given. */
+const programOf = (renderer: THREE.WebGLRenderer, material: THREE.Material) =>
+  (renderer.properties.get(material) as { currentProgram?: { getUniforms: () => unknown } })
+    .currentProgram;
+
 export class OutlineRenderer {
   private normal: THREE.WebGLRenderTarget;
   private color: THREE.WebGLRenderTarget;
@@ -66,6 +71,8 @@ export class OutlineRenderer {
   private quad: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private quadScene = new THREE.Scene();
   private quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  /** Materials given to the twins; they are let go once the real ones have taken their programs. */
+  private adopted: THREE.Material[] = [];
   constructor(private renderer: THREE.WebGLRenderer) {
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
     this.normal = new THREE.WebGLRenderTarget(size.x, size.y, {
@@ -106,6 +113,66 @@ export class OutlineRenderer {
   setLineColor(color: string) {
     this.quad.material.uniforms.lineColor!.value.set(color);
   }
+  /**
+   * Compiles the shaders of the passes before the first frame. Linked for the first time inside
+   * a frame, they stop the page for most of a second; compiled here, the work is the driver's and
+   * the page keeps answering.
+   */
+  async prepare(scene: THREE.Scene, camera: THREE.OrthographicCamera) {
+    const { renderer } = this;
+    // Every object gets a twin with materials of its own. A material shared by a mesh and by an
+    // instanced mesh needs two programs, and only the one taken last would be waited for.
+    const twins = new THREE.Scene();
+    // What the scene provides is part of every program's identity: the room the bench reflects.
+    twins.environment = scene.environment;
+    for (const child of scene.children)
+      if ((child as THREE.Light).isLight) twins.add(child.clone());
+    const standIns: THREE.Object3D[] = [];
+    scene.traverseVisible((object) => {
+      const drawn =
+        object instanceof THREE.Mesh ||
+        object instanceof THREE.Sprite ||
+        object instanceof THREE.Line ||
+        object instanceof THREE.Points;
+      if (!drawn) return;
+      const twin = object.clone(false);
+      this.dress(twin, (source) => source.clone());
+      standIns.push(twin);
+      twins.add(twin);
+    });
+    // The lit pass draws into a target rather than the canvas, and that makes other programs.
+    renderer.setRenderTarget(this.color);
+    await renderer.compileAsync(twins, camera);
+    this.takeIntoUse();
+    // The pre-pass replaces every material and draws into another target.
+    for (const twin of standIns) this.dress(twin, () => this.normalMaterial.clone());
+    renderer.setRenderTarget(this.normal);
+    await renderer.compileAsync(twins, camera);
+    this.takeIntoUse();
+    renderer.setRenderTarget(null);
+    await renderer.compileAsync(this.quadScene, this.quadCamera);
+    programOf(renderer, this.quad.material)?.getUniforms();
+  }
+  /**
+   * Asks each program for its uniforms, which three otherwise does when an object is first drawn.
+   * The question makes the page wait for all the work the driver has been given; here that is
+   * little, while the first frame hands it a shadow map and every texture before the first object.
+   */
+  private takeIntoUse() {
+    for (const material of this.adopted) programOf(this.renderer, material)?.getUniforms();
+  }
+  /** Gives a twin a material of its own for each one of the object's: a copy, or a given one. */
+  private dress(twin: THREE.Object3D, make: (source: THREE.Material) => THREE.Material) {
+    const mesh = twin as THREE.Mesh;
+    mesh.material = Array.isArray(mesh.material)
+      ? mesh.material.map((material) => this.adopt(make(material)))
+      : this.adopt(make(mesh.material));
+  }
+  /** A material of a twin is given up after the first frame it prepared the way for. */
+  private adopt<T extends THREE.Material>(material: T): T {
+    this.adopted.push(material);
+    return material;
+  }
   render(scene: THREE.Scene, camera: THREE.OrthographicCamera, zoom: number, pixelRatio: number) {
     const { renderer } = this,
       uniforms = this.quad.material.uniforms;
@@ -127,8 +194,12 @@ export class OutlineRenderer {
     renderer.setRenderTarget(null);
     renderer.clear();
     renderer.render(this.quadScene, this.quadCamera);
+    // The real materials have taken over the programs of the twins: the twins' materials may go.
+    for (const material of this.adopted) material.dispose();
+    this.adopted = [];
   }
   dispose() {
+    for (const material of this.adopted) material.dispose();
     this.normal.depthTexture?.dispose();
     this.normal.dispose();
     this.color.dispose();

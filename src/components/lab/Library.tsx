@@ -2,7 +2,7 @@ import { memo, useState } from 'react';
 import { ChevronDown, ChevronRight, Search } from 'lucide-react';
 import { PARTS, PART_GROUPS } from '../../lib/lab/catalog';
 import { PartIcon } from './PartIcon';
-import { t } from '../../lib/i18n';
+import { countLabel, t } from '../../lib/i18n';
 
 /** What a card dragged out of the library carries: the id of its part. */
 export const PART_DRAG_TYPE = 'application/x-yosis-lab-part';
@@ -29,7 +29,7 @@ export const Library = memo(function Library({
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder={t('Найти среди {n} деталей', { n: offered.length })}
+          placeholder={`${t('Найти среди')} ${countLabel(offered.length, ['детали', 'деталей', 'деталей'])}`}
           aria-label={t('Поиск детали')}
         />
       </label>

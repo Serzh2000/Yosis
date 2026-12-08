@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Info, MoreHorizontal, Plus, X } from 'lucide-react';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { useLabPanels } from '../../hooks/useLabPanels';
 import {
   Maximize2,
+  Package,
+  PanelRight,
   Pause,
   Play,
   Redo2,
@@ -17,6 +20,7 @@ import { validateProject } from '../../../shared/project-validation';
 import type { Diagnostic, Project } from '../../../shared/types';
 import { request } from '../../lib/api';
 import { applyPinEdit, readCst } from '../../lib/pin-planner';
+import { ButtonHolds } from '../../lib/lab/button-holds';
 import { behaviourKey, decimal, partById, partPins, type PartDef } from '../../lib/lab/catalog';
 import { BOARD_CLOCK_HZ } from '../../lib/lab/devices';
 import { effectiveSensorOpts, STIMULUS_HALF_PERIOD_MS } from '../../lib/lab/sensor-stimuli';
@@ -59,6 +63,7 @@ import { Dialog } from '../Dialog';
 import { resolveConnections, toProject, type Connections } from './reference/bridge';
 import { actionFor, liveOf, sceneSensorChange } from './reference/live';
 import { benchLayout, wirePalette } from './reference/src/mcu/scene/layout';
+import type { ContextInfo } from './reference/src/mcu/scene/stage';
 import { toolInfo, type BenchTool, type ToolKind } from './reference/src/mcu/environment';
 import '../virtual-board.css';
 import './lab.css';
@@ -100,6 +105,7 @@ const WIRE_COLOR_NAMES = [
 ];
 /** About 30 redraws a second; the slack keeps every second 60 Hz frame from being skipped by jitter. */
 const REDRAW_INTERVAL_MS = 1000 / 30 - 4;
+const BOARD_KEYS = ['S1', 'S2'] as const;
 const formatRate = (rate: number) =>
   rate >= 1e6
     ? t('{n} млн тактов/с', { n: decimal((rate / 1e6).toFixed(1)) })
@@ -142,6 +148,10 @@ export function LabPanel({
   const [confirmClear, setConfirmClear] = useState(false);
   // Phones: the library and the details are sheets over the bench, opened by hand.
   const mobile = useIsMobile();
+  // On a wide screen both columns can be folded away to give the bench the room.
+  const { panels, toggle: togglePanel } = useLabPanels();
+  const libraryOpen = mobile || panels.library;
+  const sideOpen = mobile || panels.side;
   const [toolsOpen, setToolsOpen] = useState(false);
   const [benchTools, setBenchTools] = useState<BenchTool[]>([]);
   const [stimulusTime, setStimulusTime] = useState(0);
@@ -383,6 +393,17 @@ export function LabPanel({
     runtime?.advance(0, 0);
     setTick((value) => value + 1);
   }, [runtime]);
+  const buttonHolds = useMemo(() => new ButtonHolds(runtime), [runtime]);
+
+  useEffect(() => {
+    // A reset or rewiring replaces the runtime, and switching benches releases the inputs.
+    if (buttonHolds.releaseAll()) poke();
+    setMenu(null);
+  }, [active, projectKey, buttonHolds, poke]);
+
+  const pressButton = (part: string, pin: number, down: boolean) => {
+    if (buttonHolds.press(part, pin, down)) poke();
+  };
 
   const act = useCallback(
     (part: string, name: string, value?: unknown) => {
@@ -523,10 +544,21 @@ export function LabPanel({
   };
 
   // Context menus.
-  function openMenu(target: { type: string; id?: string } | null, x: number, y: number) {
+  const holdButtonItem = (part: string, pin: number): MenuItem => ({
+    label: t(buttonHolds.isLatched(part, pin) ? 'Отпустить кнопку' : 'Удерживать кнопку'),
+    disabled: !buttonHolds.canHold(part),
+    onSelect: () => {
+      if (buttonHolds.toggleLatch(part, pin)) poke();
+    },
+  });
+
+  function openMenu(target: ContextInfo['target'], x: number, y: number) {
     let label = t('Стол');
     let items: MenuItem[];
-    if (target?.type === 'tool') {
+    if (target?.type === 'board-key') {
+      label = t(target.id === 'S1' ? 'Кнопка S1' : 'Кнопка S2');
+      items = [holdButtonItem(BOARD_BUTTONS, BOARD_KEYS.indexOf(target.id))];
+    } else if (target?.type === 'tool') {
       const tool = benchTools.find((item) => item.id === target.id);
       if (!tool) return;
       label = t(toolInfo[tool.kind].name);
@@ -558,6 +590,7 @@ export function LabPanel({
           (wire) => terminalOwner(wire.from) === part.uid || terminalOwner(wire.to) === part.uid,
         );
       items = [
+        ...(buttonHolds.canHold(part.uid) ? [holdButtonItem(part.uid, 0)] : []),
         { label: t('Свойства…'), shortcut: 'Enter', onSelect: () => setPropertiesOf(part.uid) },
         { kind: 'separator' },
         { label: t('Повернуть по часовой'), shortcut: 'R', onSelect: () => rotate(true) },
@@ -615,6 +648,8 @@ export function LabPanel({
     : undefined;
   const terminal = runtime?.devices.get(BOARD_UART);
   const boardTime = runtime ? runtime.sim.cycle / BOARD_CLOCK_HZ : 0;
+  // A design that stands still is not ticked, so it runs as fast as the board itself.
+  const atBoardSpeed = rate >= BOARD_CLOCK_HZ * 0.9;
   const pendingText = pending
     ? t('Выбран вывод {pin}. Теперь нажмите второй вывод.', {
         pin: boardNet(pending)
@@ -766,19 +801,25 @@ export function LabPanel({
           </select>
         </label>
         <div className="lab-tools lab-keys" role="group" aria-label={t('Кнопки платы')}>
-          {['S1', 'S2'].map((name, pin) => (
+          {BOARD_KEYS.map((name, pin) => (
             <button
               key={name}
               type="button"
               className="button subtle"
               disabled={!runtime}
-              title={t('Кнопка {name} на плате: держите нажатой', { name })}
+              aria-pressed={!!live.boardKeys[pin]}
+              title={t('ЛКМ нажимает {name}. ПКМ открывает меню удержания.', { name })}
               onPointerDown={(event) => {
+                if (event.button !== 0) return;
                 event.currentTarget.setPointerCapture(event.pointerId);
-                act(BOARD_BUTTONS, 'set', { pin, on: true });
+                pressButton(BOARD_BUTTONS, pin, true);
               }}
-              onPointerUp={() => act(BOARD_BUTTONS, 'set', { pin, on: false })}
-              onPointerCancel={() => act(BOARD_BUTTONS, 'set', { pin, on: false })}
+              onPointerUp={() => pressButton(BOARD_BUTTONS, pin, false)}
+              onLostPointerCapture={() => pressButton(BOARD_BUTTONS, pin, false)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                openMenu({ type: 'board-key', id: name }, event.clientX, event.clientY);
+              }}
             >
               {name}
             </button>
@@ -832,10 +873,15 @@ export function LabPanel({
             role="status"
             title={
               runtime && running
-                ? t(
-                    'Схема считается на {rate}. Настоящая плата делает {real} млн тактов в секунду: браузер столько не успевает, поэтому время на плате идёт медленнее часов.',
-                    { rate: formatRate(rate), real: Math.round(BOARD_CLOCK_HZ / 1e6) },
-                  )
+                ? atBoardSpeed
+                  ? t(
+                      'Схема считается на {rate}, как на настоящей плате: время на плате идёт вровень с часами.',
+                      { rate: formatRate(rate) },
+                    )
+                  : t(
+                      'Схема считается на {rate}. Настоящая плата делает {real} млн тактов в секунду: браузер столько не успевает, поэтому время на плате идёт медленнее часов.',
+                      { rate: formatRate(rate), real: Math.round(BOARD_CLOCK_HZ / 1e6) },
+                    )
                 : undefined
             }
           >
@@ -864,6 +910,30 @@ export function LabPanel({
             {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
           </button>
         </div>
+        {!mobile && !sceneOnly && (
+          <div className="lab-tools lab-panels" role="group" aria-label={t('Панели лаборатории')}>
+            <button
+              type="button"
+              className="icon-button"
+              aria-pressed={panels.library}
+              aria-label={t('Список деталей')}
+              title={t('Показать или скрыть список деталей')}
+              onClick={() => togglePanel('library')}
+            >
+              <Package size={17} />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-pressed={panels.side}
+              aria-label={t('Панель выбора')}
+              title={t('Показать или скрыть панель выбора')}
+              onClick={() => togglePanel('side')}
+            >
+              <PanelRight size={17} />
+            </button>
+          </div>
+        )}
       </header>
       {(problem || runtimeError || runtime?.sim.settleError) && (
         <div className="lab-problem" role="alert">
@@ -895,8 +965,14 @@ export function LabPanel({
       <div
         className={'lab-columns' + (sceneOnly ? ' scene-only' : '')}
         data-sheet={mobile ? sheet || undefined : undefined}
+        data-panels={
+          mobile || sceneOnly
+            ? undefined
+            : [panels.library && 'library', panels.side && 'side'].filter(Boolean).join(' ') ||
+              undefined
+        }
       >
-        {sceneOnly ? null : (
+        {sceneOnly || !libraryOpen ? null : (
           <Library
             onAdd={(id) => {
               onAdd(id);
@@ -940,6 +1016,10 @@ export function LabPanel({
           }}
           context={(info) => openMenu(info.target, info.x, info.y)}
           value={(id, value, index) => {
+            if (buttonHolds.canHold(id)) {
+              pressButton(id, 0, value > 0);
+              return;
+            }
             const part = layoutRef.current.parts.find((item) => item.uid === id);
             if (!part) return;
             const change = sceneSensorChange(part, value, index);
@@ -956,7 +1036,7 @@ export function LabPanel({
           }}
           cancel={() => setPending('')}
           notice={showNotice}
-          boardKey={(id, down) => act(BOARD_BUTTONS, 'set', { pin: id === 'S1' ? 0 : 1, on: down })}
+          boardKey={(id, down) => pressButton(BOARD_BUTTONS, BOARD_KEYS.indexOf(id), down)}
           drop={onDrop}
         >
           {showPopover && (
@@ -1006,7 +1086,7 @@ export function LabPanel({
         {sceneOnly && allowedParts ? (
           <PartsShelf parts={allowedParts.filter((id) => id !== 'breadboard')} onAdd={onAdd} />
         ) : null}
-        {sceneOnly && !selectedId ? null : (
+        {(sceneOnly && !selectedId) || !sideOpen ? null : (
           <SidePanel
             layout={layout}
             connections={connections}
