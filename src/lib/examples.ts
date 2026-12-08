@@ -986,9 +986,16 @@ const derivedExamples: Example[] = verilogExamples
       !handWritten.has(svExampleId(example.id)) &&
       example.project.files.some((file) => file.name.endsWith('.v')),
   )
-  .map((example) => ({
-    ...example,
-    id: svExampleId(example.id),
-    project: projectInSystemVerilog(example.project),
-  }));
+  .map((example) => {
+    // The twins carry no text of their own, only the rule: a twin is converted the first time
+    // somebody reads its project, so the start of the page does not convert 270 projects.
+    let converted: Project | undefined;
+    return {
+      ...example,
+      id: svExampleId(example.id),
+      get project(): Project {
+        return (converted ??= projectInSystemVerilog(example.project));
+      },
+    };
+  });
 export const examples: Example[] = [...verilogExamples, ...svExamples, ...derivedExamples];
