@@ -10,7 +10,6 @@ import {
   Code2,
   Flag,
   GitBranch,
-  GraduationCap,
   Lightbulb,
   LoaderCircle,
   LockKeyhole,
@@ -378,11 +377,6 @@ export function LearningPanel({
   return (
     <div className="learning-workspace">
       <header className="learning-heading">
-        <div>
-          <GraduationCap size={19} />
-          <strong>{t('Твоя мастерская')}</strong>
-          <span>{t('От первого бита к своему устройству')}</span>
-        </div>
         <div className="learning-heading-tools">
           <GlossaryButton onClick={() => setGlossaryOpen(true)} />
           <div className="learning-mode" aria-label={t('Режим обучения')}>

@@ -11,26 +11,10 @@
   padding: 10px 22px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 16px;
   border-bottom: 1px solid var(--border);
   background: var(--panel);
-}
-.learning-heading > div:first-child {
-  display: flex;
-  gap: 11px;
-  align-items: center;
-}
-.learning-heading svg {
-  color: var(--accent);
-  flex-shrink: 0;
-}
-.learning-heading strong {
-  font-size: 13px;
-}
-.learning-heading span {
-  color: var(--muted);
-  font-size: 12px;
 }
 /* The glossary stands with the mode switch, not in the middle of the heading. */
 .learning-heading-tools {
@@ -807,9 +791,6 @@
   overflow: auto;
 }
 @media (max-width: 1000px) {
-  .learning-heading > div:first-child > span {
-    display: none;
-  }
   .learning-layout {
     grid-template-columns: 230px minmax(0, 1fr);
   }
@@ -879,9 +860,6 @@
   .learning-heading {
     padding: 10px 16px;
   }
-  .learning-heading strong {
-    font-size: 12px;
-  }
   .learning-mode button {
     padding: 6px 8px;
     font-size: 12px;
@@ -930,9 +908,6 @@
   .learning-heading {
     flex-wrap: wrap;
     gap: 9px;
-  }
-  .learning-heading > div:first-child {
-    display: none;
   }
   .learning-heading-tools {
     flex: 1 1 100%;

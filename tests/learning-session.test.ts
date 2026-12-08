@@ -160,7 +160,7 @@ test('learning panel renders its introductory playground and locked route withou
       onExplore: () => {},
     }),
   );
-  assert.match(markup, /Твоя мастерская/);
+  assert.doesNotMatch(markup, /Твоя мастерская/);
   // The course now opens with the no-code beginner strand; the logic playground belongs to the
   // later orientation lesson and is checked in the browser.
   assert.match(markup, /Что у нас в руках/);
