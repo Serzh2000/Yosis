@@ -3,6 +3,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { BuildResult, Project, SimulationConfig, SimulationResult } from '../shared/types';
 import type { PhysicalConfig, PhysicalResult } from '../shared/physical';
 import { createWizardProject } from '../src/lib/project-wizard';
+import { applySuggestions, quickSuggestions } from '../src/lib/pin-hints';
+import { plannerSignals, readCst } from '../src/lib/pin-planner';
 import { parseCstPins, parsePlacement } from '../src/lib/physical';
 import { boardPorts, portBitName, simulationDefaults, topSignal } from '../src/lib/virtual-board';
 import { parseVcd } from '../src/lib/vcd';
@@ -42,14 +44,14 @@ async function complete<T extends { id: string; status: string; error?: string; 
 }
 
 for (const start of ['blank', 'alu']) {
-    const project = createWizardProject({ start, name: `wizard-${start}-check`, top: `school_${start}` });
-    const build = await complete(await builds.create(project), id => builds.get(id));
+    let project = createWizardProject({ start, name: `wizard-${start}-check`, top: `school_${start}` });
+    let build = await complete(await builds.create(project), id => builds.get(id));
     assert.ok(build.rtl && build.technology);
     assert.ok(build.rtl.modules[project.top]);
     if (start === 'alu') assert.ok(build.rtl.modules.alu, 'Custom top must preserve the child hierarchy');
     const ports = boardPorts(project, build.rtl);
     const bits = ports.flatMap(port => Array.from({ length: port.width }, (_, bit) => portBitName(port, bit))).sort();
-    assert.deepEqual(parseCstPins(project.files).map(pin => pin.signal).sort(), bits);
+    if (start === 'blank') assert.deepEqual(readCst(project), []);
     const config = { ...simulationDefaults(ports), cycles: 8 };
     if (start === 'alu') config.inputs.button = '1';
     const simulation = await complete(await simulations.create(project, config), id => simulations.get(id));
@@ -57,6 +59,12 @@ for (const start of ['blank', 'alu']) {
     const leds = topSignal(trace, 'led_n'); assert.ok(leds);
     const actual = Number.parseInt(valueAt(leds, trace.endTime), 2);
     assert.equal(actual, start === 'blank' ? 63 : 55, `${start}: expected known LED output after reset and six active edges`);
+    if (start === 'blank') {
+      const signals = plannerSignals(project, build.rtl);
+      project = applySuggestions(project, signals, quickSuggestions(signals, []), 'board.cst');
+      build = await complete(await builds.create(project), id => builds.get(id));
+    }
+    assert.deepEqual(parseCstPins(project.files).map(pin => pin.signal).sort(), bits);
     const result = await complete(await physical.create(project, build.id, { cstFile: 'board.cst', frequencyMHz: 27 }), id => physical.get(id));
     assert.ok(result.placed && result.bitstreamAvailable);
     const map = parsePlacement(result.placed);

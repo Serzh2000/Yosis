@@ -187,7 +187,7 @@ export function compatibleProject(
   /** @type {Project} */ project,
   /** @type {(note: string) => void} */ report,
 ) {
-  const systemVerilog = project.files.some((file) => file.name.endsWith('.sv'));
+  const systemVerilog = usesSystemVerilog(project);
   const sources = new Map(
     (systemVerilog ? [] : project.files).map((file) => {
       const raw = file.content.replace(/^\uFEFF/, '');
@@ -251,17 +251,36 @@ export function compatibleProject(
   return { ...project, files };
 }
 
+/** A project with a SystemVerilog file is SystemVerilog throughout, as the vendor's tool allows. */
+export function usesSystemVerilog(/** @type {Project} */ project) {
+  return project.files.some((file) => file.name.endsWith('.sv'));
+}
+
 /**
- * The command that reads one source file. A project with any SystemVerilog file is read as
- * SystemVerilog throughout, as the vendor's tool allows; every folder of the project is a
- * place to look for `include files, so sources kept in src/ find their headers.
+ * The commands that read the sources of a project: the same for the build, the laboratory, the
+ * netlist of the simulation and the syntax check.
+ *
+ * A project written in Verilog is read file by file, as before. A project with a SystemVerilog
+ * file goes through the full front end, `read_slang`: all of its sources in one command, because
+ * a package, an interface or an import has to be seen together with the modules that use them.
+ * In both cases every folder of the project is a place to look for `include files, so sources
+ * kept in src/ find their headers.
+ *
+ * `slangThreads` is what keeps that front end off threads in the WASM build, which cannot start
+ * them (see slang-threads.mjs); an empty string where the build has no threads to switch off.
  */
-export function readCommand(/** @type {Project} */ project, /** @type {SourceFile} */ file) {
+export function sourceCommands(
+  /** @type {Project} */ project,
+  /** @type {string} */ slangThreads = '',
+) {
+  const sources = project.files.filter((file) => /\.(v|sv)$/.test(file.name));
   const folders = new Set(
     project.files
       .filter((item) => item.name.includes('/'))
       .map((item) => item.name.slice(0, item.name.lastIndexOf('/'))),
   );
-  const sv = project.files.some((item) => item.name.endsWith('.sv')) ? '-sv ' : '';
-  return `read_verilog ${sv}-I. ${[...folders].map((folder) => `-I${folder} `).join('')}${file.name}`;
+  const includes = `-I. ${[...folders].map((folder) => `-I${folder} `).join('')}`;
+  if (!usesSystemVerilog(project))
+    return sources.map((file) => `read_verilog ${includes}${file.name}`);
+  return [`read_slang ${slangThreads}${includes}${sources.map((file) => file.name).join(' ')}`];
 }

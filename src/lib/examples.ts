@@ -2,6 +2,8 @@ import type { Project } from '../../shared/types';
 import { logicExamples } from './examples-logic';
 import { systemExamples } from './examples-systems';
 import { applicationExamples } from './examples-applications';
+import { svExamples } from './examples-sv';
+import { projectInSystemVerilog } from './systemverilog';
 import { labExamples } from './examples-lab';
 import { constraints, type Pin } from './example-constraints';
 import {
@@ -55,7 +57,7 @@ function example(
   };
 }
 
-export const examples: Example[] = [
+const verilogExamples: Example[] = [
   example(STARTER_ID, STARTER_TITLE, STARTER_DESCRIPTION, STARTER_SOURCE, STARTER_PINS),
 
   example(
@@ -967,3 +969,26 @@ endmodule
   ...applicationExamples,
   ...labExamples,
 ];
+
+/** The id of the SystemVerilog twin of an example: the same device, the same lesson. */
+export const svExampleId = (id: string) => `sv-${id}`;
+export const isSvExample = (id: string) => id.startsWith('sv-');
+
+/**
+ * Every example in both languages. A twin written by hand (`examples-sv.ts`) is taken where there
+ * is one; any other example gets the same text by the rule of the language (`logic`, `always_ff`),
+ * and its file `top.v` becomes `top.sv`. The twin keeps the lesson of its Verilog original.
+ */
+const handWritten = new Set(svExamples.map((example) => example.id));
+const derivedExamples: Example[] = verilogExamples
+  .filter(
+    (example) =>
+      !handWritten.has(svExampleId(example.id)) &&
+      example.project.files.some((file) => file.name.endsWith('.v')),
+  )
+  .map((example) => ({
+    ...example,
+    id: svExampleId(example.id),
+    project: projectInSystemVerilog(example.project),
+  }));
+export const examples: Example[] = [...verilogExamples, ...svExamples, ...derivedExamples];

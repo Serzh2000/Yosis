@@ -170,6 +170,8 @@
   overscroll-behavior: contain;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* The grid has a fixed height, so a row follows its tallest card and not the cards' minimum. */
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 9px;
   padding: 14px 16px 18px 20px;
@@ -181,8 +183,11 @@
   text-align: left;
   display: flex;
   flex-direction: column;
-  min-height: 143px;
   background: var(--panel);
+}
+/* Above the phone rule that gives every button the height of a tap target. */
+.examples-dialog .example-card {
+  min-height: 132px;
 }
 .example-card:hover {
   border-color: var(--accent);
@@ -227,13 +232,15 @@
   display: flex;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 2px 10px;
   margin-top: auto;
+  padding-top: 10px;
   font-size: 12px;
   color: var(--muted);
 }
 .example-card footer code {
-  color: var(--accent-strong);
+  color: inherit;
+  font-family: inherit;
 }
 .example-lesson {
   display: flex;
@@ -415,4 +422,204 @@
 .examples-heading p {
   font-size: 13px;
   line-height: 1.65;
+}
+
+.examples-dialog--embedded {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.examples-dialog--embedded .examples-heading {
+  padding: 0 0 15px;
+  align-items: flex-start;
+}
+
+.examples-dialog--embedded .examples-heading h2 {
+  font-size: var(--hub-title, 29px);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.examples-dialog--embedded .examples-heading p {
+  margin-top: 5px;
+}
+
+.examples-dialog--embedded .example-levels {
+  margin: 0 0 10px;
+}
+
+.examples-dialog--embedded .example-levels button {
+  min-height: 36px;
+}
+
+.examples-dialog--embedded .examples-filters {
+  padding: 0;
+  border: 0;
+}
+
+.examples-dialog--embedded .examples-search,
+.examples-dialog--embedded select {
+  background: var(--panel);
+}
+
+.examples-dialog--embedded .examples-search:focus-within {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.examples-dialog--embedded .examples-search input:focus-visible {
+  outline: none !important;
+}
+
+.examples-dialog--embedded .examples-search input,
+.examples-dialog--embedded select {
+  font-size: 13px;
+}
+
+.examples-dialog--embedded .examples-results {
+  padding: 8px 0;
+}
+
+.examples-dialog--embedded .examples-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(246px, 31%);
+  gap: 14px;
+  overflow: visible;
+  border: 0;
+}
+
+.examples-dialog--embedded .examples-content:has(.examples-no-results) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.examples-dialog--embedded .examples-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 205px), 1fr));
+  padding: 4px 5px 5px 4px;
+  margin: -4px -4px 0;
+}
+
+.examples-dialog--embedded .example-card {
+  min-height: 132px;
+}
+
+.examples-dialog--embedded .example-card h3 {
+  font-size: 15px;
+}
+
+.examples-dialog--embedded .example-lesson {
+  width: auto;
+  overflow: auto;
+  padding: 15px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+
+.examples-dialog--embedded .example-lesson-title {
+  top: -15px;
+  padding-top: 5px;
+  background: var(--panel);
+}
+
+.examples-dialog--embedded .examples-no-results {
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+
+.examples-dialog--embedded .examples-footer {
+  margin-top: 10px;
+  padding: 8px 0 0;
+}
+
+@media (max-width: 760px) {
+  .examples-dialog--embedded {
+    height: auto;
+  }
+
+  .examples-dialog--embedded .examples-heading h2 {
+    font-size: var(--hub-title, 24px);
+  }
+
+  .examples-dialog--embedded .examples-content {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* One ribbon of cards instead of a second scroll inside the page. */
+  .examples-dialog--embedded .examples-grid {
+    display: flex;
+    max-height: none;
+    margin-inline: -16px;
+    padding: 2px 16px 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 16px;
+    align-items: stretch;
+  }
+
+  .examples-dialog--embedded .example-card {
+    flex: 0 0 min(82%, 300px);
+    scroll-snap-align: start;
+  }
+
+  .examples-dialog--embedded .examples-no-results {
+    flex: 1 0 100%;
+  }
+
+  .examples-dialog--embedded .example-lesson-title {
+    position: static;
+  }
+}
+
+@media (max-width: 480px) {
+  .examples-dialog--embedded .examples-heading {
+    flex-direction: column-reverse;
+  }
+
+  .examples-dialog--embedded .examples-heading > button {
+    margin-left: 0;
+    min-height: 40px;
+  }
+}
+
+.examples-lang {
+  display: inline-flex;
+  margin-left: auto;
+  padding: 2px;
+  gap: 2px;
+  background: var(--accent-soft);
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+.examples-lang button {
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.examples-lang button[aria-pressed='true'] {
+  background: var(--panel);
+  color: var(--accent-strong);
+  box-shadow: var(--shadow);
+}
+@media (max-width: 760px) {
+  .examples-heading {
+    flex-wrap: wrap;
+  }
+  .examples-lang {
+    order: 3;
+    margin-left: 0;
+  }
 }

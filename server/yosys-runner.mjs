@@ -5,9 +5,11 @@ import { TextDecoder, stripVTControlCharacters } from 'node:util';
 import {
   compatibleProject,
   hasProtectedVerilog,
-  readCommand,
   reportRealParameters,
+  sourceCommands,
+  usesSystemVerilog,
 } from './verilog-compat.mjs';
+import { slangThreads } from './slang-threads.mjs';
 import { createWorkerChannel, loadYosys } from './worker-ipc.mjs';
 
 /**
@@ -235,14 +237,15 @@ async function handle(/** @type {YosysRequest} */ request) {
         `Файл ${sealed.name} зашифрован производителем (pragma protect). Это закрытый IP-блок Gowin: открытые инструменты его прочитать не могут, такой проект собирается только в Gowin EDA.`,
       );
     const files = virtualSources(project);
-    const sourceCommands = project.files
-      .filter((file) => /\.(v|sv)$/.test(file.name))
-      .map((file) => readCommand(project, file));
+    const commands = sourceCommands(
+      project,
+      usesSystemVerilog(project) ? await slangThreads(runYosys) : '',
+    );
     const libraries = project.board === 'tangnano20k' ? [GOWIN_LIBRARY] : [];
     if (request.lab) {
       files['lab.ys'] = [
         ...libraries,
-        ...sourceCommands,
+        ...commands,
         `hierarchy -check -top ${project.top} -purge_lib`,
         'proc',
         // Keep tri-state drivers of top-level pads; everything inside becomes plain logic.
@@ -265,9 +268,13 @@ async function handle(/** @type {YosysRequest} */ request) {
     }
     files['rtl.ys'] = [
       ...libraries,
-      ...sourceCommands,
+      ...commands,
       `hierarchy -check -top ${project.top} -purge_lib`,
       'proc',
+      // The SystemVerilog front end leaves a read or a write of one bit chosen at run time as
+      // $bmux, $bwmux or $demux. The rest of the studio, the simulator included, knows the
+      // cells the classic front end makes, so these become those.
+      'techmap -map +/techmap.v t:$bmux t:$bwmux t:$demux',
       'opt',
       'write_json rtl.json',
     ].join('\n');

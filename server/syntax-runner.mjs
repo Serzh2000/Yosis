@@ -1,6 +1,12 @@
 // @ts-check
 import { TextDecoder, stripVTControlCharacters } from 'node:util';
-import { compatibleProject, readCommand, reportRealParameters } from './verilog-compat.mjs';
+import {
+  compatibleProject,
+  reportRealParameters,
+  sourceCommands,
+  usesSystemVerilog,
+} from './verilog-compat.mjs';
+import { slangThreads } from './slang-threads.mjs';
 import { createWorkerChannel, loadYosys } from './worker-ipc.mjs';
 
 const { send, disconnect } =
@@ -34,9 +40,10 @@ async function check(
       }
       directory[name] = file.content;
     }
-    const commands = project.files
-      .filter((file) => /\.(v|sv)$/.test(file.name))
-      .map((file) => readCommand(project, file));
+    const commands = sourceCommands(
+      project,
+      usesSystemVerilog(project) ? await slangThreads(runYosys) : '',
+    );
     files['syntax.ys'] = [
       ...(project.board === 'tangnano20k'
         ? ['read_verilog -lib +/gowin/cells_sim.v +/gowin/cells_xtra_gw2a.v']

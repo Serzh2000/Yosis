@@ -1044,6 +1044,39 @@ const lessons = {
       'Остановите приёмник кнопкой на восемь тактов, затем отпустите. Проверьте порядок и одновременную передачу/замену слова.',
     ),
   ),
+  // The same devices as their Verilog twins, written the SystemVerilog way.
+  'sv-button': lesson(
+    1,
+    'gates',
+    t('Связать вход с выходом на SystemVerilog: поведение то же, объявление портов другое.'),
+    ['button'],
+    t(
+      'led_n всегда противоположен button, как у примера «Кнопка → LED»: тип logic не меняет схему.',
+    ),
+    t(
+      'Задайте button 0 и 1 и сравните уровни с верлоговым примером. Найдите, чем отличаются тексты.',
+    ),
+  ),
+  'sv-counter': lesson(
+    2,
+    'state',
+    t('Описать регистр в always_ff и увидеть, что без разрешения он хранит значение сам.'),
+    ['counter'],
+    t('count растёт, пока enable = 1, и стоит на месте, когда кнопка отпущена.'),
+    t(
+      'Подайте enable 1 на несколько периодов, затем 0. Объясните, почему для паузы не понадобилась отдельная ветка.',
+    ),
+  ),
+  'sv-traffic': lesson(
+    2,
+    'fsm',
+    t('Назвать состояния автомата значениями enum и развести переходы и выходы по двум блокам.'),
+    ['traffic'],
+    t('Красный, зелёный и жёлтый сменяются по кругу; в коде нет числовых кодов состояний.'),
+    t(
+      'Проследите state в диаграммах. Поменяйте местами GREEN и YELLOW в первом case и предскажите новую последовательность.',
+    ),
+  ),
   ...labLessons,
 } satisfies Record<string, Omit<ExampleLesson, 'order'>>;
 
@@ -1053,9 +1086,11 @@ export const exampleCurriculum = Object.fromEntries(
 ) as Record<CurriculumExampleId, ExampleLesson>;
 
 export function getExampleLesson(id: string): ExampleLesson | undefined {
-  return Object.hasOwn(exampleCurriculum, id)
+  const own = Object.hasOwn(exampleCurriculum, id)
     ? exampleCurriculum[id as CurriculumExampleId]
     : undefined;
+  // A SystemVerilog twin made by rule has no entry of its own: it teaches what its original does.
+  return own ?? (id.startsWith('sv-') ? getExampleLesson(id.slice(3)) : undefined);
 }
 
 export function compareCurriculumExamples(a: { id: string }, b: { id: string }): number {

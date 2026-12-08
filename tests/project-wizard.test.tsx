@@ -8,6 +8,7 @@ import {
 } from '../src/lib/project-wizard';
 import { examples } from '../src/lib/examples';
 import { parseCstPins } from '../src/lib/physical';
+import { readCst } from '../src/lib/pin-planner';
 import { readSaylinxConstraints } from '../src/lib/saylinx';
 import { validateProject as validateServerProject } from '../server/validation';
 import { materializeCircuitProject } from '../shared/schematic';
@@ -56,6 +57,18 @@ test('wizard creates independent commented projects for every starting point and
   );
 });
 
+test('the SystemVerilog starter is the Verilog one written the SystemVerilog way', () => {
+  const verilog = createWizardProject({ start: 'blank', name: 'first', top: 'top' });
+  const system = createWizardProject({ start: 'blank-sv', name: 'second', top: 'top' });
+  assert.equal(system.files[0]?.name, 'top.sv');
+  const source = system.files[0]!.content;
+  assert.doesNotMatch(source, /\b(?:wire|reg)\b|always @/);
+  assert.match(source, /input {2}logic clk,/);
+  // Same ports as the Verilog starter, so either file of pins fits both.
+  const ports = (text: string) => [...text.matchAll(/\b(?:clk|reset|led_n)\b/g)].map((m) => m[0]);
+  assert.deepEqual(ports(source), ports(verilog.files[0]!.content));
+});
+
 test('wizard guards saved names, malformed identifiers and collisions with child modules', () => {
   const valid = { start: 'alu', name: 'Мой проект', top: 'top' };
   assert.deepEqual(validateWizardFields(valid), {});
@@ -97,18 +110,12 @@ test('wizard guards saved names, malformed identifiers and collisions with child
   assert.equal(suggestWizardName([], '  '), 'my-first-fpga');
 });
 
-test('own-scheme starter has a complete clock/reset/LED board contract', () => {
+test('the scratch Verilog project starts without any physical pin or clock directives', () => {
   const project = createWizardProject({ start: 'blank', name: 'Своя схема', top: 'top' });
-  assert.deepEqual(
-    parseCstPins(project.files).map((pin) => [pin.signal, pin.pin]),
-    [
-      ['clk', '4'],
-      ['reset', '88'],
-      ...Array.from({ length: 6 }, (_, bit) => [`led_n[${bit}]`, String(15 + bit)]),
-    ],
-  );
+  const cst = project.files.find((file) => file.name === 'board.cst');
+  assert.ok(cst, 'the project has a file for the user to assign pins to');
+  assert.equal(cst.content.replace(/\/\/[^\r\n]*/g, '').trim(), '');
+  assert.deepEqual(readCst(project), []);
   assert.match(project.files[0].content, /input wire clk/);
   assert.match(project.files[0].content, /assign led_n = 6'b111111/);
-  assert.match(project.files[1].content, /CLOCK_LOC "clk" BUFG;/);
-  assert.doesNotMatch(project.files[1].content, /"enable"|"count\[/);
 });

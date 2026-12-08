@@ -8,6 +8,7 @@ import {
   CircuitBoard,
   FileCode2,
   Plus,
+  Workflow,
   X,
 } from 'lucide-react';
 import type { Project } from '../../shared/types';
@@ -20,6 +21,8 @@ import {
 } from '../lib/project-wizard';
 import type { WizardErrors } from '../lib/project-wizard';
 import { parseCstPins } from '../lib/physical';
+import { isSvExample, svExampleId } from '../lib/examples';
+import { useHdl } from '../hooks/useHdl';
 import { readSaylinxConstraints, saylinxPins } from '../lib/saylinx';
 import {
   compareCurriculumExamples,
@@ -44,7 +47,7 @@ export interface ProjectWizardProps {
 }
 
 const steps = [t('Начало'), t('Проект и плата'), t('Проверка')];
-const beginnerIds = ['button', 'logic', 'counter', 'blank', 'saylinx'];
+const beginnerIds = ['blank', 'blank-sv', 'schematic', 'button', 'logic', 'counter', 'saylinx'];
 const pinLabels: Record<string, string> = {
   '4': t('Генератор 27 МГц'),
   '87': t('Кнопка на выводе 87 · нажата = 1'),
@@ -83,10 +86,23 @@ export function ProjectWizard({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const busy = submitting || disabled;
   const settings = { start, name, top };
+  const [hdl] = useHdl();
+  const sv = hdl === 'systemverilog';
+  // The quick starts and the list of examples follow the language of the studio: an example has a
+  // twin in the other language under the id `sv-…`.
+  const baseOf = (id: string) => (isSvExample(id) ? id.slice(3) : id);
+  const inHdl = (id: string) => {
+    const twin = sv ? svExampleId(baseOf(id)) : baseOf(id);
+    return wizardStartingPoints.some((item) => item.id === twin) ? twin : id;
+  };
+  const isQuick = (id: string) => beginnerIds.includes(baseOf(id));
   const selected = wizardStartingPoints.find((item) => item.id === start)!;
   const board = selected.project.board;
   const isSaylinx = board === 'saylinx';
+  // Either empty starter: the pins are chosen after the project exists.
+  const blank = start === 'blank' || start === 'blank-sv';
   const preview = useMemo(() => {
+    if (step !== 2) return { project: null, error: '' };
     try {
       return { project: createWizardProject({ start, name, top }, existingNames), error: '' };
     } catch (value) {
@@ -95,7 +111,7 @@ export function ProjectWizard({
         error: value instanceof Error ? value.message : t('Проверьте настройки проекта.'),
       };
     }
-  }, [start, name, top, existingNames]);
+  }, [step, start, name, top, existingNames]);
   const pins = preview.project
     ? isSaylinx
       ? readSaylinxConstraints(preview.project.files).pins
@@ -145,10 +161,9 @@ export function ProjectWizard({
   return (
     <Dialog
       embedded={embedded}
-      className="project-wizard"
+      className={embedded ? 'project-wizard project-wizard--embedded' : 'project-wizard'}
       backdropClassName="wizard-backdrop"
       labelledBy="wizard-title"
-      descriptionId="wizard-intro"
       busy={submitting}
       closeDisabled={submitting}
       initialFocus="[aria-pressed='true']"
@@ -162,24 +177,20 @@ export function ProjectWizard({
           void next();
         }}
       >
-        <header className="wizard-heading">
-          <div className="wizard-heading-icon">
-            <CircuitBoard size={23} />
-          </div>
-          <div>
+        {!embedded && (
+          <header className="wizard-heading">
             <h2 id="wizard-title">{t('Новый проект')}</h2>
-            <p id="wizard-intro">{t('От идеи к схеме и выводам платы')}</p>
-          </div>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={t('Закрыть мастер проекта')}
-            onClick={onClose}
-            disabled={submitting}
-          >
-            <X size={18} />
-          </button>
-        </header>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={t('Закрыть мастер проекта')}
+              onClick={onClose}
+              disabled={submitting}
+            >
+              <X size={18} />
+            </button>
+          </header>
+        )}
         <ol className="wizard-steps" aria-label={t('Шаги создания проекта')}>
           {steps.slice(initialStep).map((title, displayIndex) => {
             const index = displayIndex + initialStep;
@@ -189,7 +200,9 @@ export function ProjectWizard({
                 className={step === index ? 'current' : step > index ? 'complete' : ''}
                 aria-current={step === index ? 'step' : undefined}
               >
-                <span>{step > index ? <Check size={13} /> : displayIndex + 1}</span>
+                <span aria-hidden="true">
+                  {step > index ? <Check size={13} /> : displayIndex + 1}
+                </span>
                 {title}
               </li>
             );
@@ -212,26 +225,31 @@ export function ProjectWizard({
               </p>
               <div className="wizard-starts" role="group" aria-label={t('Начальная схема')}>
                 {beginnerIds.map((id) => {
-                  const item = wizardStartingPoints.find((value) => value.id === id)!;
+                  const item = wizardStartingPoints.find((value) => value.id === inHdl(id))!;
                   const Icon =
-                    id === 'counter' ? Activity : id === 'blank' ? FileCode2 : CircuitBoard;
+                    id === 'counter'
+                      ? Activity
+                      : id === 'blank' || id === 'blank-sv'
+                        ? FileCode2
+                        : id === 'schematic'
+                          ? Workflow
+                          : CircuitBoard;
                   return (
                     <button
                       key={id}
                       type="button"
-                      aria-pressed={start === id}
+                      aria-pressed={start === inHdl(id)}
                       disabled={busy}
-                      className={start === id ? 'selected' : ''}
-                      onClick={() => setStart(id)}
+                      className={start === inHdl(id) ? 'selected' : ''}
+                      onClick={() => setStart(inHdl(id))}
                     >
-                      <Icon size={23} />
+                      <Icon size={21} aria-hidden="true" />
                       <span>
                         <strong>{item.title}</strong>
                         <small>{item.description}</small>
-                        {id === 'button' && <em>{t('Для первого знакомства')}</em>}
                       </span>
-                      <span className="wizard-selection">
-                        {start === id && <Check size={13} />}
+                      <span className="wizard-selection" aria-hidden="true">
+                        {start === inHdl(id) && <Check size={13} />}
                       </span>
                     </button>
                   );
@@ -243,7 +261,7 @@ export function ProjectWizard({
               </label>
               <select
                 id="wizard-example"
-                value={beginnerIds.includes(start) ? '' : start}
+                value={isQuick(start) ? '' : start}
                 disabled={busy}
                 onChange={(event) => {
                   if (event.target.value) setStart(event.target.value);
@@ -255,7 +273,8 @@ export function ProjectWizard({
                     {wizardStartingPoints
                       .filter(
                         (item) =>
-                          !beginnerIds.includes(item.id) &&
+                          !isQuick(item.id) &&
+                          isSvExample(item.id) === sv &&
                           getExampleLesson(item.id)?.level === level.id,
                       )
                       .sort(compareCurriculumExamples)
@@ -267,22 +286,12 @@ export function ProjectWizard({
                   </optgroup>
                 ))}
               </select>
-              <div className="wizard-choice-note">
-                <Check size={15} />
-                <span>
-                  {t('Выбрано:')} <strong>{selected.title}</strong>
-                </span>
-              </div>
             </>
           )}
           {step === 1 && (
             <>
-              <p className="wizard-description">
-                {t(
-                  'Название видно в списке проектов. Верхний модуль — точка входа вашей схемы; обычно его называют top.',
-                )}
-              </p>
-              <div className="wizard-cards">
+              <p className="wizard-description">{selected.title}</p>
+              <div className="wizard-setup-grid">
                 <section className="wizard-card" aria-labelledby="wizard-card-project">
                   <header className="wizard-card-heading">
                     <span className="wizard-card-icon" aria-hidden="true">
@@ -290,7 +299,6 @@ export function ProjectWizard({
                     </span>
                     <div>
                       <h4 id="wizard-card-project">{t('Проект')}</h4>
-                      <p>{t('Как он называется и с какого модуля начинается схема')}</p>
                     </div>
                   </header>
                   <div className="wizard-fields">
@@ -302,7 +310,9 @@ export function ProjectWizard({
                         maxLength={100}
                         disabled={busy}
                         aria-invalid={Boolean(fieldErrors.name)}
-                        aria-describedby="wizard-name-hint wizard-name-error"
+                        aria-describedby={
+                          fieldErrors.name ? 'wizard-name-error' : 'wizard-name-hint'
+                        }
                         onChange={(event) => {
                           setName(event.target.value);
                           setFieldErrors((current) => ({ ...current, name: undefined }));
@@ -328,7 +338,7 @@ export function ProjectWizard({
                         autoComplete="off"
                         disabled={busy}
                         aria-invalid={Boolean(fieldErrors.top)}
-                        aria-describedby="wizard-top-hint wizard-top-error"
+                        aria-describedby={fieldErrors.top ? 'wizard-top-error' : 'wizard-top-hint'}
                         onChange={(event) => {
                           setTop(event.target.value);
                           setFieldErrors((current) => ({ ...current, top: undefined }));
@@ -352,7 +362,11 @@ export function ProjectWizard({
                     </span>
                     <div>
                       <h4 id="wizard-card-board">{t('Плата')}</h4>
-                      <p>{t('Для неё готовы выводы и параметры сборки')}</p>
+                      <p>
+                        {blank
+                          ? t('Назначения выводов выбираются после создания проекта')
+                          : t('Для неё готовы выводы и параметры сборки')}
+                      </p>
                     </div>
                   </header>
                   <label className="wizard-field-label" htmlFor="wizard-board">
@@ -368,12 +382,13 @@ export function ProjectWizard({
                     }}
                   >
                     <option value="tangnano20k">Sipeed Tang Nano 20K</option>
-                    {(start === 'blank' || isSaylinx) && (
-                      <option value="saylinx">{boards.saylinx.name}</option>
-                    )}
+                    {(blank || isSaylinx) && <option value="saylinx">{boards.saylinx.name}</option>}
                   </select>
                   <div className="wizard-board-info">
-                    <strong>{boards[board].device}</strong>
+                    <div className="wizard-board-device">
+                      <span>{t('ПЛИС')}</span>
+                      <strong>{boards[board].device}</strong>
+                    </div>
                     <ul className="wizard-spec-chips" aria-label={t('Параметры платы')}>
                       <li>{isSaylinx ? t('50 МГц') : t('27 МГц')}</li>
                       <li>{isSaylinx ? t('4 светодиода') : t('6 светодиодов')}</li>
@@ -390,96 +405,119 @@ export function ProjectWizard({
             <>
               {preview.project ? (
                 <>
-                  <div className="wizard-review-title wizard-card">
+                  <dl className="wizard-review-title">
                     <div>
-                      <span>{t('Проект')}</span>
-                      <strong>{preview.project.name}</strong>
+                      <dt>{t('Проект')}</dt>
+                      <dd>{preview.project.name}</dd>
                     </div>
                     <div>
-                      <span>{t('Верхний модуль')}</span>
-                      <code>{preview.project.top}</code>
+                      <dt>{t('Верхний модуль')}</dt>
+                      <dd>
+                        <code>{preview.project.top}</code>
+                      </dd>
                     </div>
                     <div>
-                      <span>{t('Старт')}</span>
-                      <strong>{selected.title}</strong>
+                      <dt>{t('Модель платы')}</dt>
+                      <dd>{boards[board].name}</dd>
                     </div>
-                  </div>
+                  </dl>
                   <div className="wizard-review-grid">
-                    <div className="wizard-card">
-                      <h4>{t('Файлы проекта')}</h4>
-                      <ul className="wizard-file-list">
-                        {preview.project.files.map((file) => (
-                          <li key={file.name}>
-                            <FileCode2 size={15} />
-                            <code>{file.name}</code>
-                            <small>
-                              {isConstraintsFile(file.name, board)
-                                ? t('Выводы и электрические уровни')
-                                : t('Схема с комментариями')}
-                            </small>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                    <div className="wizard-clock-note">
-                      <Activity size={19} />
-                      <strong>
-                        {isSaylinx
-                          ? t('Такт 50 МГц → clk')
-                          : hasClock
-                            ? t('Такт 27 МГц → clk')
-                            : t('Схема без тактового сигнала')}
-                      </strong>
-                      <p>
-                        {isSaylinx
-                          ? t('Генератор платы подключён к E1. В board.sdc задан период 20 нс.')
-                          : hasClock
-                            ? t(
-                                'Генератор платы подключён к выводу 4. В .cst задан глобальный буфер BUFG.',
-                              )
-                            : t(
-                                'Выход меняется вслед за входами. Такт для этого примера не нужен.',
-                              )}
-                      </p>
-                      <small>{isSaylinx ? '3.3-V LVTTL' : t('Уровни LVCMOS33 · 3,3 В')}</small>
-                    </div>
-                  </div>
-                  <section className="wizard-card wizard-ports-card">
-                    <h4>{t('Порты → физические выводы')}</h4>
-                    <p className="wizard-pin-help">
-                      {isSaylinx
-                        ? t('Мастер сохранит назначения выводов корпуса FPGA в board.qsf.')
-                        : t(
-                            'Номера ниже относятся к корпусу FPGA. Мастер уже включит эти назначения в .cst.',
-                          )}
-                    </p>
-                    <div className="wizard-pin-table-wrap">
-                      <table className="wizard-pin-table">
-                        <thead>
-                          <tr>
-                            <th scope="col">{t('Порт схемы')}</th>
-                            <th scope="col">{t('Вывод')}</th>
-                            <th scope="col">{t('На плате')}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {pins.map((pin) => (
-                            <tr key={pin.signal}>
-                              <td>
-                                <code>{pin.signal}</code>
-                              </td>
-                              <td>{pin.pin}</td>
-                              <td>
-                                {isSaylinx
-                                  ? saylinxPins.find((item) => item.pin === pin.pin)?.label
-                                  : pinLabel(pin.pin)}
-                              </td>
-                            </tr>
+                    <div className="wizard-review-files">
+                      <div className="wizard-card">
+                        <h4>{t('Файлы проекта')}</h4>
+                        <ul className="wizard-file-list">
+                          {preview.project.files.map((file) => (
+                            <li key={file.name}>
+                              <FileCode2 size={15} />
+                              <code>{file.name}</code>
+                              <small>
+                                {isConstraintsFile(file.name, board)
+                                  ? blank
+                                    ? t('Файл для будущих назначений')
+                                    : t('Выводы и электрические уровни')
+                                  : t('Схема с комментариями')}
+                              </small>
+                            </li>
                           ))}
-                        </tbody>
-                      </table>
+                        </ul>
+                      </div>
+                      {!blank && start !== 'schematic' && (
+                        <div className="wizard-clock-note">
+                          <Activity size={19} />
+                          <strong>
+                            {isSaylinx
+                              ? t('Такт 50 МГц → clk')
+                              : hasClock
+                                ? t('Такт 27 МГц → clk')
+                                : t('Схема без тактового сигнала')}
+                          </strong>
+                          <p>
+                            {isSaylinx
+                              ? t('Генератор платы подключён к E1. В board.sdc задан период 20 нс.')
+                              : hasClock
+                                ? t(
+                                    'Генератор платы подключён к выводу 4. В .cst задан глобальный буфер BUFG.',
+                                  )
+                                : t(
+                                    'Выход меняется вслед за входами. Такт для этого примера не нужен.',
+                                  )}
+                          </p>
+                          <small>{isSaylinx ? '3.3-V LVTTL' : t('Уровни LVCMOS33 · 3,3 В')}</small>
+                        </div>
+                      )}
                     </div>
-                  </section>
+                    <section className="wizard-card wizard-ports-card">
+                      <h4>{t('Порты → физические выводы')}</h4>
+                      {pins.length > 0 ? (
+                        <>
+                          <p className="wizard-pin-help">
+                            {isSaylinx
+                              ? t('Мастер сохранит назначения выводов корпуса FPGA в board.qsf.')
+                              : t(
+                                  'Номера ниже относятся к корпусу FPGA. Мастер уже включит эти назначения в .cst.',
+                                )}
+                          </p>
+                          <div className="wizard-pin-table-wrap">
+                            <table className="wizard-pin-table">
+                              <thead>
+                                <tr>
+                                  <th scope="col">{t('Порт схемы')}</th>
+                                  <th scope="col">{t('Вывод')}</th>
+                                  <th scope="col">{t('На плате')}</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {pins.map((pin) => (
+                                  <tr key={pin.signal}>
+                                    <td>
+                                      <code>{pin.signal}</code>
+                                    </td>
+                                    <td>{pin.pin}</td>
+                                    <td>
+                                      {isSaylinx
+                                        ? saylinxPins.find((item) => item.pin === pin.pin)?.label
+                                        : pinLabel(pin.pin)}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="wizard-pin-empty">
+                          <span className="wizard-pin-empty-icon" aria-hidden="true">
+                            <CircuitBoard size={20} />
+                          </span>
+                          <p className="wizard-pin-help">
+                            {t(
+                              'Физические выводы пока не назначены. Их можно выбрать во вкладке «Выводы».',
+                            )}
+                          </p>
+                        </div>
+                      )}
+                    </section>
+                  </div>
                   <p className="wizard-final-note">
                     {isSaylinx
                       ? t(
@@ -508,53 +546,45 @@ export function ProjectWizard({
           </div>
         )}
         <footer className="wizard-footer">
-          <span>
-            {t('Шаг {n} из {total}', {
-              n: step - initialStep + 1,
-              total: steps.length - initialStep,
-            })}
-          </span>
-          <div>
-            <button
-              type="button"
-              className="button subtle"
-              disabled={submitting}
-              onClick={() => {
-                if (step > initialStep) {
-                  setStep((value) => value - 1);
-                  setCreationError('');
-                } else onClose();
-              }}
-            >
-              {step > initialStep ? (
-                <>
-                  <ArrowLeft size={14} />
-                  {t('Назад')}
-                </>
-              ) : (
-                t('Отмена')
-              )}
-            </button>
-            <button
-              type="submit"
-              className="button primary"
-              disabled={busy || (step === 2 && !preview.project)}
-            >
-              {submitting ? (
-                t('Создаём…')
-              ) : step === 2 ? (
-                <>
-                  <Plus size={15} />
-                  {t('Создать проект')}
-                </>
-              ) : (
-                <>
-                  {t('Далее')}
-                  <ArrowRight size={14} />
-                </>
-              )}
-            </button>
-          </div>
+          <button
+            type="button"
+            className="button subtle"
+            disabled={submitting}
+            onClick={() => {
+              if (step > initialStep) {
+                setStep((value) => value - 1);
+                setCreationError('');
+              } else onClose();
+            }}
+          >
+            {step > initialStep ? (
+              <>
+                <ArrowLeft size={14} />
+                {t('Назад')}
+              </>
+            ) : (
+              t('Отмена')
+            )}
+          </button>
+          <button
+            type="submit"
+            className="button primary"
+            disabled={busy || (step === 2 && !preview.project)}
+          >
+            {submitting ? (
+              t('Создаём…')
+            ) : step === 2 ? (
+              <>
+                <Plus size={15} />
+                {t('Создать проект')}
+              </>
+            ) : (
+              <>
+                {t('Далее')}
+                <ArrowRight size={14} />
+              </>
+            )}
+          </button>
         </footer>
       </form>
     </Dialog>

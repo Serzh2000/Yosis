@@ -14,7 +14,7 @@ function topPortBits(source: string, top: string): string[] {
   assert.ok(header, `Cannot find ANSI module ${top}`);
   const ports = [
     ...header[1].matchAll(
-      /\b(?:input|output|inout)\s+(?:(?:wire|reg|signed)\s+)*(?:\[(\d+):(\d+)\]\s+)?([A-Za-z_]\w*)/g,
+      /\b(?:input|output|inout)\s+(?:(?:wire|reg|logic|bit|signed)\s+)*(?:\[(\d+):(\d+)\]\s+)?([A-Za-z_]\w*)/g,
     ),
   ];
   assert.ok(ports.length, `${top} must expose ports`);
@@ -28,7 +28,7 @@ function topPortBits(source: string, top: string): string[] {
 }
 
 test('every built-in experiment fully constrains its actual top ports without pin conflicts', () => {
-  assert.equal(examples.length, 276);
+  assert.equal(examples.length, 552);
   assert.equal(new Set(examples.map((example) => example.id)).size, examples.length);
   for (const id of ['logic', 'counter', 'alu'])
     assert.ok(examples.some((example) => example.id === id));

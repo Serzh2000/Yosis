@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, BookOpen, Check, Search, X } from 'lucide-react';
-import { examples } from '../lib/examples';
+import { examples as allExamples, isSvExample, svExampleId } from '../lib/examples';
+import { useHdl } from '../hooks/useHdl';
 import { filterExampleCatalog } from '../lib/example-catalog';
 import {
   curriculumLevels,
@@ -12,6 +13,11 @@ import {
 import { Dialog } from './Dialog';
 import './examples-dialog.css';
 import { language, t } from '../lib/i18n';
+
+const fileLabels: Partial<Record<Intl.LDMLPluralRule, string>> = {
+  one: '{count} файл',
+  few: '{count} файла',
+};
 
 export function ExamplesDialog({
   onChoose,
@@ -27,12 +33,40 @@ export function ExamplesDialog({
   const [query, setQuery] = useState('');
   const [level, setLevel] = useState<CurriculumLevel | 'all'>(1);
   const [topic, setTopic] = useState<CurriculumTopic | 'all'>('all');
-  const [selectedId, setSelectedId] = useState('button');
+  const [hdl, setHdl] = useHdl();
+  // The workshop shows one language at a time: the SystemVerilog twin of an example has the same
+  // lesson, so the choice keeps its place when the language changes.
+  const examples = useMemo(
+    () => allExamples.filter((example) => isSvExample(example.id) === (hdl === 'systemverilog')),
+    [hdl],
+  );
+  const idIn = (id: string) => {
+    const base = isSvExample(id) ? id.slice(3) : id;
+    return hdl === 'systemverilog' ? svExampleId(base) : base;
+  };
+  const [baseId, setBaseId] = useState('button');
+  const selectedId = idIn(baseId);
+  const setSelectedId = (id: string) => setBaseId(isSvExample(id) ? id.slice(3) : id);
   const filtered = useMemo(
     () => filterExampleCatalog(examples, { query, level, topic }),
-    [query, level, topic],
+    [examples, query, level, topic],
   );
   const selected = filtered.find((example) => example.id === selectedId) ?? filtered[0];
+  // On a phone the cards run in one ribbon: the chosen card is brought into view.
+  const grid = useRef<HTMLDivElement>(null);
+  const shown = useRef(selected?.id);
+  useEffect(() => {
+    if (shown.current === selected?.id) return;
+    shown.current = selected?.id;
+    if (!window.matchMedia('(max-width: 760px)').matches) return;
+    grid.current
+      ?.querySelector<HTMLElement>('[aria-pressed="true"]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+  }, [selected?.id]);
+  const locale = language();
+  const filePlural = useMemo(() => new Intl.PluralRules(locale), [locale]);
+  const fileCount = (count: number) =>
+    t(fileLabels[filePlural.select(count)] ?? '{count} файлов', { count });
   const lesson = selected && getExampleLesson(selected.id);
   const activeLevel = curriculumLevels.find((item) => item.id === level);
   const levelCounts = useMemo(
@@ -41,7 +75,7 @@ export function ExamplesDialog({
         (item) =>
           examples.filter((example) => getExampleLesson(example.id)?.level === item.id).length,
       ),
-    [],
+    [examples],
   );
   const topicCounts = useMemo(
     () =>
@@ -52,7 +86,7 @@ export function ExamplesDialog({
             return metadata?.topic === item.id && (level === 'all' || metadata.level === level);
           }).length,
       ),
-    [level],
+    [examples, level],
   );
 
   const resetFilters = () => {
@@ -68,19 +102,32 @@ export function ExamplesDialog({
   return (
     <Dialog
       embedded={embedded}
-      className="examples-dialog"
+      className={embedded ? 'examples-dialog examples-dialog--embedded' : 'examples-dialog'}
       backdropClassName="examples-backdrop"
       labelledBy="examples-heading"
       onClose={onClose}
       initialFocus="input"
     >
       <header className="examples-heading">
-        <BookOpen size={23} />
+        {!embedded && <BookOpen size={23} aria-hidden="true" />}
         <div>
           <h2 id="examples-heading">
-            {t('Мастерская примеров')} <span>{examples.length}</span>
+            {t(embedded ? 'Готовые примеры' : 'Мастерская примеров')}
+            {!embedded && <span>{examples.length}</span>}
           </h2>
           <p>{t('От первого вентиля до обработки сигналов и своего процессора')}</p>
+        </div>
+        <div className="examples-lang" role="group" aria-label={t('Язык описания схем')}>
+          <button type="button" aria-pressed={hdl === 'verilog'} onClick={() => setHdl('verilog')}>
+            Verilog
+          </button>
+          <button
+            type="button"
+            aria-pressed={hdl === 'systemverilog'}
+            onClick={() => setHdl('systemverilog')}
+          >
+            SystemVerilog
+          </button>
         </div>
         <button
           type="button"
@@ -161,7 +208,7 @@ export function ExamplesDialog({
         <strong aria-live="polite">{t('Найдено: {count}', { count: filtered.length })}</strong>
       </div>
       <div className="examples-content">
-        <div className="examples-grid" aria-label={t('Примеры в учебном порядке')}>
+        <div className="examples-grid" aria-label={t('Примеры в учебном порядке')} ref={grid}>
           {filtered.map((example) => {
             const metadata = getExampleLesson(example.id)!;
             return (
@@ -182,12 +229,8 @@ export function ExamplesDialog({
                 <h3>{example.title}</h3>
                 <p>{example.description}</p>
                 <footer>
-                  <code>Verilog + CST</code>
-                  <span>
-                    {example.project.files.length === 1 && language() === 'en'
-                      ? t('1 файл')
-                      : t('{count} файла', { count: example.project.files.length })}
-                  </span>
+                  <code>{hdl === 'systemverilog' ? 'SystemVerilog' : 'Verilog'} + CST</code>
+                  <span>{fileCount(example.project.files.length)}</span>
                 </footer>
               </button>
             );
@@ -217,7 +260,11 @@ export function ExamplesDialog({
               >
                 {chooseLabel} <ArrowRight size={14} />
               </button>
-              <small>{t('Своя копия · Verilog и .cst')}</small>
+              <small>
+                {hdl === 'systemverilog'
+                  ? t('Своя копия · SystemVerilog и .cst')
+                  : t('Своя копия · Verilog и .cst')}
+              </small>
             </div>
             <div>
               <h4>{t('Чему научитесь')}</h4>
@@ -236,7 +283,7 @@ export function ExamplesDialog({
               {lesson.prerequisites.length ? (
                 lesson.prerequisites.map((id) => (
                   <button type="button" key={id} onClick={() => showPrerequisite(id)}>
-                    {examples.find((example) => example.id === id)?.title}
+                    {examples.find((example) => example.id === idIn(id))?.title}
                     <ArrowRight size={12} />
                   </button>
                 ))

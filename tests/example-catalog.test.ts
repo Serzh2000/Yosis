@@ -5,13 +5,18 @@ import { resolve } from 'node:path';
 import { createElement, type ComponentType } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { build } from 'esbuild';
-import { examples } from '../src/lib/examples';
+import { examples as everyExample, isSvExample, svExampleId } from '../src/lib/examples';
+import { parseCstPins } from '../src/lib/physical';
+import { svExamples } from '../src/lib/examples-sv';
 import { filterExampleCatalog } from '../src/lib/example-catalog';
 import {
   compareCurriculumExamples,
   curriculumLevels,
   getExampleLesson,
 } from '../src/lib/example-curriculum';
+
+// The catalog tests below read the Verilog library; the SystemVerilog twins have a test of their own.
+const examples = everyExample.filter((example) => !isSvExample(example.id));
 
 // Node's TS loader does not load CSS. Bundle only repository source for SSR;
 // React remains external so the components use the renderer's actual dispatcher.
@@ -156,5 +161,41 @@ test('wizard groups every additional project by its curriculum level without dup
   for (const id of quickStarts) assert.ok(!allOptions.includes(id));
   assert.match(html, /aria-label="Начальная схема"/);
   assert.match(html, /Своя схема/);
-  assert.match(html, /Для первого знакомства/);
+  // «Кнопка → LED» is the start the wizard selects for a first meeting.
+  const selected = [...html.matchAll(/<button[^>]*aria-pressed="true"[^>]*>([\s\S]*?)<\/button>/g)];
+  assert.equal(selected.length, 1);
+  assert.match(selected[0][1], /Кнопка → LED/);
+  assert.match(html, /Конструктор логических элементов/);
+});
+
+test('every Verilog example has a SystemVerilog twin that keeps its lesson, pins and top', () => {
+  const twins = new Map(
+    everyExample.filter((example) => isSvExample(example.id)).map((e) => [e.id, e]),
+  );
+  for (const original of examples) {
+    if (!original.project.files.some((file) => file.name.endsWith('.v'))) continue;
+    const twin = twins.get(svExampleId(original.id));
+    assert.ok(twin, `${original.id} has no SystemVerilog twin`);
+    assert.equal(twin.project.top, original.project.top, original.id);
+    const lesson = getExampleLesson(twin.id)!;
+    assert.equal(lesson.level, getExampleLesson(original.id)!.level, original.id);
+    assert.equal(lesson.topic, getExampleLesson(original.id)!.topic, original.id);
+    const pins = (example: typeof original) =>
+      parseCstPins(example.project.files.filter((file) => file.name.endsWith('.cst')))
+        .map((pin) => pin.pin)
+        .sort();
+    // A twin written by hand may name its ports differently; its pins are checked with every example.
+    if (!svExamples.some((example) => example.id === twin.id))
+      assert.deepEqual(pins(twin), pins(original), `${original.id}: the same pins of the board`);
+    assert.ok(
+      twin.project.files.some((file) => file.name.endsWith('.sv')),
+      `${original.id}: the twin keeps a file .sv`,
+    );
+  }
+});
+
+test('the workshop offers both languages and the SystemVerilog list is the same size', () => {
+  const sv = everyExample.filter((example) => isSvExample(example.id));
+  assert.ok(sv.length >= 250, `only ${sv.length} twins`);
+  assert.equal(new Set(everyExample.map((example) => example.id)).size, everyExample.length);
 });

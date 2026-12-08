@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { examples } from '../src/lib/examples';
+import { examples as everyExample, isSvExample } from '../src/lib/examples';
 import {
   curriculumLevels,
   curriculumTopics,
@@ -8,6 +8,10 @@ import {
   getExampleLesson,
   compareCurriculumExamples,
 } from '../src/lib/example-curriculum';
+
+// The curriculum is written for the examples that have a lesson of their own; a SystemVerilog twin
+// made by rule takes the lesson of its Verilog original (checked at the end).
+const examples = everyExample.filter((example) => Object.hasOwn(exampleCurriculum, example.id));
 
 test('each built-in project has a complete authored lesson in the curriculum', () => {
   assert.deepEqual(
@@ -72,7 +76,9 @@ test('prerequisites refer to earlier lessons and the learning graph has no cycle
 });
 
 test('novice path starts with direct connection, inversion and truth tables before state', () => {
-  const ordered = [...examples].sort(compareCurriculumExamples);
+  const ordered = examples
+    .filter((example) => !isSvExample(example.id))
+    .sort(compareCurriculumExamples);
   assert.deepEqual(
     ordered.slice(0, 3).map((example) => example.id),
     ['button', 'not', 'gates'],
@@ -134,4 +140,11 @@ test('broader application lessons cover real signal processing, raster, CPU and 
   assert.match(getExampleLesson('tiny-cpu')!.experiment, /halted/);
   assert.match(getExampleLesson('stream-skid')!.observe, /valid И ready/);
   assert.match(getExampleLesson('protocol-checker')!.experiment, /fault очищается только сбросом/);
+});
+
+test('every SystemVerilog twin made by rule has the lesson of its original', () => {
+  for (const example of everyExample.filter((item) => isSvExample(item.id))) {
+    const lesson = getExampleLesson(example.id);
+    assert.ok(lesson, `${example.id}: no lesson`);
+  }
 });

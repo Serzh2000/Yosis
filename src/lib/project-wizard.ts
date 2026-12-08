@@ -20,17 +20,6 @@ export interface WizardErrors {
   top?: string;
 }
 
-// A starting project with a board contract and a place for the pupil's own logic.
-// These are the same verified package connections as in the example library.
-const blankPins = [
-  ['clk', 4, t('Генератор платы: 27 МГц.')],
-  ['reset', 88, t('Кнопка S1 на выводе 88: нажата = 1, отпущена = 0.')],
-  ...Array.from({ length: 6 }, (_, bit) => [
-    `led_n[${bit}]`,
-    15 + bit,
-    t('LED{bit}: 0 включает свет, 1 выключает.', { bit }),
-  ]),
-];
 const blankProject: Project = {
   name: 'my-first-fpga',
   top: 'top',
@@ -39,41 +28,49 @@ const blankProject: Project = {
     {
       name: 'top.v',
       content: `// ${t('Заготовка для своего устройства на Tang Nano 20K.')}
-// ${t('Порты — договор между схемой и платой. Их выводы заданы в board.cst.')}
-// ${t('clk: генератор 27 МГц; reset: кнопка сброса S1, нажата = 1.')}
-// ${t('led_n[5:0]: шесть LED. Уровень 0 включает свет, 1 выключает.')}
+// ${t('Назначьте физические выводы портам во вкладке «Выводы».')}
 // ${t('Начните с комбинационной связи assign или добавьте регистр с always.')}
 module top (
     input wire clk,
     input wire reset,
     output wire [5:0] led_n
 );
-    // ${t('Пока своей логики нет, все LED выключены.')}
-    // ${t('Например, assign led_n = {6{~reset}}; включит их при нажатии кнопки.')}
+    // ${t('Начальное значение всех шести выходов — 1.')}
     assign led_n = 6'b111111;
 endmodule
 `,
     },
     {
       name: 'board.cst',
-      content:
-        `// ${t('Выводы своей схемы для Tang Nano 20K (GW2AR-LV18QN88C8/I7).')}
-// ${t('Эти имена соответствуют портам заготовки top.v. Если измените порты, обновите .cst.')}
-// ${t('IO_LOC указывает номер вывода корпуса FPGA, а не контакт разъёма платы.')}
-// ${t('IO_PORT задаёт стандарт LVCMOS33: логические уровни 3,3 В.')}
-// ${t('Каждый бит led_n имеет отдельное назначение физическому LED.')}
-// Pinout: https://github.com/YosysHQ/apicula/blob/master/examples/tangnano20k.cst
-// ${t('Плата:')} https://wiki.sipeed.com/hardware/en/tang/tang-nano-20k/nano-20k.html
+      content: `// ${t('Назначьте физические выводы портам во вкладке «Выводы».')}\n`,
+    },
+  ],
+};
 
-` +
-        blankPins
-          .map(
-            ([signal, pin, explanation]) => `// ${signal}: ${explanation}
-IO_LOC "${signal}" ${pin};
-IO_PORT "${signal}" IO_TYPE=LVCMOS33${pin === 88 ? ' PULL_MODE=DOWN' : ''};
-${signal === 'clk' ? `// ${t('Глобальный буфер такта уменьшает разницу задержек между регистрами.')}\nCLOCK_LOC "clk" BUFG;\n` : ''}`,
-          )
-          .join('\n'),
+/** То же устройство на SystemVerilog: `logic` вместо `wire` и `reg`, регистр — в `always_ff`. */
+const blankSvProject: Project = {
+  name: 'my-first-fpga',
+  top: 'top',
+  board: 'tangnano20k',
+  files: [
+    {
+      name: 'top.sv',
+      content: `// ${t('Заготовка для своего устройства на Tang Nano 20K на SystemVerilog.')}
+// ${t('В SystemVerilog и провода, и регистры объявляют одинаково: logic.')}
+// ${t('Комбинационную логику пишут через assign или в always_comb, память — в always_ff.')}
+module top (
+    input  logic clk,
+    input  logic reset,
+    output logic [5:0] led_n
+);
+    // ${t('Начальное значение всех шести выходов — 1.')}
+    assign led_n = '1;
+endmodule
+`,
+    },
+    {
+      name: 'board.cst',
+      content: `// ${t('Назначьте физические выводы портам во вкладке «Выводы».')}\n`,
     },
   ],
 };
@@ -104,8 +101,14 @@ export const wizardStartingPoints = [
   {
     id: 'blank',
     title: t('Своя схема'),
-    description: t('Заготовка с тактом, сбросом и шестью LED.'),
+    description: t('Заготовка Verilog. Выводы платы назначаете сами.'),
     project: blankProject,
+  },
+  {
+    id: 'blank-sv',
+    title: t('Своя схема на SystemVerilog'),
+    description: t('Заготовка SystemVerilog. Выводы платы назначаете сами.'),
+    project: blankSvProject,
   },
   {
     id: 'saylinx',

@@ -1,0 +1,109 @@
+.top-module-dialog {
+  width: min(490px, calc(100vw - 48px));
+}
+
+.top-module-dialog h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+.top-module-dialog .top-module-description {
+  margin: 8px 0 18px;
+  color: var(--text-soft);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.top-module-options {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.top-module-options > legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+
+.top-module-dialog .top-module-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  margin: 0 0 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--canvas);
+  cursor: pointer;
+}
+
+.top-module-option:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.top-module-option:has(input:focus-visible) {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.top-module-option > input {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+  margin: 1px 0 0;
+  accent-color: var(--accent);
+}
+
+.top-module-option-text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.top-module-name {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.top-module-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+  color: var(--muted);
+}
+
+.top-module-recommended {
+  color: var(--accent-strong);
+}
+
+.top-module-dialog .top-module-empty {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.top-module-dialog .dialog-actions {
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+
+@media (max-width: 420px) {
+  .top-module-dialog {
+    width: calc(100vw - 28px);
+  }
+
+  .top-module-dialog .dialog-actions > button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
