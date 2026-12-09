@@ -1211,6 +1211,16 @@ export class Stage {
         .filter((layout) => layout.mounted)
         .flatMap((layout) => (layout.contacts ?? layout.pins).map((pin) => pin.terminal)),
     );
+    // A board plugged into a breadboard carries its header under the PCB: its pins stand in the
+    // holes, so a jumper cannot be put on them from above. The holes of the breadboard are the pins.
+    const docked = dockShift(project);
+    this.underBoard = new Set(
+      docked
+        ? boardLayout(project.board, docked)
+            .pins.map((pin) => pin.terminal)
+            .filter(Boolean)
+        : [],
+    );
     if (moved?.lift)
       for (const [id, spot] of this.spots) {
         const owner = id.slice(0, id.indexOf(':'));
@@ -1972,7 +1982,8 @@ export class Stage {
           ? Math.min(22, Math.max(13, 2 * this.zoom))
           : Math.min(14, Math.max(7, 1.2 * this.zoom)));
     for (const [id, spot] of this.spots) {
-      if (id === exclude || (!includeHidden && this.hidden.has(id))) continue;
+      if (id === exclude || this.underBoard.has(id) || (!includeHidden && this.hidden.has(id)))
+        continue;
       if (owner && !id.startsWith(`${owner}:`)) continue;
       const screen = this.project(spot),
         d = Math.hypot(screen.x - point.x, screen.y - point.y);
@@ -2025,6 +2036,8 @@ export class Stage {
   }
   /** Leads of mounted parts sit inside holes; the hole is the pin a jumper plugs into. */
   private hidden = new Set<string>();
+  /** Pins of a board plugged into a breadboard: under the PCB, so nothing can be put on them. */
+  private underBoard = new Set<string>();
   /** Breadboard holes under the leads of a part being dragged, if it would fit there. */
   private mountRefusal = '';
   private placementReason(part: CircuitPart, center: Vec3) {
