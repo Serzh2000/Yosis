@@ -34,10 +34,10 @@ test('dialog focus wraps both ends and recovers focus that left the dialog', () 
 test('all workspaces keep Files and expose named tabs with one keyboard stop', () => {
   // The real-board group is folded away until one of its tabs is open.
   const boardTabs = ['technology', 'chip', 'board'];
-  for (const tab of workspaceTabs) {
-    const shown = workspaceTabs.filter(
-      (item) => !boardTabs.includes(item.id) || boardTabs.includes(tab.id),
-    );
+  // «Уроки в студии» are hidden: the course is the textbook page.
+  const tabs = workspaceTabs.filter((item) => item.id !== 'lessons');
+  for (const tab of tabs) {
+    const shown = tabs.filter((item) => !boardTabs.includes(item.id) || boardTabs.includes(tab.id));
     const html = renderToStaticMarkup(
       createElement(StudioNavigation, {
         tab: tab.id,
