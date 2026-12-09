@@ -232,3 +232,165 @@
 .physical-workspace.chip-workspace > * {
   flex-shrink: 0;
 }
+
+/* The side panel: what a picked tile holds, and how to read the map before one is picked. */
+.chip-tile-info {
+  display: grid;
+  gap: 10px;
+}
+.chip-tile-kind {
+  display: grid;
+  gap: 2px;
+}
+.chip-tile-kind strong {
+  font-size: 14px;
+}
+.chip-tile-kind small,
+.chip-tile-count {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.chip-slots {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--chip-empty);
+}
+.chip-slot-group {
+  display: grid;
+  gap: 5px;
+}
+.chip-slot-group small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.chip-slot-row {
+  display: flex;
+  gap: 4px;
+}
+.chip-slot-row i {
+  flex: 1;
+  height: 14px;
+  max-width: 28px;
+  border: 1px dashed color-mix(in srgb, var(--muted) 55%, transparent);
+  border-radius: 3px;
+}
+.chip-slot-row i.used {
+  border: 0;
+}
+.chip-cell-cards {
+  display: grid;
+  gap: 8px;
+  max-height: clamp(160px, calc(100dvh - 520px), 380px);
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.chip-cell-card {
+  display: grid;
+  gap: 5px;
+  padding: 9px 10px 9px 12px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--cell-color, var(--accent));
+  border-radius: 6px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.chip-cell-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chip-cell-head strong {
+  font-size: 13px;
+}
+.chip-cell-head em {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--chip-empty);
+  color: var(--muted);
+  font-size: 10px;
+  font-style: normal;
+}
+.chip-cell-card p {
+  margin: 0;
+  color: var(--text-soft, var(--muted));
+  font-size: 12px;
+  line-height: 1.45;
+}
+.chip-cell-card dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 10px;
+  margin: 2px 0 0;
+}
+.chip-cell-card dl div {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.chip-cell-card dt {
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.chip-cell-card dd {
+  margin: 0;
+  font-size: 12px;
+}
+.chip-guide {
+  display: grid;
+  gap: 12px;
+}
+.chip-guide ol {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.chip-guide li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 9px;
+  align-items: start;
+}
+.chip-guide-num {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent-soft, var(--chip-empty));
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+.chip-guide-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+  font-size: 12px;
+}
+.chip-guide-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chip-guide-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}

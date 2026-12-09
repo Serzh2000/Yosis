@@ -737,4 +737,68 @@ export const chip: Record<string, string> = {
   'не подключено': 'not connected',
   константа: 'constant',
   'внутренний сигнал': 'internal signal',
+  'Глобальный сброс': 'Global reset',
+  'Служебный блок Gowin: при включении питания приводит все триггеры в начальное состояние. Его добавляет сам синтезатор.':
+    'A Gowin service block: at power-up it puts every flip-flop into its start state. The synthesizer adds it itself.',
+  'Источник константы: сюда подключают входы, которые всегда равны 1 или 0.':
+    'A constant source: inputs that are always 1 or 0 are tied here.',
+  'Из частоты платы 27 МГц делает другую, более высокую или низкую.':
+    "Turns the board's 27 MHz into another, higher or lower, frequency.",
+  'Встроенный генератор': 'Built-in oscillator',
+  'Источник тактового сигнала внутри кристалла.': 'A clock source inside the chip.',
+  'Буфер сигнала': 'Signal buffer',
+  'Усиливает сигнал и разносит его по кристаллу, например тактовый.':
+    'Strengthens a signal and spreads it across the chip, a clock for example.',
+  'Входной вывод': 'Input pin',
+  'Выходной вывод': 'Output pin',
+  'Вывод кристалла': 'Chip pin',
+  'Принимает сигнал снаружи — например, от кнопки.':
+    'Takes a signal from outside, for example from a button.',
+  'Выдаёт сигнал наружу — например, на светодиод.': 'Sends a signal out, for example to an LED.',
+  'Выход схемы к ножке микросхемы.': 'Where the design reaches a leg of the chip.',
+  'Запоминает один бит и обновляет его по фронту такта. Из таких ячеек состоят регистры и счётчики.':
+    'Remembers one bit and updates it on the clock edge. Registers and counters are made of these.',
+  'Сумматор (ALU)': 'Adder (ALU)',
+  'Один разряд сложения или сравнения: цепочка таких ячеек считает счётчики и сумму.':
+    'One bit of addition or comparison: a chain of these makes counters and sums.',
+  'Объединение таблиц': 'Table merge',
+  'Соединяет две таблицы LUT, когда логике не хватает четырёх входов.':
+    'Joins two LUTs when the logic needs more than four inputs.',
+  'Таблица истинности (LUT)': 'Truth table (LUT)',
+  'Таблица ответов на 4 входа: из неё собраны ваши логические выражения.':
+    'An answer table for 4 inputs: your logic expressions are built from it.',
+  'Блок памяти': 'Memory block',
+  'Хранит массивы данных: буфер, ПЗУ, таблицу значений.':
+    'Stores arrays of data: a buffer, a ROM, a lookup table.',
+  'Умножитель (DSP)': 'Multiplier (DSP)',
+  'Быстро умножает и складывает большие числа.': 'Multiplies and adds big numbers fast.',
+  'Элемент кристалла. Подробности — по ссылке на тип ячейки.':
+    'A chip element. See the cell type link for details.',
+  'Тайл ввода-вывода': 'I/O tile',
+  'У края кристалла: отсюда схема выходит к ножкам микросхемы.':
+    'At the edge of the chip: this is where the design reaches the pins.',
+  'Тайл памяти и DSP': 'Memory and DSP tile',
+  'Блочная память или умножитель.': 'Block memory or a multiplier.',
+  'Здесь ничего не размещено.': 'Nothing is placed here.',
+  'Служебный тайл': 'Service tile',
+  'В нём только элементы, которые добавил синтезатор.':
+    'Holds only elements the synthesizer added.',
+  'Тайл логики': 'Logic tile',
+  'Квадрат кристалла: 8 таблиц LUT и 6 триггеров.':
+    'A square of the chip: 8 LUTs and 6 flip-flops.',
+  'Занятость ячеек тайла': 'Tile slot usage',
+  'Таблицы LUT': 'LUT tables',
+  'Элемент добавлен инструментами, в вашем коде его нет':
+    'Added by the tools; it is not in your code',
+  Место: 'Slot',
+  'Показаны первые 60 из {count}.': 'Showing the first 60 of {count}.',
+  'Кристалл — сетка тайлов. Цветные — те, где стоит часть вашей схемы; тёмные пусты.':
+    'The chip is a grid of tiles. Colored ones hold part of your design; dark ones are empty.',
+  'В тайле логики 8 таблиц LUT и 6 триггеров. Чем больше слотов занято, тем насыщеннее цвет.':
+    'A logic tile has 8 LUTs and 6 flip-flops. The more slots are used, the stronger the color.',
+  'Нажмите на цветной тайл: покажем, что в нём стоит и зачем.':
+    "Click a colored tile: we'll show what is in it and why.",
+  Триггеры: 'Flip-flops',
+  'В коде': 'In code',
+  авто: 'auto',
 };

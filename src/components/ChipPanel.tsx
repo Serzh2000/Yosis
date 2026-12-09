@@ -10,8 +10,10 @@ import { pollJob } from '../lib/job-client';
 import { getProjectSnapshot } from '../lib/projects';
 import { HelpTrigger } from './HelpCard';
 import { ChipMap } from './ChipMap';
+import { ChipMapGuide, ChipTileInfo } from './ChipTileInfo';
+import { isBorderTile } from '../lib/chip-map';
 import './physical.css';
-import { countLabel, t } from '../lib/i18n';
+import { t } from '../lib/i18n';
 
 interface Props {
   project: Project;
@@ -441,39 +443,12 @@ export function ChipPanel({
                 </h3>
               </div>
               {selectedTile ? (
-                <>
-                  <p>
-                    {countLabel(selectedTile.cells.length, ['ячейка', 'ячейки', 'ячеек'])} ·{' '}
-                    {countLabel(selectedTile.routingPips, [
-                      'переход трассировки',
-                      'перехода трассировки',
-                      'переходов трассировки',
-                    ])}
-                  </p>
-                  <ul className="chip-cell-list">
-                    {selectedTile.cells.slice(0, 200).map((cell) => (
-                      <li key={cell.name}>
-                        <HelpTrigger
-                          className="chip-cell-type"
-                          topic={{ kind: 'primitive', type: cell.type }}
-                        >
-                          {cell.type}
-                        </HelpTrigger>
-                        <code>{cell.bel}</code>
-                        <span title={cell.name}>{cell.name}</span>
-                        <small>{cell.hierarchy}</small>
-                      </li>
-                    ))}
-                  </ul>
-                </>
+                <ChipTileInfo
+                  tile={selectedTile}
+                  edge={isBorderTile(map, selectedTile.x, selectedTile.y)}
+                />
               ) : (
-                <p>
-                  {t(
-                    t(
-                      'Нажмите на окрашенную ячейку карты, чтобы увидеть физические элементы и их имена.',
-                    ),
-                  )}
-                </p>
+                <ChipMapGuide />
               )}
             </section>
             <section className="physical-card">

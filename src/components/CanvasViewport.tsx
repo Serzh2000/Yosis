@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Maximize, Minus, Plus } from 'lucide-react';
-import { fitCanvas, zoomCanvas, type CanvasBounds, type CanvasView } from '../lib/canvas-view';
+import {
+  clampCanvas,
+  fitCanvas,
+  zoomCanvas,
+  type CanvasBounds,
+  type CanvasView,
+} from '../lib/canvas-view';
 import { attachPinch } from '../lib/pinch';
 import './canvas-viewport.css';
 import { t } from '../lib/i18n';
@@ -42,20 +48,24 @@ export function CanvasViewport({
   const svg = useRef<SVGSVGElement>(null);
   const layer = useRef<SVGGElement>(null);
   const frame = useRef<number | null>(null);
-  const setView = useCallback((next: CanvasView) => {
-    view.current = next;
-    if (frame.current !== null) return;
-    frame.current = requestAnimationFrame(() => {
-      frame.current = null;
-      const latest = view.current;
-      layer.current?.setAttribute('transform', viewTransform(latest));
-      const percent = Math.round(latest.scale * 100);
-      if (previousPercent.current !== percent) {
-        previousPercent.current = percent;
-        setZoomPercent(percent);
-      }
-    });
-  }, []);
+  const setView = useCallback(
+    (requested: CanvasView) => {
+      const next = clampCanvas(requested, width, height, bounds);
+      view.current = next;
+      if (frame.current !== null) return;
+      frame.current = requestAnimationFrame(() => {
+        frame.current = null;
+        const latest = view.current;
+        layer.current?.setAttribute('transform', viewTransform(latest));
+        const percent = Math.round(latest.scale * 100);
+        if (previousPercent.current !== percent) {
+          previousPercent.current = percent;
+          setZoomPercent(percent);
+        }
+      });
+    },
+    [width, height, bounds],
+  );
   useEffect(
     () => () => {
       if (frame.current !== null) cancelAnimationFrame(frame.current);

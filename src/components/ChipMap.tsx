@@ -23,6 +23,7 @@ import {
   type ChipView,
   type TileBounds,
 } from '../lib/chip-map';
+import { describeCell, visibleName } from '../lib/chip-cells';
 import './chip-map.css';
 import { t } from '../lib/i18n';
 
@@ -185,11 +186,13 @@ export function ChipMap({
           : columns.includes(x) && layers.has('memory')
             ? dieColor
             : logicColor;
-        ctx.fillRect(
+        roundTile(
+          ctx,
           view.x + x * scale + gapPx,
           view.y + y * scale + gapPx,
           scale - gapPx * 2,
           scale - gapPx * 2,
+          scale,
         );
       }
     }
@@ -222,7 +225,7 @@ export function ChipMap({
           const fill = Math.min(1, summary.total / 14);
           ctx.fillStyle = layerColor[layer];
           ctx.globalAlpha *= 0.55 + 0.45 * fill;
-          ctx.fillRect(px + gapPx, py + gapPx, scale - gapPx * 2, scale - gapPx * 2);
+          roundTile(ctx, px + gapPx, py + gapPx, scale - gapPx * 2, scale - gapPx * 2, scale);
           ctx.globalAlpha = dimmed && !moduleTiles.has(key) ? 0.3 : 1;
         }
       }
@@ -475,6 +478,9 @@ export function ChipMap({
                   ? `LUT: ${hoveredSummary.logic} · ${t('регистры')}: ${hoveredSummary.registers}${hoveredSummary.pins ? ` · ${t('выводы')}: ${hoveredSummary.pins}` : ''}${hoveredSummary.memory ? ` · ${t('память')}: ${hoveredSummary.memory}` : ''}`
                   : t('Свободный тайл')}
               </span>
+              {hovered.cells.length > 0 && hovered.cells.length <= 3 && (
+                <span>{hovered.cells.map((cell) => describeCell(cell).title).join(', ')}</span>
+              )}
               {!!hovered.routingPips && (
                 <span>{t('Включено связей: {count}', { count: hovered.routingPips })}</span>
               )}
@@ -613,6 +619,25 @@ export function ChipMap({
   );
 }
 
+/** A tile with softly rounded corners once it is big enough to see them. */
+function roundTile(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  scale: number,
+) {
+  const radius = scale >= 14 ? Math.min(6, scale * 0.12) : 0;
+  if (!radius || !ctx.roundRect) {
+    ctx.fillRect(x, y, w, h);
+    return;
+  }
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, radius);
+  ctx.fill();
+}
+
 function drawSlots(
   ctx: CanvasRenderingContext2D,
   tile: PlacementTile,
@@ -646,7 +671,9 @@ function drawSlots(
         : soft;
       ctx.fillRect(px + 5, y, 6, 14);
       ctx.fillStyle = text;
-      const label = `${slotName(cell)} ${shortName(cell)}`;
+      // The kind of element in words; the name the learner wrote follows when there is one.
+      const name = visibleName(cell);
+      const label = name ? `${describeCell(cell).title} · ${name}` : describeCell(cell).title;
       let shown = label;
       while (shown.length > 2 && ctx.measureText(shown).width > scale - 22)
         shown = shown.slice(0, -2) + '…';

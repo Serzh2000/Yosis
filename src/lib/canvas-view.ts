@@ -38,3 +38,27 @@ export function zoomCanvas(
 export function canvasPoint(view: CanvasView, point: { x: number; y: number }) {
   return { x: (point.x - view.x) / view.scale, y: (point.y - view.y) / view.scale };
 }
+
+/**
+ * Keeps the drawing from being dragged out of reach: at least a third of the viewport (or the
+ * whole drawing, when it is smaller) always stays on screen, so «где чип?» never happens.
+ */
+export function clampCanvas(
+  view: CanvasView,
+  width: number,
+  height: number,
+  bounds: CanvasBounds = { x: 0, y: 0, width, height },
+): CanvasView {
+  const axis = (offset: number, start: number, size: number, port: number) => {
+    const length = size * view.scale;
+    const keep = Math.min(port / 3, length);
+    const low = keep - (start * view.scale + length);
+    const high = port - keep - start * view.scale;
+    return Math.min(Math.max(offset, low), Math.max(low, high));
+  };
+  return {
+    scale: view.scale,
+    x: axis(view.x, bounds.x, bounds.width, width),
+    y: axis(view.y, bounds.y, bounds.height, height),
+  };
+}
