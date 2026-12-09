@@ -118,7 +118,9 @@
 .studio-start-projects {
   display: flex;
   flex-direction: column;
-  padding: 6px 18px;
+  /* Rows run edge to edge, so a hovered row fills the card instead of floating inside it. */
+  padding: 0;
+  overflow: hidden;
 }
 .studio-start-projects > button,
 .studio-start-recent {
@@ -131,7 +133,7 @@
 .studio-start-projects > button {
   flex: 1;
   min-height: 82px;
-  padding: 14px 9px;
+  padding: 14px 22px;
   border: 0;
   background: transparent;
   font: inherit;
@@ -141,8 +143,22 @@
 .studio-start-projects > button + button {
   border-top: 1px solid var(--border);
 }
-.studio-start-projects > button:hover {
+.studio-start-projects > button:hover,
+.studio-start-projects > button:focus-visible {
   background: var(--panel-raised);
+}
+.studio-start-projects > button:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: -2px;
+}
+.studio-start-projects > button > svg:last-child {
+  transition:
+    transform 0.15s ease,
+    color 0.15s ease;
+}
+.studio-start-projects > button:hover > svg:last-child {
+  color: var(--text);
+  transform: translateX(3px);
 }
 .studio-start-projects > button > svg:first-child {
   width: 22px;
