@@ -4,6 +4,12 @@
   --chip-logic: #242527;
   --chip-io: #6f6335;
   --chip-empty: #161617;
+  /* The die is dark in both themes, so everything drawn on it has its own fixed colors. */
+  --chip-panel: #1b1d1f;
+  --chip-text: #e8eaec;
+  --chip-soft: #a9b0b7;
+  --chip-line: #3a3f44;
+  --chip-accent: #e5b84a;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
   gap: 12px;
@@ -78,17 +84,17 @@
   gap: 2px;
   max-width: 220px;
   padding: 7px 9px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--chip-line);
   border-radius: 7px;
-  background: var(--panel);
-  color: var(--text-soft);
+  background: var(--chip-panel);
+  color: var(--chip-soft);
   font-size: 12px;
   line-height: 1.4;
   pointer-events: none;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
 }
 .chip-tooltip strong {
-  color: var(--text);
+  color: var(--chip-text);
 }
 .chip-minimap-box {
   display: grid;

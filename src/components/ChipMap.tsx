@@ -169,11 +169,11 @@ export function ChipMap({
     const color = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
     const bg = color('--chip-bg', '#222');
     const dieColor = color('--chip-empty', '#333');
-    const line = color('--border', '#555');
-    const text = color('--text', '#fff');
-    const soft = color('--text-soft', '#ccc');
-    const accent = color('--accent', '#bbd88b');
-    const panel = color('--panel', '#222');
+    const line = color('--chip-line', '#555');
+    const text = color('--chip-text', '#fff');
+    const soft = color('--chip-soft', '#ccc');
+    const accent = color('--chip-accent', '#bbd88b');
+    const panel = color('--chip-panel', '#222');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, size.width, size.height);
     ctx.save();
@@ -334,7 +334,7 @@ export function ChipMap({
       ctx.fillStyle = layerColor[layer];
       ctx.fillRect(tile.x * k - 1, tile.y * k - 1, Math.max(3, k) + 1, Math.max(3, k) + 1);
     }
-    ctx.strokeStyle = css.getPropertyValue('--text').trim() || '#fff';
+    ctx.strokeStyle = css.getPropertyValue('--chip-text').trim() || '#fff';
     ctx.lineWidth = 1.5;
     const v = visibleTiles(view, viewport.width, viewport.height);
     ctx.strokeRect(
