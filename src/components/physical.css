@@ -206,14 +206,9 @@
 }
 .chip-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 290px;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   margin-top: 16px;
-}
-.chip-sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
 }
 .chip-map-card {
   padding: 18px;
@@ -434,9 +429,6 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .chip-layout {
-    grid-template-columns: minmax(0, 1fr) 250px;
-  }
   .physical-workspace {
     padding: 22px;
   }
@@ -598,7 +590,7 @@
   flex: 1;
   min-height: 350px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 242px;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin-top: 0;
 }
@@ -644,11 +636,6 @@
 .chip-workspace .chip-map-caption p {
   font-size: 12px;
   margin: 6px 0 0;
-}
-.chip-workspace .chip-sidebar {
-  gap: 10px;
-  min-height: 0;
-  overflow: auto;
 }
 .chip-workspace .chip-cell-list {
   max-height: clamp(110px, calc(100dvh - 475px), 290px);
@@ -696,7 +683,7 @@
     display: none;
   }
   .chip-workspace .chip-layout {
-    grid-template-columns: minmax(0, 1fr) 214px;
+    grid-template-columns: minmax(0, 1fr);
   }
   .chip-workspace .physical-resources > button {
     flex-direction: column;
@@ -718,11 +705,6 @@
     min-height: 0;
     height: clamp(240px, 70cqi, 420px);
     flex: none;
-  }
-  .chip-workspace .chip-sidebar {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    overflow: visible;
   }
   .chip-workspace .chip-cell-list {
     max-height: 200px;
@@ -763,10 +745,6 @@
   }
 }
 @container yosis-chip (max-width: 400px) {
-  .chip-workspace .chip-sidebar {
-    display: flex;
-    flex-direction: column;
-  }
   .chip-workspace .physical-card-title > .physical-muted {
     margin-left: 0;
   }

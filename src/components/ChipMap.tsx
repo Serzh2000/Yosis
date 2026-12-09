@@ -410,6 +410,7 @@ export function ChipMap({
                 type="button"
                 aria-pressed={layers.has(layer.id)}
                 className={layers.has(layer.id) ? 'on' : ''}
+                aria-label={layer.label}
                 title={layer.hint}
                 onClick={() => toggleLayer(layer.id)}
               >

@@ -409,9 +409,8 @@
   display: inline-flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-left: 6px;
-  padding-left: 12px;
-  border-left: 1px solid var(--border);
+  order: 3;
+  flex-basis: 100%;
 }
 .chip-layer-pills button i {
   width: 10px;
