@@ -240,7 +240,10 @@ export function StudioNavigation({
   }
   return (
     <div className="sh-nav">
-      {learnLink}
+      <div className="sh-tab-group sh-learn-group">
+        <div className="sh-tab-group-label">{t('Учебник')}</div>
+        {learnLink}
+      </div>
       <nav
         className="sh-tabs"
         aria-label={t('Рабочие вкладки')}

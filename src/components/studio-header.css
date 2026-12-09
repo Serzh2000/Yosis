@@ -170,7 +170,6 @@
   flex: 1;
   min-height: 0;
 }
-.sh-nav > .sh-learn-link,
 .sh-sheet > .sh-learn-link {
   flex: none;
   color: var(--chrome-text);
@@ -178,8 +177,17 @@
   background: var(--chrome-raised);
   text-decoration: none;
 }
-.sh-nav > .sh-learn-link {
-  margin: 8px 8px 4px;
+/* On the rail the link to the textbook is a tab among tabs: same height, same shape. */
+.sh-learn-group {
+  flex: none;
+  margin-bottom: 12px;
+}
+.sh-nav .sh-learn-link {
+  color: var(--chrome-soft);
+  text-decoration: none;
+}
+.sh-nav .sh-learn-link:hover {
+  color: var(--chrome-text);
 }
 .sh-sheet > .sh-learn-link {
   flex-direction: row;
@@ -350,6 +358,11 @@
     padding-top: 8px;
     border-top: 1px solid var(--chrome-border);
   }
+  .sh-learn-group {
+    margin-bottom: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--chrome-border);
+  }
 }
 /* The same folded rail, when the pupil folds it on a wide screen. */
 .studio.rail-narrow {
@@ -385,6 +398,11 @@
 }
 .studio.rail-narrow .sh-tabs {
   gap: 8px;
+}
+.studio.rail-narrow .sh-learn-group {
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--chrome-border);
 }
 .studio.rail-narrow .sh-tab-group + .sh-tab-group {
   padding-top: 8px;
