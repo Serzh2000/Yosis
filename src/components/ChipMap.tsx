@@ -193,8 +193,62 @@ export function ChipMap({
     const logicColor = color('--chip-logic', '#2a2c2e');
     ctx.fillStyle = bg;
     ctx.fillRect(view.x - 2, view.y - 2, (map.maxX + 1) * scale + 4, (map.maxY + 1) * scale + 4);
+    // Far out the die is drawn as a chip, not as 3000 squares: a plate, a faint fabric,
+    // the I/O ring and the memory columns. Your own tiles glow on it.
+    const overview = scale < 16;
+    if (overview) {
+      const dieX = view.x;
+      const dieY = view.y;
+      const dieW = (map.maxX + 1) * scale;
+      const dieH = (map.maxY + 1) * scale;
+      const plate = ctx.createLinearGradient(dieX, dieY, dieX + dieW, dieY + dieH);
+      plate.addColorStop(0, '#1b2023');
+      plate.addColorStop(1, '#111416');
+      ctx.fillStyle = plate;
+      ctx.beginPath();
+      ctx.roundRect(dieX, dieY, dieW, dieH, Math.min(14, scale * 1.5));
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      // The fabric: a faint grid, stronger every 8 tiles.
+      for (let i = 0; i <= Math.max(map.maxX, map.maxY) + 1; i++) {
+        ctx.strokeStyle = i % 8 === 0 ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.03)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(Math.round(dieX + i * scale) + 0.5, dieY);
+        ctx.lineTo(Math.round(dieX + i * scale) + 0.5, dieY + dieH);
+        ctx.moveTo(dieX, Math.round(dieY + i * scale) + 0.5);
+        ctx.lineTo(dieX + dieW, Math.round(dieY + i * scale) + 0.5);
+        ctx.stroke();
+      }
+      if (layers.has('memory'))
+        for (const column of columns) {
+          ctx.fillStyle = 'rgba(165,138,189,0.13)';
+          ctx.fillRect(dieX + column * scale, dieY + scale, scale, dieH - scale * 2);
+        }
+      if (layers.has('pins')) {
+        // The I/O ring: a band of pads around the edge.
+        ctx.fillStyle = 'rgba(111,99,53,0.85)';
+        const pad = Math.max(2, scale - 2);
+        for (let i = 0; i <= map.maxX; i++) {
+          ctx.fillRect(dieX + i * scale + 1, dieY + 1, pad, pad);
+          ctx.fillRect(dieX + i * scale + 1, dieY + dieH - scale + 1, pad, pad);
+        }
+        for (let i = 1; i < map.maxY; i++) {
+          ctx.fillRect(dieX + 1, dieY + i * scale + 1, pad, pad);
+          ctx.fillRect(dieX + dieW - scale + 1, dieY + i * scale + 1, pad, pad);
+        }
+      }
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(dieX, dieY, dieW, dieH, Math.min(14, scale * 1.5));
+      ctx.stroke();
+    }
     for (let x = x0; x <= x1; x++) {
       for (let y = y0; y <= y1; y++) {
+        if (overview) continue;
         const edge = x === 0 || y === 0 || x === map.maxX || y === map.maxY;
         if (edge && !layers.has('pins')) continue;
         ctx.fillStyle = edge
@@ -234,7 +288,20 @@ export function ChipMap({
           ctx.globalAlpha = dimmed && !moduleTiles.has(key) ? 0.3 : 1;
         }
       }
-      if (layer) {
+      if (layer && overview) {
+        // A lit tile: bigger than its cell so a handful of tiles is still easy to find.
+        const size = Math.max(scale, 9);
+        const cx = px + scale / 2;
+        const cy = py + scale / 2;
+        ctx.save();
+        ctx.shadowColor = layerColor[layer];
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = layerColor[layer];
+        ctx.beginPath();
+        ctx.roundRect(cx - size / 2, cy - size / 2, size, size, 3);
+        ctx.fill();
+        ctx.restore();
+      } else if (layer) {
         if (scale >= 34) drawSlots(ctx, tile, px, py, scale, layers, soft, panel, text);
         else {
           // Fuller tiles are more saturated: 14 slots (8 LUT + 6 DFF) is a full logic tile.
@@ -257,6 +324,36 @@ export function ChipMap({
       }
       ctx.globalAlpha = 1;
     }
+    if (overview && body) {
+      // Where your design sits, named: a dashed frame and a label.
+      const pad = 1.6 * scale;
+      const fx = view.x + body.minX * scale - pad;
+      const fy = view.y + body.minY * scale - pad;
+      const fw = (body.maxX - body.minX + 1) * scale + pad * 2;
+      const fh = (body.maxY - body.minY + 1) * scale + pad * 2;
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(fx, fy, fw, fh, 8);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const label = t('Ваша схема');
+      ctx.font = '600 12px system-ui, sans-serif';
+      const lw = ctx.measureText(label).width + 16;
+      ctx.fillStyle = accent;
+      const lx = Math.max(4, Math.min(fx, viewport.width - lw - 4));
+      const ly = fy - 22 < 4 ? fy + fh + 2 : fy - 22;
+      ctx.beginPath();
+      ctx.roundRect(lx, ly, lw, 20, 6);
+      ctx.fill();
+      ctx.fillStyle = '#16181a';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillText(label, lx + 8, ly + 10);
+      ctx.restore();
+    }
     // Selected module and tile outlines.
     if (module) {
       ctx.strokeStyle = accent;
@@ -277,9 +374,11 @@ export function ChipMap({
       ctx.strokeRect(view.x + tx * scale, view.y + ty * scale, scale, scale);
     }
     // Die border.
-    ctx.strokeStyle = soft;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(view.x, view.y, (map.maxX + 1) * scale, (map.maxY + 1) * scale);
+    if (!overview) {
+      ctx.strokeStyle = soft;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(view.x, view.y, (map.maxX + 1) * scale, (map.maxY + 1) * scale);
+    }
     ctx.restore();
     // Coordinate bands.
     ctx.fillStyle = panel;
@@ -297,6 +396,7 @@ export function ChipMap({
       if (y % step === 0) ctx.fillText(String(y), AXIS_X - 5, AXIS_Y + view.y + (y + 0.5) * scale);
     ctx.textAlign = 'left';
   }, [
+    body,
     map,
     view,
     size,

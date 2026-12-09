@@ -801,4 +801,5 @@ export const chip: Record<string, string> = {
   Триггеры: 'Flip-flops',
   'В коде': 'In code',
   авто: 'auto',
+  'Ваша схема': 'Your design',
 };
