@@ -296,7 +296,6 @@
   gap: 5px;
   padding: 9px 10px 9px 12px;
   border: 1px solid var(--border);
-  border-left: 4px solid var(--cell-color, var(--accent));
   border-radius: 6px;
   background: var(--surface);
   overflow-wrap: anywhere;
@@ -305,6 +304,14 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.chip-cell-head::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 3px;
+  background: var(--cell-color, var(--accent));
 }
 .chip-cell-head strong {
   font-size: 13px;
