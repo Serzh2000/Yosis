@@ -417,6 +417,65 @@ export function ChipPanel({
               artifactName={artifactName}
               selected={selected}
               onSelect={setSelected}
+              before={
+                <>
+                  <section className="chip-inspector">
+                    <div className="physical-card-title">
+                      <Layers size={18} />
+                      <h3>
+                        {selectedTile
+                          ? t('Тайл X{x} Y{y}', { x: selectedTile.x, y: selectedTile.y })
+                          : t('Выберите тайл')}
+                      </h3>
+                    </div>
+                    {selectedTile ? (
+                      <ChipTileInfo
+                        tile={selectedTile}
+                        edge={isBorderTile(map, selectedTile.x, selectedTile.y)}
+                      />
+                    ) : (
+                      <ChipMapGuide />
+                    )}
+                  </section>
+                </>
+              }
+              after={
+                <section className="chip-inspector">
+                  <h4>{t('Результат nextpnr')}</h4>
+                  <dl className="board-profile">
+                    <div>
+                      <dt>{t('Размещено')}</dt>
+                      <dd>{map.cells.length}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('Тайлов с ячейками')}</dt>
+                      <dd>{map.tiles.filter((tile) => tile.cells.length).length}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('Переходов')}</dt>
+                      <dd>{map.routingPips}</dd>
+                    </div>
+                  </dl>
+                  {map.warnings.map((warning) => (
+                    <p className="physical-note" key={warning}>
+                      {warning}
+                    </p>
+                  ))}
+                  {timings.map((timing) => (
+                    <div className="timing-result" key={timing.name}>
+                      <strong>{timing.name}</strong>
+                      <span>
+                        {timing.achieved.toFixed(2)} / {timing.requested.toFixed(2)} {t('МГц')}
+                      </span>
+                      <small>
+                        {timing.achieved >= timing.requested
+                          ? t('Частота достигнута')
+                          : t('Частота не достигнута')}
+                      </small>
+                    </div>
+                  ))}
+                </section>
+              }
             />
             <details className="physical-muted chip-map-caption">
               <summary>{t('Как читать карту?')}</summary>
@@ -432,61 +491,6 @@ export function ChipPanel({
               </p>
             </details>
           </section>
-          <aside className="chip-sidebar">
-            <section className="physical-card">
-              <div className="physical-card-title">
-                <Layers size={18} />
-                <h3>
-                  {selectedTile
-                    ? t('Тайл X{x} Y{y}', { x: selectedTile.x, y: selectedTile.y })
-                    : t('Выберите тайл')}
-                </h3>
-              </div>
-              {selectedTile ? (
-                <ChipTileInfo
-                  tile={selectedTile}
-                  edge={isBorderTile(map, selectedTile.x, selectedTile.y)}
-                />
-              ) : (
-                <ChipMapGuide />
-              )}
-            </section>
-            <section className="physical-card">
-              <h3>{t('Результат nextpnr')}</h3>
-              <dl className="board-profile">
-                <div>
-                  <dt>{t('Размещено')}</dt>
-                  <dd>{map.cells.length}</dd>
-                </div>
-                <div>
-                  <dt>{t('Тайлов с ячейками')}</dt>
-                  <dd>{map.tiles.filter((tile) => tile.cells.length).length}</dd>
-                </div>
-                <div>
-                  <dt>{t('Переходов')}</dt>
-                  <dd>{map.routingPips}</dd>
-                </div>
-              </dl>
-              {map.warnings.map((warning) => (
-                <p className="physical-note" key={warning}>
-                  {warning}
-                </p>
-              ))}
-              {timings.map((timing) => (
-                <div className="timing-result" key={timing.name}>
-                  <strong>{timing.name}</strong>
-                  <span>
-                    {timing.achieved.toFixed(2)} / {timing.requested.toFixed(2)} {t('МГц')}
-                  </span>
-                  <small>
-                    {timing.achieved >= timing.requested
-                      ? t('Частота достигнута')
-                      : t('Частота не достигнута')}
-                  </small>
-                </div>
-              ))}
-            </section>
-          </aside>
         </div>
       ) : (
         <section className="physical-card chip-empty-state">

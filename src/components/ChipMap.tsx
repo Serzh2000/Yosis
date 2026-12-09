@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import { Focus, Maximize2, Minus, Plus, ScanSearch } from 'lucide-react';
 import type { PlacedCell, PlacementMap, PlacementTile } from '../../shared/physical';
 import {
@@ -40,11 +48,17 @@ export function ChipMap({
   artifactName,
   selected,
   onSelect,
+  before,
+  after,
 }: {
   map: PlacementMap;
   artifactName: string;
   selected: string | null;
   onSelect: (key: string | null) => void;
+  /** Shown at the top of the side column (the picked tile). */
+  before?: ReactNode;
+  /** Shown below the module list (the placement result). */
+  after?: ReactNode;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const mini = useRef<HTMLCanvasElement>(null);
@@ -99,19 +113,21 @@ export function ChipMap({
   useEffect(() => {
     const element = frame.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) =>
+    const observer = new ResizeObserver(([entry]) => {
+      measured.current = entry.contentRect.width > 50;
       setSize({
         width: Math.round(entry.contentRect.width),
         height: Math.round(entry.contentRect.height),
-      }),
-    );
+      });
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
   // First display of a result: zoom to the used area (a tiny design on a big die is easy to find).
   const fittedFor = useRef<PlacementMap | null>(null);
+  const measured = useRef(false);
   useEffect(() => {
-    if (fittedFor.current === map || size.width < 50) return;
+    if (fittedFor.current === map || !measured.current) return;
     fittedFor.current = map;
     setView(
       fitBounds(body ?? whole, size.width - AXIS_X, size.height - AXIS_Y, body ? 2 : 0.5, 72),
@@ -387,6 +403,21 @@ export function ChipMap({
           >
             <ScanSearch size={14} /> {t('К выбору')}
           </button>
+          <span className="chip-layer-pills" role="group" aria-label={t('Слои карты')}>
+            {chipLayers.map((layer) => (
+              <button
+                key={layer.id}
+                type="button"
+                aria-pressed={layers.has(layer.id)}
+                className={layers.has(layer.id) ? 'on' : ''}
+                title={layer.hint}
+                onClick={() => toggleLayer(layer.id)}
+              >
+                <i style={{ background: layer.color }} />
+                {layer.label}
+              </button>
+            ))}
+          </span>
           <span className="chip-zoom-buttons">
             <button
               aria-label={t('Уменьшить')}
@@ -506,14 +537,6 @@ export function ChipMap({
               </span>
             </div>
           )}
-          <button
-            className="chip-minimap"
-            aria-label={t('Мини-карта: нажмите, чтобы перейти')}
-            title={t('Мини-карта всего кристалла. Рамка показывает, что вы видите сейчас.')}
-            onClick={miniClick}
-          >
-            <canvas ref={mini} style={{ width: MINI_W, height: miniH }} />
-          </button>
         </div>
         <div className="chip-map-subtitle">
           <span>
@@ -528,32 +551,17 @@ export function ChipMap({
         </div>
       </div>
       <aside className="chip-map-side">
-        <fieldset className="chip-layers">
-          <legend>{t('Слои карты')}</legend>
-          {chipLayers.map((layer) => (
-            <label key={layer.id}>
-              <input
-                type="checkbox"
-                checked={layers.has(layer.id)}
-                onChange={() => toggleLayer(layer.id)}
-              />
-              <i style={{ background: layer.color }} />
-              <span>
-                <strong>{layer.label}</strong>
-                <small>{layer.hint}</small>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-        <div className="chip-regions">
-          <strong>{t('Области кристалла')}</strong>
-          <small>
-            {t(
-              t(
-                'Тонкая цветная подложка по краю: ряд ввода-вывода. Вертикальная полоса: колонка блочной памяти или DSP (видна, только если схема её использует).',
-              ),
-            )}
-          </small>
+        {before}
+        <div className="chip-minimap-box">
+          <small>{t('Где вы на кристалле')}</small>
+          <button
+            className="chip-minimap"
+            aria-label={t('Мини-карта: нажмите, чтобы перейти')}
+            title={t('Мини-карта всего кристалла. Рамка показывает, что вы видите сейчас.')}
+            onClick={miniClick}
+          >
+            <canvas ref={mini} style={{ width: MINI_W, height: miniH }} />
+          </button>
         </div>
         <div className="chip-modules">
           <strong>{t('Модули вашей схемы')}</strong>
@@ -598,22 +606,21 @@ export function ChipMap({
             </div>
           )}
         </div>
-        <div className="chip-scale" aria-label={t('Шкала цвета')}>
-          <strong>{t('Цвет')}</strong>
+        {after}
+        <details className="chip-howto">
+          <summary>{t('Как читать карту?')}</summary>
           <small>
             {t(
-              t(
-                'Цвет тайла: ресурс, которого в нём больше всего. Полоска внизу тайла: плотность трассировки от 1 до {max} связей. Это занятость, а не температура и не мощность.',
-              ),
+              'Тонкая цветная подложка по краю: ряд ввода-вывода. Вертикальная полоса: колонка блочной памяти или DSP (видна, только если схема её использует).',
+            )}
+          </small>
+          <small>
+            {t(
+              'Цвет тайла: ресурс, которого в нём больше всего. Полоска внизу тайла: плотность трассировки от 1 до {max} связей. Это занятость, а не температура и не мощность.',
               { max: maxRouting },
             )}
           </small>
-          <span className="chip-gradient" />
-          <span className="chip-gradient-labels">
-            <small>{t('мало')}</small>
-            <small>{t('много связей')}</small>
-          </span>
-        </div>
+        </details>
       </aside>
     </div>
   );

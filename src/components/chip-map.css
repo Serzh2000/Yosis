@@ -5,7 +5,7 @@
   --chip-io: #6f6335;
   --chip-empty: #161617;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 270px;
+  grid-template-columns: minmax(0, 1fr) 300px;
   gap: 12px;
 }
 .chip-map-main {
@@ -52,7 +52,7 @@
 }
 .chip-map-frame {
   position: relative;
-  height: clamp(320px, 58vh, 640px);
+  height: clamp(360px, calc(100dvh - 330px), 760px);
   border: 1px solid var(--border);
   border-radius: 8px;
   overflow: hidden;
@@ -90,10 +90,12 @@
 .chip-tooltip strong {
   color: var(--text);
 }
+.chip-minimap-box {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
 .chip-minimap {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
   padding: 3px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -400,4 +402,55 @@
   width: 10px;
   height: 10px;
   border-radius: 3px;
+}
+
+/* Layer switches live in the toolbar: one tap, no paragraph of hints. */
+.chip-layer-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: 6px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+}
+.chip-layer-pills button i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  opacity: 0.45;
+}
+.chip-layer-pills button.on {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  color: var(--text);
+}
+.chip-layer-pills button.on i {
+  opacity: 1;
+}
+.chip-map-toolbar .chip-zoom-buttons {
+  margin-left: auto;
+}
+
+/* The side column is one inspector: picked tile, where you are, modules, result. */
+.chip-inspector {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.chip-inspector h3,
+.chip-inspector h4 {
+  margin: 0;
+  font-size: 13px;
+}
+.chip-howto summary {
+  cursor: pointer;
+  color: var(--text-soft);
+}
+.chip-howto small {
+  margin-top: 6px;
+}
+.chip-map-side .board-profile {
+  margin: 0;
 }
