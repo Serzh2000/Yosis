@@ -32,6 +32,7 @@ import {
   type TileBounds,
 } from '../lib/chip-map';
 import { describeCell, visibleName } from '../lib/chip-cells';
+import { clampCanvas } from '../lib/canvas-view';
 import './chip-map.css';
 import { t } from '../lib/i18n';
 
@@ -65,7 +66,19 @@ export function ChipMap({
   const frame = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; view: ChipView; moved: boolean } | null>(null);
   const [size, setSize] = useState({ width: 640, height: 420 });
-  const [view, setView] = useState<ChipView>({ scale: 10, x: 0, y: 0 });
+  const [view, setRawView] = useState<ChipView>({ scale: 10, x: 0, y: 0 });
+  // Redraw when the page theme flips: the map takes its palette from CSS variables.
+  const [themeTick, setThemeTick] = useState(0);
+  useEffect(() => {
+    const observer = new MutationObserver(() => setThemeTick((n) => n + 1));
+    // The wrapper and the root both carry the theme; watch both so the redraw sees the final one.
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+      subtree: true,
+    });
+    return () => observer.disconnect();
+  }, []);
   const [layers, setLayers] = useState<Set<ChipLayer>>(
     () => new Set<ChipLayer>(['logic', 'registers', 'memory', 'pins']),
   );
@@ -103,11 +116,60 @@ export function ChipMap({
     () => ({ width: Math.max(1, size.width - AXIS_X), height: Math.max(1, size.height - AXIS_Y) }),
     [size],
   );
+  // The view is locked to the die: at least a third of the viewport (or the whole die, when it
+  // is smaller) always stays on screen, so the chip can never be dragged out of reach.
+  const lockRef = useRef({
+    width: viewport.width,
+    height: viewport.height,
+    maxX: map.maxX,
+    maxY: map.maxY,
+  });
+  lockRef.current = {
+    width: viewport.width,
+    height: viewport.height,
+    maxX: map.maxX,
+    maxY: map.maxY,
+  };
+  // A fit (first view, «Моя логика», «Весь кристалл») is re-applied when the frame is resized,
+  // until the learner pans or zooms by hand.
+  const autoFit = useRef<((width: number, height: number) => ChipView) | null>(null);
+  const fitting = useRef(false);
+  const setView = useCallback((next: ChipView | ((previous: ChipView) => ChipView)) => {
+    if (!fitting.current) autoFit.current = null;
+    setRawView((previous) => {
+      const requested = typeof next === 'function' ? next(previous) : next;
+      const { width, height, maxX, maxY } = lockRef.current;
+      return clampCanvas(requested, width, height, {
+        x: 0,
+        y: 0,
+        width: maxX + 1,
+        height: maxY + 1,
+      });
+    });
+  }, []);
+  const applyFit = useCallback(
+    (make: (width: number, height: number) => ChipView) => {
+      autoFit.current = make;
+      fitting.current = true;
+      setView(make(lockRef.current.width, lockRef.current.height));
+      fitting.current = false;
+      autoFit.current = make;
+    },
+    [setView],
+  );
   const fit = useCallback(
     (bounds: TileBounds, margin = 1.5) =>
-      setView(fitBounds(bounds, viewport.width, viewport.height, margin)),
-    [viewport],
+      applyFit((width, height) => fitBounds(bounds, width, height, margin)),
+    [applyFit],
   );
+  useEffect(() => {
+    const make = autoFit.current;
+    if (!make) return;
+    fitting.current = true;
+    setView(make(viewport.width, viewport.height));
+    fitting.current = false;
+    autoFit.current = make;
+  }, [viewport, setView]);
 
   // Size follows the container.
   useEffect(() => {
@@ -129,10 +191,8 @@ export function ChipMap({
   useEffect(() => {
     if (fittedFor.current === map || !measured.current) return;
     fittedFor.current = map;
-    setView(
-      fitBounds(body ?? whole, size.width - AXIS_X, size.height - AXIS_Y, body ? 2 : 0.5, 72),
-    );
-  }, [map, size, body, whole]);
+    applyFit((width, height) => fitBounds(body ?? whole, width, height, body ? 2 : 0.5, 72));
+  }, [map, size, body, whole, applyFit]);
 
   function toggleLayer(id: ChipLayer) {
     setLayers((previous) => {
@@ -202,8 +262,8 @@ export function ChipMap({
       const dieW = (map.maxX + 1) * scale;
       const dieH = (map.maxY + 1) * scale;
       const plate = ctx.createLinearGradient(dieX, dieY, dieX + dieW, dieY + dieH);
-      plate.addColorStop(0, '#1b2023');
-      plate.addColorStop(1, '#111416');
+      plate.addColorStop(0, color('--chip-plate-a', '#1b2023'));
+      plate.addColorStop(1, color('--chip-plate-b', '#111416'));
       ctx.fillStyle = plate;
       ctx.beginPath();
       ctx.roundRect(dieX, dieY, dieW, dieH, Math.min(14, scale * 1.5));
@@ -212,7 +272,8 @@ export function ChipMap({
       ctx.clip();
       // The fabric: a faint grid, stronger every 8 tiles.
       for (let i = 0; i <= Math.max(map.maxX, map.maxY) + 1; i++) {
-        ctx.strokeStyle = i % 8 === 0 ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.03)';
+        ctx.strokeStyle =
+          i % 8 === 0 ? color('--chip-grid-major', '#333') : color('--chip-grid-minor', '#222');
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(Math.round(dieX + i * scale) + 0.5, dieY);
@@ -223,12 +284,12 @@ export function ChipMap({
       }
       if (layers.has('memory'))
         for (const column of columns) {
-          ctx.fillStyle = 'rgba(165,138,189,0.13)';
+          ctx.fillStyle = color('--chip-stripe', 'rgba(165,138,189,0.13)');
           ctx.fillRect(dieX + column * scale, dieY + scale, scale, dieH - scale * 2);
         }
       if (layers.has('pins')) {
         // The I/O ring: a band of pads around the edge.
-        ctx.fillStyle = 'rgba(111,99,53,0.85)';
+        ctx.fillStyle = color('--chip-pad', '#6f6335');
         const pad = Math.max(2, scale - 2);
         for (let i = 0; i <= map.maxX; i++) {
           ctx.fillRect(dieX + i * scale + 1, dieY + 1, pad, pad);
@@ -240,7 +301,7 @@ export function ChipMap({
         }
       }
       ctx.restore();
-      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.strokeStyle = color('--chip-edge', '#555');
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.roundRect(dieX, dieY, dieW, dieH, Math.min(14, scale * 1.5));
@@ -396,6 +457,7 @@ export function ChipMap({
       if (y % step === 0) ctx.fillText(String(y), AXIS_X - 5, AXIS_Y + view.y + (y + 0.5) * scale);
     ctx.textAlign = 'left';
   }, [
+    themeTick,
     body,
     map,
     view,
@@ -460,7 +522,7 @@ export function ChipMap({
     };
     element.addEventListener('wheel', wheel, { passive: false });
     return () => element.removeEventListener('wheel', wheel);
-  }, []);
+  }, [setView]);
   const tileAtEvent = (event: PointerEvent | MouseEvent) => {
     const p = local(event);
     const tile = tileAt(view, p.x, p.y);
@@ -710,6 +772,14 @@ export function ChipMap({
         {after}
         <details className="chip-howto">
           <summary>{t('Как читать карту?')}</summary>
+          <small>
+            {t(
+              'Кристалл разбит на тайлы, у каждого есть координаты X и Y из nextpnr. Это карта занятости по координатам: температура, мощность и процент ёмкости тайла не рассчитываются.',
+            )}{' '}
+            {map.fullChipBounds
+              ? t('Границы 56 × 55 тайлов взяты из базы GW2A-18C Apicula.')
+              : t('Граница показана по максимальным координатам артефакта.')}
+          </small>
           <small>
             {t(
               'Тонкая цветная подложка по краю: ряд ввода-вывода. Вертикальная полоса: колонка блочной памяти или DSP (видна, только если схема её использует).',

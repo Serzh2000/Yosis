@@ -10,9 +10,36 @@
   --chip-soft: #a9b0b7;
   --chip-line: #3a3f44;
   --chip-accent: #e5b84a;
+  --chip-plate-a: #1b2023;
+  --chip-plate-b: #111416;
+  --chip-grid-minor: rgba(255, 255, 255, 0.03);
+  --chip-grid-major: rgba(255, 255, 255, 0.07);
+  --chip-pad: rgba(111, 99, 53, 0.85);
+  --chip-stripe: rgba(165, 138, 189, 0.13);
+  --chip-edge: rgba(255, 255, 255, 0.22);
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
   gap: 12px;
+}
+/* Light theme: a pale die with the same structure. */
+:root[data-theme='light'] .chip-map,
+[data-theme='light'] .chip-map {
+  --chip-bg: #dfe4e8;
+  --chip-logic: #d3d9de;
+  --chip-io: #c9b06a;
+  --chip-empty: #e7ebee;
+  --chip-panel: #ffffff;
+  --chip-text: #17191c;
+  --chip-soft: #4a5057;
+  --chip-line: #c3c8cd;
+  --chip-accent: #8a5f00;
+  --chip-plate-a: #f6f8f9;
+  --chip-plate-b: #e9edf0;
+  --chip-grid-minor: rgba(0, 0, 0, 0.045);
+  --chip-grid-major: rgba(0, 0, 0, 0.1);
+  --chip-pad: rgba(184, 152, 70, 0.9);
+  --chip-stripe: rgba(130, 100, 170, 0.16);
+  --chip-edge: rgba(0, 0, 0, 0.28);
 }
 .chip-map-main {
   min-width: 0;
