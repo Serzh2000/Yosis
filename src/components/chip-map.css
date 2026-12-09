@@ -266,7 +266,7 @@
 }
 .chip-slot-group small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .chip-slot-row {
   display: flex;
@@ -314,7 +314,7 @@
   border-radius: 999px;
   background: var(--chip-empty);
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
   font-style: normal;
 }
 .chip-cell-card p {
@@ -336,7 +336,7 @@
 }
 .chip-cell-card dt {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -371,7 +371,7 @@
   border-radius: 50%;
   background: var(--accent-soft, var(--chip-empty));
   color: var(--accent);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 .chip-guide-legend {
