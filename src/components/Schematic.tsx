@@ -87,7 +87,11 @@ function displayName(name: string, max = 23): string {
 }
 
 /** The label sits on the longest horizontal run of the wire, so it never lands on a short stub. */
-function labelAnchor(points: { x: number; y: number }[]): { x: number; y: number } {
+function labelAnchor(points: { x: number; y: number }[]): {
+  x: number;
+  y: number;
+  length: number;
+} {
   let best = { x: points[0].x, y: points[0].y, length: -1 };
   for (let i = 1; i < points.length; i += 1) {
     const length = Math.abs(points[i].x - points[i - 1].x);
@@ -96,6 +100,17 @@ function labelAnchor(points: { x: number; y: number }[]): { x: number; y: number
     }
   }
   return best;
+}
+
+/** Width of one character of the 12px mono label, with a little air. */
+const LABEL_CHAR = 7.4;
+
+/** The label cut to the wire it sits on: a long one would run over the ports beside it. */
+function fitLabel(full: string, plain: string, room: number): string {
+  const chars = Math.floor((room - 10) / LABEL_CHAR);
+  if (full.length <= chars) return full;
+  if (plain.length <= chars) return plain;
+  return '';
 }
 
 function matchesSource(
@@ -505,18 +520,23 @@ export function Schematic({
                           className="schematic-edge-line"
                           style={{ strokeWidth: data.width > 1 ? 2.1 : 1.3 }}
                         />
-                        {(tap || data.width > 1) && (
-                          <text
-                            x={labelAnchor(points).x}
-                            y={labelAnchor(points).y - 6}
-                            textAnchor="middle"
-                            className={`schematic-bus-width ${tap ? 'schematic-bus-tap' : ''}`}
-                          >
-                            {tap
-                              ? `${data.width > 1 ? `/${data.width} · ` : ''}${tap.short}`
-                              : `/${data.width}`}
-                          </text>
-                        )}
+                        {(tap || data.width > 1) &&
+                          (() => {
+                            const anchor = labelAnchor(points);
+                            const plain = data.width > 1 ? `/${data.width}` : '';
+                            const full = tap ? `${plain ? `${plain} · ` : ''}${tap.short}` : plain;
+                            const text = fitLabel(full, plain, anchor.length);
+                            return text ? (
+                              <text
+                                x={anchor.x}
+                                y={anchor.y - 6}
+                                textAnchor="middle"
+                                className={`schematic-bus-width ${tap ? 'schematic-bus-tap' : ''}`}
+                              >
+                                {text}
+                              </text>
+                            ) : null;
+                          })()}
                       </g>
                     );
                   })}
