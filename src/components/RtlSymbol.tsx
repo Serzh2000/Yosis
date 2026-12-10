@@ -358,7 +358,7 @@ export function RtlSymbol({ node, spec }: { node: GraphNode; spec: RtlSymbolSpec
             {spec.label}
           </text>
           {spec.resetInfo && (
-            <text className="rtl-reset-info" x="88" y="43" textAnchor="middle">
+            <text className="rtl-reset-info" x="88" y="52" textAnchor="middle">
               {spec.resetInfo}
             </text>
           )}

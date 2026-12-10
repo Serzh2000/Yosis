@@ -520,6 +520,31 @@ export function Schematic({
                           className="schematic-edge-line"
                           style={{ strokeWidth: data.width > 1 ? 2.1 : 1.3 }}
                         />
+                      </g>
+                    );
+                  })}
+                </g>
+              );
+            })}
+            {/* Labels last: a wire that crosses a label must not run over the text. */}
+            {layout.edges?.map((edge) => {
+              const data = edgeMap.get(edge.id);
+              if (!data) return null;
+              const tap = getBusTapAnnotation(
+                data,
+                portMap.get(data.sourcePort),
+                portMap.get(data.targetPort),
+              );
+              return (
+                <g key={edge.id} className="schematic-edge-labels" pointerEvents="none">
+                  {edge.sections?.map((section, index) => {
+                    const points = [
+                      section.startPoint,
+                      ...(section.bendPoints ?? []),
+                      section.endPoint,
+                    ];
+                    return (
+                      <g key={index}>
                         {(tap || data.width > 1) &&
                           (() => {
                             const anchor = labelAnchor(points);
