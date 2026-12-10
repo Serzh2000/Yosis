@@ -4,6 +4,8 @@ import type { GraphEdge, GraphNode, GraphPort } from './netlist';
 
 export interface BusTapAnnotation {
   label: string;
+  /** The label cut to what fits beside a wire; the full one stays in the tooltip. */
+  short: string;
   description: string;
 }
 
@@ -93,6 +95,7 @@ export function getBusTapAnnotation(
   const label = [from?.label, to?.label].filter(Boolean).join(' → ');
   return {
     label,
+    short: label.length > 20 ? `${label.slice(0, 19)}…` : label,
     description: `${label} · ${bitsLabel(edge.width) + '.'} ${t('Подпись указывает разряды этой ветви в общей шине.')} ${from?.aliases || to?.aliases ? t('Повторяющиеся позиции содержат один и тот же сигнал.') : t('Остальные разряды шины подключаются отдельными ветвями.')}`,
   };
 }

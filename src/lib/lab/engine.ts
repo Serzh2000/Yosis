@@ -44,6 +44,10 @@ export class LabSim {
   private clearNets: Int32Array;
   private setNets: Int32Array;
   private probes: LabProbe[] = [];
+  /** Counts probes added and removed, so the burst code is rebuilt only when they change. */
+  private probesChanged = 0;
+  /** Cycles to run one by one: bursts that end at once cost more than they save. */
+  private slow = 0;
   private timed: TimedInput[] = [];
   private dirty = true;
   /** The last tick changed nothing: every tick would be the same until an input or a timer comes. */
@@ -56,6 +60,10 @@ export class LabSim {
   private inputNets: Set<number>;
   /** What the outside world makes of each pad: pulled up unless somebody drives it. */
   private ext: Uint8Array;
+  /** The gates written out as straight-line code: several times faster than walking the table. */
+  /** Many whole clock cycles in one call, for designs with one clock and no async controls. */
+  private runner: { key: number; fn: CycleRunner | null } | null = null;
+  private compiled: ((v: Uint8Array, x: Uint8Array) => void) | null = null;
   private padDrivers = new Map<number, Map<string, 0 | 1>>();
   private outputDrivers = new Map<number, Map<string, 0 | 1>>();
   private triNets = new Set<number>();
@@ -70,6 +78,7 @@ export class LabSim {
     for (let i = 0; i < design.gates.length; i += 5)
       if (design.gates[i] === LAB_OP.TRI) this.triNets.add(design.gates[i + 4]);
     this.gates = orderGates(design);
+    this.compiled = compileGates(this.gates);
     const count = design.dffs.length / 4;
     this.dffC = new Int32Array(count);
     this.dffD = new Int32Array(count);
@@ -217,12 +226,14 @@ export class LabSim {
       listener,
     };
     this.probes.push(probe);
+    this.probesChanged++;
     return probe;
   }
   removeProbe(probe: LabProbe) {
     const index = this.probes.indexOf(probe);
     if (index < 0) return;
     this.probes.splice(index, 1);
+    this.probesChanged++;
   }
   /** Cycles a probe has been high up to now, including the level it currently holds. */
   highUntilNow(probe: LabProbe) {
@@ -238,6 +249,19 @@ export class LabSim {
     const start = performance.now();
     let done = 0;
     while (done < cycles) {
+      const burst = this.burst(Math.min(65536, cycles - done));
+      if (burst) {
+        done += burst.cycles;
+        if (burst.rested) {
+          const left = cycles - done;
+          const wake = this.timed.length ? Math.max(0, this.timed[0].cycle - this.cycle) : left;
+          const jump = Math.min(wake, left);
+          this.cycle += jump;
+          done += jump;
+        }
+        if (performance.now() - start >= budgetMs) break;
+        continue;
+      }
       const chunk = Math.min(256, cycles - done);
       let still = false;
       for (let i = 0; i < chunk; i++) {
@@ -259,6 +283,39 @@ export class LabSim {
       if (performance.now() - start >= budgetMs) break;
     }
     return done;
+  }
+
+  /**
+   * Runs up to `limit` cycles at once; it stops after a cycle in which a watched net changed, so
+   * a listener still sees the change in its own cycle, or after one in which nothing moved.
+   */
+  private burst(limit: number): { cycles: number; rested: boolean } | null {
+    if (!this.simple || this.dirty || this.unstable || limit < 2) return null;
+    if (this.slow > 0) {
+      this.slow -= limit;
+      return null;
+    }
+    let count = limit;
+    if (this.timed.length) count = Math.min(count, this.timed[0].cycle - this.cycle);
+    if (count < 2) return null;
+    if (this.runner?.key !== this.probesChanged) {
+      const nets = this.probes.map((probe) => probe.net);
+      this.runner = {
+        key: this.probesChanged,
+        fn: nets.includes(this.clockNet as number)
+          ? null
+          : compileRunner(this.gates, this.dffD, this.dffQ, this.values.length, nets),
+      };
+    }
+    const fn = this.runner.fn;
+    if (!fn) return null;
+    const result = fn(this.values, this.ext, count);
+    this.cycle += result >> 2;
+    // Outputs that change every few cycles are cheaper to follow tick by tick.
+    if (result >> 2 < 16 && !(result & 1)) this.slow = 256;
+    // A register changes at the rising edge, half a cycle into the one just run.
+    if (result & 2) this.watch(this.cycle - 0.5);
+    return { cycles: result >> 2, rested: (result & 1) === 1 };
   }
 
   /** Settle after input changes without advancing time (used while paused). */
@@ -362,6 +419,11 @@ export class LabSim {
 
   private settle() {
     const v = this.values;
+    if (this.compiled) {
+      this.compiled(v, this.ext);
+      this.dirty = false;
+      return;
+    }
     const g = this.gates;
     for (let i = 0; i < g.length; i += 5) {
       const a = v[g[i + 1]];
@@ -438,6 +500,149 @@ export class LabSim {
       probe.listener?.(probe.level, cycle);
     }
     return true;
+  }
+}
+
+/**
+ * The ordered gates as one function of straight-line code. A table walk reads the opcode and
+ * the net numbers of every gate on every tick; here they are constants. Falls back to the table
+ * when the browser forbids building code or the design is too large for one function.
+ */
+function compileGates(g: Int32Array): ((v: Uint8Array, x: Uint8Array) => void) | null {
+  if (g.length > 5 * 20000) return null;
+  const lines: string[] = [];
+  for (let i = 0; i < g.length; i += 5) {
+    const a = `v[${g[i + 1]}]`;
+    const b = `v[${g[i + 2]}]`;
+    let y: string;
+    switch (g[i]) {
+      case LAB_OP.NOT:
+        y = `${a}^1`;
+        break;
+      case LAB_OP.AND:
+        y = `${a}&${b}`;
+        break;
+      case LAB_OP.NAND:
+        y = `(${a}&${b})^1`;
+        break;
+      case LAB_OP.OR:
+        y = `${a}|${b}`;
+        break;
+      case LAB_OP.NOR:
+        y = `(${a}|${b})^1`;
+        break;
+      case LAB_OP.XOR:
+        y = `${a}^${b}`;
+        break;
+      case LAB_OP.XNOR:
+        y = `${a}^${b}^1`;
+        break;
+      case LAB_OP.ANDNOT:
+        y = `${a}&(${b}^1)`;
+        break;
+      case LAB_OP.ORNOT:
+        y = `${a}|(${b}^1)`;
+        break;
+      case LAB_OP.MUX:
+        y = `v[${g[i + 3]}]?${b}:${a}`;
+        break;
+      case LAB_OP.TRI:
+        y = `${b}?${a}:x[${g[i + 4]}]`;
+        break;
+      default:
+        y = a;
+    }
+    lines.push(`v[${g[i + 4]}]=${y};`);
+  }
+  try {
+    return new Function('v', 'x', lines.join('')) as (v: Uint8Array, x: Uint8Array) => void;
+  } catch {
+    return null;
+  }
+}
+
+type CycleRunner = (v: Uint8Array, x: Uint8Array, n: number) => number;
+
+/**
+ * A whole clock cycle as straight-line code on local variables, in a loop. The result packs the
+ * cycles run (shifted by two) with bit 1 «a watched net changed» and bit 0 «no register moved».
+ */
+function compileRunner(
+  g: Int32Array,
+  dffD: Int32Array,
+  dffQ: Int32Array,
+  nets: number,
+  watched: number[],
+): CycleRunner | null {
+  if (nets > 4000 || g.length > 5 * 4000) return null;
+  const used = new Set<number>([...dffD, ...dffQ, ...watched]);
+  for (let i = 0; i < g.length; i += 5) {
+    used.add(g[i + 1]);
+    used.add(g[i + 2]);
+    used.add(g[i + 3]);
+    used.add(g[i + 4]);
+  }
+  const list = [...used].filter((net) => net >= 0 && net < nets);
+  const name = (net: number) => `n${net}`;
+  const out: string[] = [];
+  out.push(list.map((net) => `let ${name(net)}=v[${net}];`).join(''));
+  out.push(watched.map((net, i) => `let w${i}=${name(net)};`).join(''));
+  out.push('let k=0,moved=0,seen=0;while(k<n){');
+  out.push(Array.from(dffD, (net, i) => `const t${i}=${name(net)};`).join(''));
+  out.push('moved=0;');
+  out.push(Array.from(dffQ, (net, i) => `moved|=t${i}^${name(net)};${name(net)}=t${i};`).join(''));
+  for (let i = 0; i < g.length; i += 5) {
+    const a = name(g[i + 1]);
+    const b = name(g[i + 2]);
+    let y: string;
+    switch (g[i]) {
+      case LAB_OP.NOT:
+        y = `${a}^1`;
+        break;
+      case LAB_OP.AND:
+        y = `${a}&${b}`;
+        break;
+      case LAB_OP.NAND:
+        y = `(${a}&${b})^1`;
+        break;
+      case LAB_OP.OR:
+        y = `${a}|${b}`;
+        break;
+      case LAB_OP.NOR:
+        y = `(${a}|${b})^1`;
+        break;
+      case LAB_OP.XOR:
+        y = `${a}^${b}`;
+        break;
+      case LAB_OP.XNOR:
+        y = `${a}^${b}^1`;
+        break;
+      case LAB_OP.ANDNOT:
+        y = `${a}&(${b}^1)`;
+        break;
+      case LAB_OP.ORNOT:
+        y = `${a}|(${b}^1)`;
+        break;
+      case LAB_OP.MUX:
+        y = `${name(g[i + 3])}?${b}:${a}`;
+        break;
+      case LAB_OP.TRI:
+        y = `${b}?${a}:x[${g[i + 4]}]`;
+        break;
+      default:
+        y = a;
+    }
+    out.push(`${name(g[i + 4])}=${y};`);
+  }
+  out.push('k++;');
+  out.push(watched.map((net, i) => `if(w${i}!==${name(net)})seen=2;`).join(''));
+  out.push('if(seen||!moved)break;}');
+  out.push(list.map((net) => `v[${net}]=${name(net)};`).join(''));
+  out.push('return (k<<2)|seen|(moved?0:1);');
+  try {
+    return new Function('v', 'x', 'n', out.join('')) as CycleRunner;
+  } catch {
+    return null;
   }
 }
 

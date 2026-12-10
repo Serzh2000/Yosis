@@ -513,7 +513,7 @@ export function Schematic({
                             className={`schematic-bus-width ${tap ? 'schematic-bus-tap' : ''}`}
                           >
                             {tap
-                              ? `${data.width > 1 ? `/${data.width} · ` : ''}${tap.label}`
+                              ? `${data.width > 1 ? `/${data.width} · ` : ''}${tap.short}`
                               : `/${data.width}`}
                           </text>
                         )}
