@@ -103,7 +103,14 @@ export type Glyph =
   | 'book'
   | 'bolt'
   | 'bulb'
-  | 'chip';
+  | 'chip'
+  | 'gear'
+  | 'clock'
+  | 'wave'
+  | 'button'
+  | 'link'
+  | 'eye'
+  | 'screen';
 
 export interface Achievement {
   id: string;
@@ -114,6 +121,8 @@ export interface Achievement {
   earned: boolean;
   value: number;
   goal: number;
+  /** A medal for a big topic of the course, shown in a group of its own. */
+  topic?: boolean;
 }
 
 export interface AchievementInput {
@@ -132,6 +141,19 @@ export interface AchievementInput {
   booksDone: number;
   ledDone: boolean;
   programDone: boolean;
+  /** Medals for the big topics of the course, worked out from the books (cabinet-logic). */
+  topics?: TopicMedal[];
+}
+
+/** A topic of the course and how far the learner is in it. */
+export interface TopicMedal {
+  id: string;
+  tier: Tier;
+  glyph: Glyph;
+  title: string;
+  text: string;
+  value: number;
+  goal: number;
 }
 
 /**
@@ -282,6 +304,11 @@ export function achievements(input: AchievementInput): Achievement[] {
       1,
     ),
   ];
+  for (const topic of input.topics ?? [])
+    list.push({
+      ...item(topic.id, topic.tier, topic.glyph, topic.title, topic.text, topic.value, topic.goal),
+      topic: true,
+    });
   const stored = new Set(input.stored ?? []);
   return list.map((medal) =>
     !medal.earned && stored.has(medal.id) ? { ...medal, earned: true, value: medal.goal } : medal,

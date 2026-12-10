@@ -466,6 +466,26 @@
 .learn-award strong {
   font-size: 14.5px;
 }
+.learn-award-medal {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+}
+.learn-level-link {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 8px;
+  text-decoration: none;
+}
+.learn-level-link[hidden] {
+  display: none;
+}
+.learn-level-link:focus-visible {
+  outline: 2px solid var(--key);
+  outline-offset: 2px;
+}
 .learn-award-seal {
   flex: none;
   width: 34px;

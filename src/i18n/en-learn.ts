@@ -639,4 +639,37 @@ export const learn: Record<string, string> = {
   'one|задание выполнено': 'task done',
   'few|задания выполнено': 'tasks done',
   'other|заданий выполнено': 'tasks done',
+  // Кабинет: темы, история, уведомления
+  'Выполни все задания о логических элементах, выборе и распределении.':
+    'Do every task about logic gates, selecting and routing.',
+  'Выполни все задания о сложении, сравнении и кодах.':
+    'Do every task about addition, comparison and codes.',
+  'Выполни все задания о триггерах и регистрах.': 'Do every task about flip-flops and registers.',
+  'Счётчики и частоты': 'Counters and frequencies',
+  'Выполни все задания о счётчиках, делителях и сдвиговых регистрах.':
+    'Do every task about counters, dividers and shift registers.',
+  'Выполни все задания об автоматах.': 'Do every task about state machines.',
+  'Выполни все задания о кнопках, светодиодах и выводах платы.':
+    'Do every task about buttons, LEDs and board pins.',
+  'Выполни все задания о том, что внутри микросхемы.':
+    'Do every task about what is inside the chip.',
+  'Выполни все задания о том, что добавил SystemVerilog.':
+    'Do every task about what SystemVerilog added.',
+  'Темы курса': 'Course topics',
+  'Тема засчитывается, когда выполнены все её задания в учебниках. Число — сколько заданий темы сделано.':
+    'A topic counts when all its tasks in the books are done. The number is how many tasks of the topic you have done.',
+  'Открыть задание': 'Open the task',
+  Скопировать: 'Copy',
+  'Ещё {count}': '{count} more',
+  'Новая медаль': 'New medal',
+  'Новый уровень {level}': 'New level {level}',
+  'Уровень — для мотивации ученика, это не оценка: он растёт от медалей, заданий и ответов на вопросы и учеников не сравнивает.':
+    'The level is there to motivate the student, it is not a mark: it grows from medals, tasks and answers to questions, and it does not compare students.',
+  'История проверок': 'Check history',
+  'Код сохраняется у последних проверок. Его видишь ты и твой учитель.':
+    'The code is kept for the latest checks. You and your teacher can see it.',
+  'Мой код': 'My code',
+  'one|запись': 'entry',
+  'few|записи': 'entries',
+  'other|записей': 'entries',
 };

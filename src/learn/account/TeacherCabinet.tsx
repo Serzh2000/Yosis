@@ -15,6 +15,8 @@ import { t, translateServerMessage } from '../../lib/i18n';
 import { books } from '../content/books';
 import { flattenBook, type BookDef } from '../content/schema';
 import { bookProgress, lessonState } from '../progress';
+import { ActivityPanel } from './ActivityPanel';
+import { AttemptList } from './AttemptList';
 import { ApiError, api, type Overview, type StudentDetail, type StudentSummary } from './api';
 import {
   STATE_LABEL,
@@ -887,6 +889,23 @@ function StudentPage({
         ) : null}
       </section>
 
+      <section className="acct-card" aria-labelledby="acct-activity-h">
+        <h2 id="acct-activity-h">{t('Активность и медали')}</h2>
+        {detail ? (
+          <ActivityPanel
+            wire={detail.books}
+            attempts={detail.attempts}
+            medals={detail.medals ?? []}
+            floor={detail.bestPoints ?? 0}
+            showLevel
+          />
+        ) : problem ? (
+          <p>{t('Не удалось загрузить проверки.')}</p>
+        ) : (
+          <p role="status">{t('Загрузка…')}</p>
+        )}
+      </section>
+
       <section className="acct-card" aria-labelledby="acct-attempts-h">
         <h2 id="acct-attempts-h">{t('Проверки заданий')}</h2>
         {!detail ? (
@@ -898,47 +917,16 @@ function StudentPage({
         ) : detail.attempts.length === 0 ? (
           <p>{t('Проверок пока не было.')}</p>
         ) : (
-          <ul className="acct-attempts">
-            {detail.attempts.map((attempt, at) => (
-              <li key={at} className={attempt.solved ? 'ok' : 'fail'}>
-                <p>
-                  <strong>
-                    {attempt.solved
-                      ? t('Прошла')
-                      : attempt.error
-                        ? t('Не запустилась')
-                        : t('Не прошла')}
-                  </strong>{' '}
-                  {new Date(attempt.at).toLocaleString(dateLocale())} ·{' '}
-                  {describePage(
-                    openBooks.find((book) => book.id === attempt.bookId),
-                    attempt.pageId,
-                  )}
-                  {attempt.total
-                    ? ' · ' +
-                      (attempt.solved
-                        ? t('{n} из {total} проверок прошли', {
-                            n: attempt.total,
-                            total: attempt.total,
-                          })
-                        : t('{failed} из {total} проверок не прошли', {
-                            failed: attempt.failed,
-                            total: attempt.total,
-                          }))
-                    : ''}
-                </p>
-                {attempt.error || attempt.detail ? (
-                  <p className="acct-meta">{attempt.error ?? attempt.detail}</p>
-                ) : null}
-                {attempt.code ? (
-                  <details>
-                    <summary>{t('Код ученика')}</summary>
-                    <pre>{attempt.code}</pre>
-                  </details>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+          <AttemptList
+            attempts={detail.attempts}
+            codeLabel={t('Код ученика')}
+            describe={(attempt) =>
+              describePage(
+                openBooks.find((book) => book.id === attempt.bookId),
+                attempt.pageId,
+              )
+            }
+          />
         )}
       </section>
 

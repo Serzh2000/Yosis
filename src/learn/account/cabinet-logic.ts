@@ -1,12 +1,19 @@
 // What the cabinets show, computed from plain data: the matrix «learner × lesson», sorting,
 // the «stuck» label and the CSV for the teacher. No React, no network.
 import type { WireProgress } from '../../../shared/learn-sync';
-import { achievements, activityDays, currentStreak, longestStreak } from '../../../shared/activity';
+import {
+  achievements,
+  activityDays,
+  currentStreak,
+  longestStreak,
+  type TopicMedal,
+} from '../../../shared/activity';
 import { experience } from '../../../shared/experience';
 import { language, t } from '../../lib/i18n';
 import type { BookDef, LessonDef } from '../content/schema';
 import { flattenBook } from '../content/schema';
 import { books } from '../content/books';
+import { topics } from '../content/topics';
 import {
   bookProgress,
   earnedAchievements,
@@ -292,6 +299,35 @@ export function answersGiven(wire: WireProgress): number {
   return answers;
 }
 
+/** How far the learner is in each topic of the course: tasks done over all its chapters. */
+export function topicProgress(wire: WireProgress): TopicMedal[] {
+  return topics.map((topic) => {
+    let value = 0;
+    let goal = 0;
+    for (const book of books) {
+      const wanted = topic.chapters[book.id];
+      if (!wanted || !book.available) continue;
+      const done = wire[book.id]?.done ?? {};
+      for (const chapter of book.chapters)
+        if (wanted.includes(chapter.id))
+          for (const page of chapter.lessons.flatMap((lesson) => lesson.pages))
+            if (page.task !== undefined) {
+              goal++;
+              if (Object.hasOwn(done, page.id)) value++;
+            }
+    }
+    return {
+      id: topic.id,
+      tier: topic.tier,
+      glyph: topic.glyph,
+      title: topic.title(),
+      text: topic.text(),
+      value,
+      goal: Math.max(goal, 1),
+    };
+  });
+}
+
 /** Everything the activity panel and the level bar show, from the synced progress and the checks. */
 export function activityOf(
   wire: WireProgress,
@@ -334,6 +370,7 @@ export function activityOf(
     booksDone,
     ledDone,
     programDone,
+    topics: topicProgress(wire),
   });
   return {
     days,

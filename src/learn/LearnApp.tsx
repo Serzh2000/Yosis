@@ -6,6 +6,9 @@ import { useTheme } from '../hooks/useTheme';
 import { achievementTitle, diffAchievements, ownedFor } from './achievements';
 import { AccountButton } from './account/AccountButton';
 import { AccountProvider, useAccount } from './account/AccountProvider';
+import { LevelBadge } from './account/Level';
+import { Medal } from './account/Medals';
+import { useMedalNotices } from './account/medal-watch';
 import { Bench, judgeBench } from './BenchTask';
 import { books } from './content/books';
 import { flattenBook, type BenchState, type BookDef, type PageDef } from './content/schema';
@@ -99,6 +102,19 @@ function Lesson({ owner }: { owner: string | null }) {
   const learner = useLearnProgress(book, owner, account.sync);
   const progress = learner.progress;
   const done = progress.done.includes(page.id);
+
+  // Medals and the level of the whole course: a badge in the header and a notice for a new one.
+  const medalWatch = useMedalNotices(
+    account.sync,
+    owner,
+    progress,
+    account.user?.role === 'student',
+  );
+  useEffect(() => {
+    if (!medalWatch.notice) return;
+    const timer = window.setTimeout(medalWatch.dismiss, 4600);
+    return () => clearTimeout(timer);
+  }, [medalWatch.notice, medalWatch.dismiss]);
 
   // Achievements are only ever added: a new one is remembered and announced once.
   const [awards, setAwards] = useState<string[]>(() => loadAchievements(storage));
@@ -343,6 +359,13 @@ function Lesson({ owner }: { owner: string | null }) {
           >
             {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
           </button>
+          <a
+            className="learn-level-link"
+            href={withUrlLanguage('/learn/cabinet')}
+            hidden={!medalWatch.xp}
+          >
+            <LevelBadge xp={medalWatch.xp} />
+          </a>
           <AccountButton />
         </div>
       </header>
@@ -441,6 +464,31 @@ function Lesson({ owner }: { owner: string | null }) {
                 ) : null}
               </div>
             </div>
+          </div>
+        ) : null}
+        {!award && medalWatch.notice ? (
+          <div className="learn-award" role="status">
+            {medalWatch.notice.kind === 'medal' ? (
+              <>
+                <span className="learn-award-medal" aria-hidden="true">
+                  <Medal item={medalWatch.notice.medal} size={40} />
+                </span>
+                <span>
+                  <small>{t('Новая медаль')}</small>
+                  <strong>{medalWatch.notice.medal.title}</strong>
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="learn-award-seal" aria-hidden="true">
+                  <Trophy size={18} />
+                </span>
+                <span>
+                  <small>{t('Новый уровень {level}', { level: medalWatch.notice.xp.level })}</small>
+                  <strong>{medalWatch.notice.xp.title}</strong>
+                </span>
+              </>
+            )}
           </div>
         ) : null}
         {award ? (

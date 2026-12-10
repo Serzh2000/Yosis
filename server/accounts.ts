@@ -79,6 +79,10 @@ export interface User {
   note?: string;
   books: WireProgress;
   attempts: Attempt[];
+  /** Medals earned once; a medal never goes away. Worked out by the browser, remembered here. */
+  medals?: string[];
+  /** The most points of experience seen: the level never goes down, on any device. */
+  bestPoints?: number;
 }
 interface Session {
   tokenHash: string;
@@ -194,6 +198,22 @@ const count = (raw: unknown, max: number): number => {
 };
 
 /** Builds a clean attempt from a request body; throws when the page is unknown. */
+const MEDAL_ID = /^[a-z0-9][a-z0-9:_-]{0,59}$/i;
+const MEDALS_MAX = 100;
+const POINTS_MAX = 1_000_000;
+/** Medal ids as the browser names them: short, plain, no duplicates, not too many. */
+export function cleanMedals(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return [
+    ...new Set(raw.filter((id): id is string => typeof id === 'string' && MEDAL_ID.test(id))),
+  ].slice(0, MEDALS_MAX);
+}
+export function cleanPoints(raw: unknown): number {
+  return typeof raw === 'number' && Number.isFinite(raw)
+    ? Math.min(POINTS_MAX, Math.max(0, Math.floor(raw)))
+    : 0;
+}
+
 export function sanitizeAttempt(raw: unknown, now = Date.now()): Attempt {
   const body = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   const outcome =
@@ -251,6 +271,8 @@ export function migrateData(raw: unknown): Data {
       user.classId = user.classId && classIds.has(user.classId) ? user.classId : null;
       user.books = sanitizeProgress(user.books);
       user.attempts = Array.isArray(user.attempts) ? user.attempts.slice(-ATTEMPTS_KEPT) : [];
+      user.medals = cleanMedals(user.medals);
+      user.bestPoints = cleanPoints(user.bestPoints);
       return user;
     });
   const sessions = list<Session>(source.sessions).filter(
@@ -666,6 +688,19 @@ export class AccountStore {
     });
   }
 
+  /** Medals and points only ever grow: what the browser sends is added to what is stored. */
+  async rememberMedals(user: User, medals: unknown, points: unknown): Promise<void> {
+    const add = cleanMedals(medals);
+    const best = cleanPoints(points);
+    await this.change((draft) => {
+      const next = this.draftUser(draft, user.id);
+      const have = new Set(next.medals ?? []);
+      if (add.every((id) => have.has(id)) && best <= (next.bestPoints ?? 0)) return;
+      next.medals = cleanMedals([...(next.medals ?? []), ...add]);
+      next.bestPoints = Math.max(next.bestPoints ?? 0, best);
+    });
+  }
+
   /** The teacher credits a page, with a comment. A page already done keeps its time. */
   async credit(user: User, bookId: string, pageId: string, note: string): Promise<void> {
     await this.change((draft) => {
@@ -964,7 +999,11 @@ export function createAccountsRouter(
     '/learn-progress/attempts',
     wrap((req, res) => {
       const user = requireStudent(req);
-      res.json({ attempts: [...user.attempts].sort((x, y) => y.at - x.at) });
+      res.json({
+        attempts: [...user.attempts].sort((x, y) => y.at - x.at),
+        medals: user.medals ?? [],
+        bestPoints: user.bestPoints ?? 0,
+      });
     }),
   );
 
@@ -988,6 +1027,19 @@ export function createAccountsRouter(
       writeLimiter.hit(`w:${user.id}`);
       await store.addAttempt(user, sanitizeAttempt(req.body));
       res.status(201).json({ ok: true });
+    }),
+  );
+
+  router.post(
+    '/learn-progress/medals',
+    wrap(async (req, res) => {
+      const user = requireStudent(req);
+      if (writeLimiter.blocked(`w:${user.id}`)) throw new AccountError(429, 'Слишком часто.');
+      writeLimiter.hit(`w:${user.id}`);
+      const input = body(req);
+      await store.rememberMedals(user, input.medals, input.points);
+      const stored = store.findById(user.id) ?? user;
+      res.json({ medals: stored.medals ?? [], bestPoints: stored.bestPoints ?? 0 });
     }),
   );
 
@@ -1086,6 +1138,8 @@ export function createAccountsRouter(
         student: studentSummary(student, Date.now()),
         books: student.books,
         attempts: [...student.attempts].reverse().sort((a, b) => b.at - a.at),
+        medals: student.medals ?? [],
+        bestPoints: student.bestPoints ?? 0,
       });
     }),
   );

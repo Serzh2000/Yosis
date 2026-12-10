@@ -113,6 +113,8 @@ export interface StudentDetail {
   student: StudentSummary;
   books: WireProgress;
   attempts: Attempt[];
+  medals?: string[];
+  bestPoints?: number;
 }
 export interface CreatedStudent {
   id: string;
@@ -137,7 +139,18 @@ export const api = {
   password: (current: string, password: string) =>
     request<{ user: PublicUser }>('POST', '/api/auth/password', { current, password }),
   progress: () => request<{ books: WireProgress }>('GET', '/api/learn-progress'),
-  myAttempts: () => request<{ attempts: Attempt[] }>('GET', '/api/learn-progress/attempts'),
+  myAttempts: () =>
+    request<{ attempts: Attempt[]; medals?: string[]; bestPoints?: number }>(
+      'GET',
+      '/api/learn-progress/attempts',
+    ),
+  rememberMedals: (medals: string[], points: number, userId?: string) =>
+    request<{ medals: string[]; bestPoints: number }>(
+      'POST',
+      '/api/learn-progress/medals',
+      { medals, points },
+      { userId },
+    ),
   sync: (books: WireProgress, keepalive = false, userId?: string) =>
     request<{ books: WireProgress }>(
       'POST',

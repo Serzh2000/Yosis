@@ -12,6 +12,7 @@ import { Message, ProfileCard } from './ProfileCard';
 import { fromWire } from './sync';
 import { activityOf, describePage, resumePlace } from './cabinet-logic';
 import { ActivityPanel } from './ActivityPanel';
+import { AttemptList } from './AttemptList';
 import { LevelBar } from './Level';
 import { loadBestPoints, loadMedals, saveBestPoints, saveMedals } from './medal-store';
 import { TeacherCabinet } from './TeacherCabinet';
@@ -83,11 +84,16 @@ function StudentCabinet() {
   const user = account.user!;
   const [wire, setWire] = useState<WireProgress | null>(null);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
+  // What the account remembers: medals earned once and the most points seen, on any device.
+  const [remote, setRemote] = useState<{ medals: string[]; best: number } | null>(null);
   const [problem, setProblem] = useState('');
   useEffect(() => {
     api
       .myAttempts()
-      .then((answer) => setAttempts(answer.attempts))
+      .then((answer) => {
+        setAttempts(answer.attempts);
+        setRemote({ medals: answer.medals ?? [], best: answer.bestPoints ?? 0 });
+      })
       .catch(() => undefined);
     api
       .progress()
@@ -101,10 +107,14 @@ function StudentCabinet() {
   const placeBook = books.find((book) => book.id === place.bookId)!;
   const placeLesson = flattenBook(placeBook).find(({ page }) => page.id === place.pageId)?.lesson;
 
-  const medalIds = useMemo(() => loadMedals(user.id), [user.id]);
+  const medalIds = useMemo(
+    () => [...new Set([...loadMedals(user.id), ...(remote?.medals ?? [])])],
+    [user.id, remote],
+  );
+  const floor = Math.max(loadBestPoints(user.id), remote?.best ?? 0);
   const stats = useMemo(
-    () => activityOf(wire ?? {}, attempts, Date.now(), medalIds, loadBestPoints(user.id)),
-    [wire, attempts, medalIds, user.id],
+    () => activityOf(wire ?? {}, attempts, Date.now(), medalIds, floor),
+    [wire, attempts, medalIds, floor],
   );
   const earnedMedals = stats.achievements.filter((item) => item.earned);
   // A medal and a level are kept once earned, even if the data behind them shrinks later.
@@ -115,7 +125,15 @@ function StudentCabinet() {
       earnedMedals.map((item) => item.id),
     );
     saveBestPoints(user.id, stats.xp.points);
-  }, [wire, user.id, earnedMedals, stats.xp.points]);
+    // Up to the account, so another device shows the same medals and level.
+    if (!remote) return;
+    const ids = earnedMedals.map((item) => item.id);
+    if (ids.every((id) => remote.medals.includes(id)) && stats.xp.points <= remote.best) return;
+    api
+      .rememberMedals(ids, stats.xp.points, user.id)
+      .then((answer) => setRemote({ medals: answer.medals, best: answer.bestPoints }))
+      .catch(() => undefined);
+  }, [wire, user.id, earnedMedals, stats.xp.points, remote]);
 
   const credits = useMemo(() => {
     const out: { key: string; text: string; note?: string }[] = [];
@@ -221,6 +239,22 @@ function StudentCabinet() {
       <section className="acct-card" aria-labelledby="acct-activity">
         <h2 id="acct-activity">{t('Активность и медали')}</h2>
         <ActivityPanel wire={wire ?? {}} attempts={attempts} medals={medalIds} />
+      </section>
+      <section className="acct-card" aria-labelledby="acct-history">
+        <h2 id="acct-history">{t('История проверок')}</h2>
+        <p className="acct-meta">
+          {t('Код сохраняется у последних проверок. Его видишь ты и твой учитель.')}
+        </p>
+        <AttemptList
+          attempts={attempts}
+          limit={8}
+          codeLabel={t('Мой код')}
+          link={(attempt) => learnRoutePath({ bookId: attempt.bookId, pageId: attempt.pageId })}
+          describe={(attempt) => {
+            const book = books.find((item) => item.id === attempt.bookId);
+            return `${book?.title ?? attempt.bookId}: ${describePage(book, attempt.pageId)}`;
+          }}
+        />
       </section>
       <ProfileCard />
     </>

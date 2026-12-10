@@ -4,6 +4,7 @@ import type { WireProgress } from '../../../shared/learn-sync';
 import { countLabel, t } from '../../lib/i18n';
 import type { Attempt } from './api';
 import { activityOf, dateLocale } from './cabinet-logic';
+import { LevelBar } from './Level';
 import { MedalGrid } from './Medals';
 
 const days = (n: number) => countLabel(n, ['день', 'дня', 'дней']);
@@ -13,16 +14,22 @@ export function ActivityPanel({
   wire,
   attempts,
   medals = [],
+  floor = 0,
+  showLevel = false,
 }: {
   wire: WireProgress;
   attempts: Attempt[];
   /** Medals remembered as earned. */
   medals?: readonly string[];
+  /** The most points seen: the level never goes down. */
+  floor?: number;
+  /** The learner's level, as the teacher sees it: for motivation, with a word that it is no mark. */
+  showLevel?: boolean;
 }) {
   const now = useMemo(() => Date.now(), []);
   const info = useMemo(
-    () => activityOf(wire, attempts, now, medals),
-    [wire, attempts, now, medals],
+    () => activityOf(wire, attempts, now, medals, floor),
+    [wire, attempts, now, medals, floor],
   );
   const weeks = useMemo(
     () => calendar(info.days, now, 12, new Date(now).getTimezoneOffset()),
@@ -98,6 +105,14 @@ export function ActivityPanel({
           'Квадрат — один день. Чем темнее, тем больше шагов: выполненных заданий и проверок. Наведи на квадрат, чтобы увидеть дату.',
         )}
       </p>
+      {showLevel ? (
+        <LevelBar
+          xp={info.xp}
+          note={t(
+            'Уровень — для мотивации ученика, это не оценка: он растёт от медалей, заданий и ответов на вопросы и учеников не сравнивает.',
+          )}
+        />
+      ) : null}
       <MedalGrid items={info.achievements} />
     </>
   );

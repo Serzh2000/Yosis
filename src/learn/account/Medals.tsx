@@ -110,6 +110,63 @@ function Glyphs({ glyph, ink, light }: { glyph: Glyph; ink: string; light: strin
           <path d="M19 39h10M21 43h6" {...stroke} />
         </>
       );
+    case 'button':
+      return (
+        <>
+          <rect x="8" y="16" width="32" height="24" rx="5" {...stroke} />
+          <circle cx="24" cy="28" r="6" fill={ink} />
+          <path d="M24 5v6M17 8l3 4M31 8l-3 4" {...stroke} />
+        </>
+      );
+    case 'wave':
+      return (
+        <>
+          <path d="M5 24c4-14 9-14 13 0s9 14 13 0 9-14 12 0" {...stroke} />
+          <path d="M5 40h38" {...stroke} strokeWidth={2} />
+        </>
+      );
+    case 'eye':
+      return (
+        <>
+          <path d="M4 24c6-10 13-15 20-15s14 5 20 15c-6 10-13 15-20 15S10 34 4 24z" {...stroke} />
+          <circle cx="24" cy="24" r="6" fill={ink} />
+        </>
+      );
+    case 'gear':
+      return (
+        <>
+          <circle cx="24" cy="24" r="10" {...stroke} />
+          <circle cx="24" cy="24" r="3.5" fill={ink} />
+          <path
+            d="M24 6v6M24 36v6M6 24h6M36 24h6M11.3 11.3l4.2 4.2M32.5 32.5l4.2 4.2M11.3 36.7l4.2-4.2M32.5 15.5l4.2-4.2"
+            {...stroke}
+          />
+        </>
+      );
+    case 'clock':
+      return (
+        <>
+          <circle cx="24" cy="25" r="17" {...stroke} />
+          <path d="M24 15v10l7 5" {...stroke} />
+          <path d="M18 4h12" {...stroke} />
+        </>
+      );
+    case 'screen':
+      return (
+        <>
+          <rect x="5" y="9" width="38" height="26" rx="3" {...stroke} />
+          <path d="M11 17h14M11 24h22M18 41h12M24 35v6" {...stroke} />
+        </>
+      );
+    case 'link':
+      return (
+        <>
+          <path d="M4 16h40M4 32h40" {...stroke} strokeWidth={2.4} />
+          <rect x="7" y="10" width="9" height="28" rx="3" fill={ink} />
+          <rect x="20" y="10" width="9" height="28" rx="3" fill={ink} />
+          <rect x="33" y="10" width="9" height="28" rx="3" fill={ink} />
+        </>
+      );
     case 'chip':
       return (
         <>
@@ -210,15 +267,31 @@ export function shortList(items: Achievement[]): { shown: Achievement[]; hidden:
 export function MedalGrid({ items }: { items: Achievement[] }) {
   const [all, setAll] = useState(false);
   const earned = items.filter((item) => item.earned).length;
-  const short = shortList(items);
-  const shown = all ? [...items].sort((a, b) => Number(b.earned) - Number(a.earned)) : short.shown;
+  const general = items.filter((item) => !item.topic);
+  const topics = items.filter((item) => item.topic);
+  const shortGeneral = shortList(general);
+  const shortTopics = shortList(topics);
+  const hidden = shortGeneral.hidden + shortTopics.hidden;
+  const pick = (short: { shown: Achievement[] }, group: Achievement[]) =>
+    all ? [...group].sort((a, b) => Number(b.earned) - Number(a.earned)) : short.shown;
   return (
     <>
       <p className="acct-meta" role="status">
         {t('Получено: {earned} из {total}', { earned, total: items.length })}
       </p>
-      <MedalList items={shown} />
-      {short.hidden ? (
+      <MedalList items={pick(shortGeneral, general)} />
+      {topics.length ? (
+        <>
+          <h3 className="acct-medals-h">{t('Темы курса')}</h3>
+          <p className="acct-meta">
+            {t(
+              'Тема засчитывается, когда выполнены все её задания в учебниках. Число — сколько заданий темы сделано.',
+            )}
+          </p>
+          <MedalList items={pick(shortTopics, topics)} />
+        </>
+      ) : null}
+      {hidden ? (
         <button
           type="button"
           className="acct-btn acct-medals-more"
@@ -227,7 +300,7 @@ export function MedalGrid({ items }: { items: Achievement[] }) {
         >
           {all
             ? t('Показать только ближайшие')
-            : t('Показать все медали (ещё {count})', { count: short.hidden })}
+            : t('Показать все медали (ещё {count})', { count: hidden })}
         </button>
       ) : null}
     </>

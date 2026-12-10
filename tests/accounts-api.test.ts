@@ -221,6 +221,31 @@ test('a learner reads only their own checks, newest first', () =>
     assert.equal((await new Client(base).call('GET', '/api/learn-progress/attempts')).status, 401);
   }));
 
+test('medals and points only grow, and a stranger cannot write them', () =>
+  withServer(async (base) => {
+    const client = new Client(base);
+    client.userId = (await register(client, 'medal-keeper')).json.user.id;
+    const first = await client.call('POST', '/api/learn-progress/medals', {
+      medals: ['first', 'ten', 'not valid!', 5],
+      points: 120,
+    });
+    assert.equal(first.status, 200);
+    assert.deepEqual(first.json.medals, ['first', 'ten']);
+    const second = await client.call('POST', '/api/learn-progress/medals', {
+      medals: ['streak3'],
+      points: 40,
+    });
+    assert.deepEqual(second.json.medals, ['first', 'ten', 'streak3']);
+    assert.equal(second.json.bestPoints, 120);
+    const read = await client.call('GET', '/api/learn-progress/attempts');
+    assert.deepEqual(read.json.medals, ['first', 'ten', 'streak3']);
+    assert.equal(read.json.bestPoints, 120);
+    assert.equal(
+      (await new Client(base).call('POST', '/api/learn-progress/medals', { medals: ['x'] })).status,
+      401,
+    );
+  }));
+
 test('late offline attempts keep their event time and quiz answers count as a started lesson', () =>
   withServer(async (base, store) => {
     await ensureTeacher(store, {

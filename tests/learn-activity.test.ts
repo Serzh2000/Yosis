@@ -84,3 +84,45 @@ test('experience: medals by rarity, tasks, answers; the level never falls', () =
   assert.equal(levelTitle(1), 'Новичок');
   assert.equal(levelTitle(99), 'Мастер');
 });
+
+test('every topic names chapters that exist in the books', async () => {
+  const { topics } = await import('../src/learn/content/topics');
+  const { books } = await import('../src/learn/content/books');
+  const ids = new Set<string>();
+  for (const topic of topics) {
+    assert.ok(!ids.has(topic.id), topic.id);
+    ids.add(topic.id);
+    for (const [bookId, chapters] of Object.entries(topic.chapters)) {
+      const book = books.find((item) => item.id === bookId);
+      assert.ok(book, `${topic.id}: book ${bookId}`);
+      for (const chapterId of chapters)
+        assert.ok(
+          book.chapters.some((chapter) => chapter.id === chapterId),
+          `${topic.id}: ${bookId}/${chapterId}`,
+        );
+    }
+  }
+});
+
+test('a topic medal is earned when every task of its chapters is done', async () => {
+  const { activityOf, topicProgress } = await import('../src/learn/account/cabinet-logic');
+  const { books } = await import('../src/learn/content/books');
+  const verilog = books.find((book) => book.id === 'verilog')!;
+  const chapter = verilog.chapters.find((item) => item.id === 'fpga')!;
+  const tasks = chapter.lessons.flatMap((lesson) => lesson.pages).filter((page) => page.task);
+  const done = Object.fromEntries(
+    tasks.map((page) => [page.id, { at: noon, by: 'student' as const }]),
+  );
+  const wire = { verilog: { done, skipped: {}, quiz: {} } };
+  const topic = topicProgress(wire).find((item) => item.id === 'topic-fpga')!;
+  assert.equal(topic.value, tasks.length);
+  assert.equal(topic.goal, tasks.length);
+  const medal = activityOf(wire, [], noon).achievements.find((item) => item.id === 'topic-fpga');
+  assert.ok(medal?.earned && medal.topic);
+  const half = {
+    verilog: { done: { [tasks[0]!.id]: done[tasks[0]!.id]! }, skipped: {}, quiz: {} },
+  };
+  assert.ok(
+    !activityOf(half, [], noon).achievements.find((item) => item.id === 'topic-fpga')?.earned,
+  );
+});
