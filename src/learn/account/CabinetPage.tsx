@@ -1,4 +1,4 @@
-import { t, withUrlLanguage } from '../../lib/i18n';
+import { countLabel, t, withUrlLanguage } from '../../lib/i18n';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTheme } from '../../hooks/useTheme';
 import type { WireProgress } from '../../../shared/learn-sync';
@@ -6,11 +6,14 @@ import { books } from '../content/books';
 import { flattenBook } from '../content/schema';
 import { bookProgress } from '../progress';
 import { learnRoutePath } from '../routes';
-import { ApiError, api } from './api';
+import { ApiError, api, type Attempt } from './api';
 import { AccountProvider, useAccount } from './AccountProvider';
 import { Message, ProfileCard } from './ProfileCard';
 import { fromWire } from './sync';
-import { describePage, resumePlace } from './cabinet-logic';
+import { activityOf, describePage, resumePlace } from './cabinet-logic';
+import { ActivityPanel } from './ActivityPanel';
+import { LevelBar } from './Level';
+import { loadBestPoints, loadMedals, saveBestPoints, saveMedals } from './medal-store';
 import { TeacherCabinet } from './TeacherCabinet';
 
 export type CabinetView = 'cabinet' | 'teacher';
@@ -79,8 +82,13 @@ function StudentCabinet() {
   const account = useAccount();
   const user = account.user!;
   const [wire, setWire] = useState<WireProgress | null>(null);
+  const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [problem, setProblem] = useState('');
   useEffect(() => {
+    api
+      .myAttempts()
+      .then((answer) => setAttempts(answer.attempts))
+      .catch(() => undefined);
     api
       .progress()
       .then((answer) => setWire(answer.books))
@@ -92,6 +100,22 @@ function StudentCabinet() {
   const place = useMemo(() => resumePlace(user.id, books), [user.id]);
   const placeBook = books.find((book) => book.id === place.bookId)!;
   const placeLesson = flattenBook(placeBook).find(({ page }) => page.id === place.pageId)?.lesson;
+
+  const medalIds = useMemo(() => loadMedals(user.id), [user.id]);
+  const stats = useMemo(
+    () => activityOf(wire ?? {}, attempts, Date.now(), medalIds, loadBestPoints(user.id)),
+    [wire, attempts, medalIds, user.id],
+  );
+  const earnedMedals = stats.achievements.filter((item) => item.earned);
+  // A medal and a level are kept once earned, even if the data behind them shrinks later.
+  useEffect(() => {
+    if (!wire) return;
+    saveMedals(
+      user.id,
+      earnedMedals.map((item) => item.id),
+    );
+    saveBestPoints(user.id, stats.xp.points);
+  }, [wire, user.id, earnedMedals, stats.xp.points]);
 
   const credits = useMemo(() => {
     const out: { key: string; text: string; note?: string }[] = [];
@@ -125,6 +149,32 @@ function StudentCabinet() {
           {t('Продолжить с этого места')}
         </a>
       </section>
+      {wire ? (
+        <section className="acct-card" aria-labelledby="acct-level">
+          <h2 id="acct-level">{t('Уровень')}</h2>
+          <LevelBar xp={stats.xp} />
+        </section>
+      ) : null}
+      <ul className="acct-stats" aria-label={t('Коротко о тебе')}>
+        <li>
+          <strong>{stats.tasks}</strong>{' '}
+          {countLabel(stats.tasks, [
+            'задание выполнено',
+            'задания выполнено',
+            'заданий выполнено',
+          ]).replace(/^\d+ /, '')}
+        </li>
+        <li>
+          <strong>{stats.streak}</strong>{' '}
+          {countLabel(stats.streak, ['день', 'дня', 'дней']).replace(/^\d+ /, '')} {t('подряд')}
+        </li>
+        <li>
+          <strong>
+            {earnedMedals.length}/{stats.achievements.length}
+          </strong>{' '}
+          {countLabel(earnedMedals.length, ['медаль', 'медали', 'медалей']).replace(/^\d+ /, '')}
+        </li>
+      </ul>
       <section className="acct-card" aria-labelledby="acct-progress">
         <h2 id="acct-progress">{t('Прогресс по книгам')}</h2>
         {problem ? <Message text={problem} bad /> : null}
@@ -167,6 +217,10 @@ function StudentCabinet() {
             </ul>
           </>
         ) : null}
+      </section>
+      <section className="acct-card" aria-labelledby="acct-activity">
+        <h2 id="acct-activity">{t('Активность и медали')}</h2>
+        <ActivityPanel wire={wire ?? {}} attempts={attempts} medals={medalIds} />
       </section>
       <ProfileCard />
     </>

@@ -195,6 +195,32 @@ test('attempt retries with the same id leave one journal entry', () =>
     assert.equal(attempts[0].code, body.code);
   }));
 
+test('a learner reads only their own checks, newest first', () =>
+  withServer(async (base) => {
+    const mine = new Client(base);
+    mine.userId = (await register(mine, 'own-checks')).json.user.id;
+    const other = new Client(base);
+    other.userId = (await register(other, 'other-checks')).json.user.id;
+    const body = (pageId: string, at: number) => ({
+      bookId: 'book',
+      pageId,
+      total: 1,
+      failed: 0,
+      at,
+    });
+    const now = Date.now();
+    await mine.call('POST', '/api/learn-progress/attempt', body('first', now - 2000));
+    await mine.call('POST', '/api/learn-progress/attempt', body('second', now - 1000));
+    await other.call('POST', '/api/learn-progress/attempt', body('foreign', now - 500));
+    const answer = await mine.call('GET', '/api/learn-progress/attempts');
+    assert.equal(answer.status, 200);
+    assert.deepEqual(
+      answer.json.attempts.map((item: { pageId: string }) => item.pageId),
+      ['second', 'first'],
+    );
+    assert.equal((await new Client(base).call('GET', '/api/learn-progress/attempts')).status, 401);
+  }));
+
 test('late offline attempts keep their event time and quiz answers count as a started lesson', () =>
   withServer(async (base, store) => {
     await ensureTeacher(store, {

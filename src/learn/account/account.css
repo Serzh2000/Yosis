@@ -629,3 +629,391 @@ span.cell {
   gap: 8px;
   align-items: center;
 }
+
+/* ---- level, activity calendar, medals (from the CircuitLab cabinet) ---- */
+.acct-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.acct-stats li {
+  padding: 10px 14px;
+  border: 2px solid var(--rule-strong);
+  border-radius: 12px;
+  background: var(--card);
+}
+.acct-stats strong {
+  display: block;
+  font-size: 28px;
+}
+@media (max-width: 560px) {
+  .acct-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .acct-stats:has(li:nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .acct-stats li {
+    padding: 8px 10px;
+    font-size: 14px;
+  }
+}
+@media print {
+  .acct-refresh,
+  .acct-top,
+  .acct-tabs,
+  .acct-toolbar,
+  .acct-stats,
+  .acct-scroll,
+  .no-print,
+  .acct-form,
+  .acct-card:not(:has(.acct-print)),
+  .acct-card > :not(.acct-print) {
+    display: none !important;
+  }
+  .mcu-studio.acct-page {
+    background: #fff;
+    color: #000;
+  }
+  .acct-card:has(.acct-print) {
+    border: 0;
+  }
+}
+/* Activity calendar, medals, batch actions */
+.acct-cal {
+  display: flex;
+  gap: 4px;
+  margin: 10px 0 6px;
+  padding: 2px;
+  overflow-x: auto;
+}
+.acct-cal-col {
+  display: grid;
+  gap: 4px;
+}
+.acct-cal-cell {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.acct-cal-cell.l1 {
+  background: color-mix(in srgb, var(--key) 32%, transparent);
+}
+.acct-cal-cell.l2 {
+  background: color-mix(in srgb, var(--key) 55%, transparent);
+}
+.acct-cal-cell.l3 {
+  background: color-mix(in srgb, var(--key) 78%, transparent);
+}
+.acct-cal-cell.l4 {
+  background: var(--key);
+}
+.acct-cal-cell.future {
+  visibility: hidden;
+}
+.acct-medals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.acct-medals li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 2px solid var(--rule);
+  border-radius: 12px;
+}
+.acct-medals li.earned {
+  border-color: var(--rule-strong);
+  background: color-mix(in srgb, var(--key) 9%, var(--card));
+}
+.acct-medals li.locked {
+  color: var(--ink-2);
+}
+.acct-medals svg {
+  flex: none;
+}
+.acct-medals div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.acct-medals strong {
+  font-size: 16px;
+}
+.acct-medals span {
+  font-size: 14px;
+  line-height: 1.3;
+}
+.acct-medals small {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.acct-medals li.earned small {
+  color: var(--key-hi);
+  font-weight: 600;
+}
+.acct-stats li {
+  box-shadow: 0 3px 0 var(--ink-drop, transparent);
+}
+.acct-stats strong {
+  color: var(--key-hi);
+}
+@media (max-width: 560px) {
+  .acct-books li {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .acct-medals {
+    grid-template-columns: 1fr;
+  }
+  .acct-cal-cell {
+    width: 13px;
+    height: 13px;
+  }
+}
+/* ---- after the walk through the cabinets (docs/accounts-audit.md) ---- */
+.acct-stats li:has(> button) {
+  padding: 0;
+}
+.acct-stats li > button {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.acct-stats li > button:hover {
+  background: color-mix(in srgb, var(--key) 8%, transparent);
+}
+.acct-stats li:has(> button.on) {
+  border-color: var(--key-hi);
+  box-shadow: inset 0 0 0 2px var(--key-hi);
+}
+.acct-cal-col {
+  grid-auto-rows: 16px;
+}
+.acct-cal-month,
+.acct-cal-day {
+  height: 16px;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.acct-cal-month {
+  width: 16px;
+  overflow: visible;
+}
+.acct-cal-days {
+  margin-right: 2px;
+}
+/* A medal not earned yet is plainly grey, in the dark theme too; an earned one is framed in colour. */
+.acct-medals li.locked {
+  opacity: 0.62;
+  border-style: dashed;
+}
+.acct-medals li.locked svg {
+  filter: grayscale(1);
+}
+.acct-medals li.earned {
+  border-color: var(--key-hi);
+  box-shadow: inset 0 0 0 1px var(--key-hi);
+}
+@media (max-width: 560px) {
+  .acct-cal-col {
+    grid-auto-rows: 13px;
+  }
+  .acct-cal-month,
+  .acct-cal-day {
+    height: 13px;
+    line-height: 13px;
+    font-size: 12px;
+  }
+}
+/* Medals: a bar of progress on the ones under way, and the way to all of them. */
+.acct-medal-bar {
+  display: block;
+  height: 6px;
+  margin-top: 4px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.acct-medal-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--key);
+}
+.acct-medals-more {
+  margin-top: 12px;
+}
+/* ---- the level of experience (shared/experience.ts) ---- */
+.acct-level {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+/* Among the calendar and the medals of a learner's card (the teacher's view). */
+.acct-meta + .acct-level {
+  margin: 18px 0;
+}
+.acct-level-emblem {
+  flex: none;
+}
+.acct-level-emblem .hex {
+  fill: #0f766e;
+  stroke: #0a524c;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.acct-level-emblem .rim {
+  fill: none;
+  stroke: #fff;
+  stroke-opacity: 0.45;
+  stroke-width: 1.4;
+}
+.acct-level-emblem text {
+  fill: #fff;
+  font-family: Rubik, 'Segoe UI', Arial, sans-serif;
+  font-weight: 800;
+}
+.acct-level-body {
+  flex: 1;
+  min-width: 0;
+}
+.acct-level-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.acct-level-head > span:first-child {
+  display: grid;
+}
+.acct-level-head small {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.acct-level-head strong {
+  font-size: 22px;
+  line-height: 1.2;
+}
+.acct-level-points {
+  color: var(--ink-2);
+}
+.acct-level-points strong {
+  color: var(--ink);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.acct-level-track {
+  display: block;
+  height: 12px;
+  margin: 10px 0 6px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.acct-level-track > span {
+  display: block;
+  height: 100%;
+  min-width: 6px;
+  border-radius: 6px;
+  background: var(--key, #0f766e);
+  transition: width 400ms ease-out;
+}
+.acct-level-next {
+  margin: 0 0 4px;
+}
+.acct-level-how {
+  margin-top: 6px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.acct-level-how summary {
+  min-height: 32px;
+  cursor: pointer;
+  color: var(--ink);
+}
+.acct-level-how ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}
+.acct-level-note {
+  padding-left: 10px;
+  border-left: 3px solid var(--rule-strong);
+}
+@media (max-width: 560px) {
+  .acct-level .acct-level-emblem {
+    width: 44px;
+    height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .acct-level-track > span {
+    transition: none;
+  }
+}
+/* The small badge of the level in the lesson's header. */
+.lc-level {
+  display: inline-grid;
+  grid-template-rows: auto 4px;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  width: 34px;
+  height: 34px;
+  padding: 4px 5px;
+  box-sizing: border-box;
+  color: var(--ink-2);
+  cursor: default;
+}
+.lc-level b {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 3px;
+  border-radius: 5px;
+  /* A fixed dark teal: white digits stay readable on the light and on the dark page. */
+  background: #0f766e;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.lc-level i {
+  display: block;
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+.lc-level i > span {
+  display: block;
+  height: 100%;
+  background: var(--key, #0f766e);
+}

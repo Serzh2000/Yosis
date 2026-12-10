@@ -137,6 +137,7 @@ export const api = {
   password: (current: string, password: string) =>
     request<{ user: PublicUser }>('POST', '/api/auth/password', { current, password }),
   progress: () => request<{ books: WireProgress }>('GET', '/api/learn-progress'),
+  myAttempts: () => request<{ attempts: Attempt[] }>('GET', '/api/learn-progress/attempts'),
   sync: (books: WireProgress, keepalive = false, userId?: string) =>
     request<{ books: WireProgress }>(
       'POST',

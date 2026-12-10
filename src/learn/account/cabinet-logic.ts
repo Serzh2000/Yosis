@@ -1,11 +1,15 @@
 // What the cabinets show, computed from plain data: the matrix «learner × lesson», sorting,
 // the «stuck» label and the CSV for the teacher. No React, no network.
+import type { WireProgress } from '../../../shared/learn-sync';
+import { achievements, activityDays, currentStreak, longestStreak } from '../../../shared/activity';
+import { experience } from '../../../shared/experience';
 import { language, t } from '../../lib/i18n';
 import type { BookDef, LessonDef } from '../content/schema';
 import { flattenBook } from '../content/schema';
 import { books } from '../content/books';
 import {
   bookProgress,
+  earnedAchievements,
   learnerStorage,
   lessonState,
   loadCurrent,
@@ -15,7 +19,8 @@ import {
   type StorageGetter,
 } from '../progress';
 import { resolveStart } from '../start';
-import type { StudentSummary } from './api';
+import { fromWire } from './sync';
+import type { Attempt, StudentSummary } from './api';
 
 export interface LessonColumn {
   lesson: LessonDef;
@@ -253,4 +258,89 @@ export function credentialsCsv(rows: { displayName: string; login: string; passw
     ...rows.map((r) => [r.displayName, r.login, r.password]),
   ];
   return '﻿' + lines.map((row) => row.map(csvCell).join(';')).join('\r\n') + '\r\n';
+}
+
+/* Activity, medals and level of one learner (the student's own cabinet). */
+
+/** Tasks done in all open books: the one number «заданий» means everywhere. */
+export function tasksDone(wire: WireProgress): number {
+  let done = 0;
+  for (const book of books) {
+    const wireBook = book.available ? wire[book.id] : undefined;
+    if (wireBook) done += bookProgress(book, fromWire(wireBook).progress).done;
+  }
+  return done;
+}
+
+/**
+ * Questions answered on pages without a task in all open books: the small points of experience
+ * (a page with only a question is never «done», so the answer stands for it).
+ */
+export function answersGiven(wire: WireProgress): number {
+  let answers = 0;
+  for (const book of books) {
+    const wireBook = book.available ? wire[book.id] : undefined;
+    if (!wireBook) continue;
+    for (const { page } of flattenBook(book))
+      if (
+        page.task === undefined &&
+        Object.hasOwn(wireBook.quiz, page.id) &&
+        page.blocks.some((block) => block.kind === 'quiz')
+      )
+        answers++;
+  }
+  return answers;
+}
+
+/** Everything the activity panel and the level bar show, from the synced progress and the checks. */
+export function activityOf(
+  wire: WireProgress,
+  attempts: Attempt[],
+  now = Date.now(),
+  storedMedals: readonly string[] = [],
+  /** The most points seen before: the level never goes down. */
+  floor = 0,
+) {
+  const offset = new Date(now).getTimezoneOffset();
+  const doneAt: number[] = [];
+  for (const book of Object.values(wire))
+    for (const item of Object.values(book.done)) if (item.by === 'student') doneAt.push(item.at);
+  const days = activityDays({ doneAt, attempts }, offset);
+  const streak = currentStreak(days, now, offset);
+  const bestStreak = longestStreak(days);
+  let booksDone = 0;
+  let chapters = 0;
+  let ledDone = false;
+  let programDone = false;
+  for (const book of books) {
+    const wireBook = book.available ? wire[book.id] : undefined;
+    if (!wireBook) continue;
+    for (const id of earnedAchievements(book, fromWire(wireBook).progress)) {
+      if (id === 'book-done') booksDone++;
+      else if (id === 'first-led') ledDone = true;
+      else if (id === 'first-program') programDone = true;
+      else if (id.startsWith('chapter:')) chapters++;
+    }
+  }
+  const tasks = tasksDone(wire);
+  const medals = achievements({
+    doneTotal: tasks,
+    streak,
+    bestStreak,
+    attempts: [...attempts].sort((a, b) => a.at - b.at),
+    stored: storedMedals,
+    busiest: Math.max(0, ...days.values()),
+    chapters,
+    booksDone,
+    ledDone,
+    programDone,
+  });
+  return {
+    days,
+    streak,
+    bestStreak,
+    tasks,
+    achievements: medals,
+    xp: experience({ medals, tasks, answers: answersGiven(wire), floor }),
+  };
 }

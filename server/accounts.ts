@@ -959,6 +959,15 @@ export function createAccountsRouter(
     }),
   );
 
+  // The learner's own checks, newest first, for the cabinet: history, streak and medals.
+  router.get(
+    '/learn-progress/attempts',
+    wrap((req, res) => {
+      const user = requireStudent(req);
+      res.json({ attempts: [...user.attempts].sort((x, y) => y.at - x.at) });
+    }),
+  );
+
   // Merge in both directions: what the browser knows goes in, everything stored comes back.
   router.post(
     '/learn-progress/sync',
