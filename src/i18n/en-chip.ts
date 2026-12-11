@@ -526,6 +526,8 @@ export const chip: Record<string, string> = {
   // Схема
   'Не удалось построить схему': 'Could not build the schematic',
   'Показать всю схему': 'Fit the whole schematic',
+  'На весь экран': 'Enter fullscreen',
+  'Выйти из полноэкранного режима': 'Exit fullscreen',
   'Найти выбранный элемент': 'Locate the selected element',
   'Показано {shown} из {total} элементов.': 'Showing {shown} of {total} elements.',
   'Связи со скрытыми элементами опущены. Откройте вложенный модуль для подробностей.':

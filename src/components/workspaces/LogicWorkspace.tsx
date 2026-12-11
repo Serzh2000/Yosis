@@ -107,6 +107,7 @@ export function LogicWorkspace({
             <PanelBoundary name={t('схема')} resetKey={project.id}>
               <Suspense fallback={<div className="editor-loading">{t('Строим схему…')}</div>}>
                 <Schematic
+                  allowPresentation={tab === 'rtl'}
                   netlist={netlist}
                   moduleName={moduleName}
                   selectedCell={selectedCell}

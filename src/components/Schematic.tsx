@@ -1,19 +1,29 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { Focus, Maximize2, Minus, Plus } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { Focus, Fullscreen, Maximize2, Minimize, Minus, Plus } from 'lucide-react';
 import ELK, { type ELK as ElkEngine, type ElkNode, type ElkPort } from 'elkjs/lib/elk-api.js';
 import elkWorkerUrl from 'elkjs/lib/elk-worker.min.js?url';
 import type { YosysCell, YosysNetlist } from '../../shared/types';
-import { buildGraph, resourceCategory, type GraphNode, type SourceLocation } from '../lib/netlist';
+import {
+  buildGraph,
+  resourceCategory,
+  type GraphNode,
+  type GraphPort,
+  type SourceLocation,
+} from '../lib/netlist';
 import {
   friendlyCellName,
   getBusTapAnnotation,
   getHighlightedGraphItems,
 } from '../lib/schematic-labels';
+import { routeSchematic } from '../lib/schematic-routing';
+import { addBusConnectors, wiresToRoute } from '../lib/schematic-buses';
 import { getRtlSymbol, RtlSymbol } from './RtlSymbol';
+import { useSchematicPresentation } from '../hooks/useSchematicPresentation';
 import './schematic.css';
 import { bitsLabel, countLabel, t } from '../lib/i18n';
 
 export interface SchematicProps {
+  allowPresentation?: boolean;
   netlist: YosysNetlist;
   moduleName: string;
   selectedCell?: string | null;
@@ -30,8 +40,31 @@ interface View {
   y: number;
   scale: number;
 }
+interface Size {
+  width: number;
+  height: number;
+  top: number;
+}
+interface ManualView {
+  view: View;
+  size: Size;
+}
 const MAX_CELLS = 180;
-const clampScale = (scale: number) => Math.max(0.04, Math.min(3, scale));
+const clampScale = (scale: number) => Math.max(0.001, Math.min(3, scale));
+
+function fittedView(layout: ElkNode | null, size: Size, presenting: boolean): View {
+  const width = layout?.width ?? 1;
+  const height = layout?.height ?? 1;
+  const available = size.height - size.top - (presenting ? 20 : 48);
+  const scale = clampScale(
+    Math.min((size.width - 48) / width, available / height, presenting ? 3 : 1),
+  );
+  return {
+    scale,
+    x: (size.width - width * scale) / 2,
+    y: size.top + (available - height * scale) / 2,
+  };
+}
 
 /**
  * The one ELK worker of the page. Its engine is a heavy script: a worker started for a single
@@ -86,31 +119,33 @@ function displayName(name: string, max = 23): string {
   return name.length > max ? `${name.slice(0, max - 1)}…` : name;
 }
 
-/** The label sits on the longest horizontal run of the wire, so it never lands on a short stub. */
-function labelAnchor(points: { x: number; y: number }[]): {
-  x: number;
-  y: number;
-  length: number;
-} {
-  let best = { x: points[0].x, y: points[0].y, length: -1 };
-  for (let i = 1; i < points.length; i += 1) {
-    const length = Math.abs(points[i].x - points[i - 1].x);
-    if (points[i].y === points[i - 1].y && length > best.length) {
-      best = { x: (points[i].x + points[i - 1].x) / 2, y: points[i].y, length };
-    }
-  }
-  return best;
+function blockPortLabel(port: GraphPort) {
+  return displayName(port.name, 18) + (port.bits.length > 1 ? ` [${port.bits.length}]` : '');
 }
 
-/** Width of one character of the 12px mono label, with a little air. */
-const LABEL_CHAR = 7.4;
+function laneLabel(node: GraphNode, port: GraphPort) {
+  const lane = port.name.slice(node.name.length).trim();
+  return displayName(lane, 17);
+}
 
-/** The label cut to the wire it sits on: a long one would run over the ports beside it. */
-function fitLabel(full: string, plain: string, room: number): string {
-  const chars = Math.floor((room - 10) / LABEL_CHAR);
-  if (full.length <= chars) return full;
-  if (plain.length <= chars) return plain;
-  return '';
+function blockWidth(node: GraphNode) {
+  const textWidth = (text: string) => Math.ceil(text.length * 7.6);
+  if (node.kind !== 'cell')
+    return Math.max(128, textWidth(displayName(node.name, 28)) + 28, textWidth(node.type) + 24);
+  // Reserve independent columns for pins sharing a row on opposite sides of the block.
+  let left = 0;
+  let right = 0;
+  for (const port of node.ports) {
+    const width = textWidth(blockPortLabel(port));
+    if (port.direction === 'output') right = Math.max(right, width);
+    else left = Math.max(left, width);
+  }
+  return Math.max(
+    190,
+    left + right + 44,
+    textWidth(displayName(node.type, 30)) + 48,
+    textWidth(displayName(friendlyCellName(node.name), 30)) + 28,
+  );
 }
 
 function matchesSource(
@@ -131,6 +166,25 @@ function matchesSource(
 }
 
 function makeElkNode(node: GraphNode, yosysCell?: YosysCell): ElkNode {
+  if (node.kind === 'bus') {
+    const labels = node.ports.slice(1).map((port) => laneLabel(node, port));
+    const height = labels.length * 26 + 8;
+    const width = Math.ceil(Math.max(...labels.map((label) => label.length)) * 7.6) + 26;
+    return {
+      id: node.id,
+      width,
+      height,
+      layoutOptions: { 'elk.portConstraints': 'FIXED_POS' },
+      ports: node.ports.map((port, index) => ({
+        id: port.id,
+        width: 0,
+        height: 0,
+        x: port.direction === 'output' ? width : 0,
+        y: index ? 17 + (index - 1) * 26 : height / 2,
+        layoutOptions: { 'elk.port.side': port.direction === 'output' ? 'EAST' : 'WEST' },
+      })),
+    };
+  }
   const symbol = getRtlSymbol(node, yosysCell);
   if (symbol)
     return {
@@ -140,17 +194,17 @@ function makeElkNode(node: GraphNode, yosysCell?: YosysCell): ElkNode {
       layoutOptions: { 'elk.portConstraints': 'FIXED_POS' },
       ports: symbol.ports.map((port) => ({
         id: port.id,
-        width: 6,
-        height: 6,
-        x: port.x - 3,
-        y: port.y - 3,
+        width: 0,
+        height: 0,
+        x: port.x,
+        y: port.y,
         layoutOptions: { 'elk.port.side': port.side },
       })),
     };
   const cell = node.kind === 'cell';
   const inputs = node.ports.filter((port) => port.direction !== 'output').length;
   const outputs = node.ports.filter((port) => port.direction === 'output').length;
-  const width = cell ? 190 : 128;
+  const width = blockWidth(node);
   const height = cell ? Math.max(96, Math.max(inputs, outputs) * 22 + 72) : 54;
   let inputIndex = 0;
   let outputIndex = 0;
@@ -172,10 +226,10 @@ function makeElkNode(node: GraphNode, yosysCell?: YosysCell): ElkNode {
       const index = output ? outputIndex++ : inputIndex++;
       return {
         id: port.id,
-        width: 6,
-        height: 6,
-        x: output ? width - 3 : -3,
-        y: (cell ? 52 + index * 22 : height / 2) - 3,
+        width: 0,
+        height: 0,
+        x: output ? width : 0,
+        y: cell ? 52 + index * 22 : height / 2,
         layoutOptions: { 'elk.port.side': output ? 'EAST' : 'WEST' },
       };
     }),
@@ -183,6 +237,7 @@ function makeElkNode(node: GraphNode, yosysCell?: YosysCell): ElkNode {
 }
 
 export function Schematic({
+  allowPresentation,
   netlist,
   moduleName,
   selectedCell,
@@ -194,10 +249,22 @@ export function Schematic({
   onSelectModule,
 }: SchematicProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ width: 800, height: 500 });
+  const { presenting, toggle, toggleRef } = useSchematicPresentation(containerRef);
+  const [size, setSize] = useState({ width: 800, height: 500, top: 76 });
   const [layout, setLayout] = useState<ElkNode | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<View>({ x: 30, y: 30, scale: 1 });
+  // Zooming and panning on the projector must not move the editor's viewport.
+  const [inlineView, setInlineView] = useState<ManualView>();
+  const [presentationView, setPresentationView] = useState<ManualView>();
+  const manual = presenting ? presentationView : inlineView;
+  const setManual = presenting ? setPresentationView : setInlineView;
+  function currentView(saved?: ManualView) {
+    return saved && saved.size.width === size.width && saved.size.height === size.height
+      ? saved.view
+      : fittedView(layout, size, presenting);
+  }
+  const view = currentView(manual);
+  const gridStep = Math.max(18, 20 * view.scale);
   const [activeEdge, setActiveEdge] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const drag = useRef<{
@@ -212,10 +279,12 @@ export function Schematic({
     ? Object.keys(netlist.modules[moduleName]?.cells ?? {}).indexOf(selectedCell)
     : -1;
   const hiddenSelection = selectedIndex >= MAX_CELLS ? selectedCell : null;
-  const graph = useMemo(
+  const net = useMemo(
     () => buildGraph(netlist, moduleName, { maxCells: MAX_CELLS, selectedCell: hiddenSelection }),
     [netlist, moduleName, hiddenSelection],
   );
+  const graph = useMemo(() => addBusConnectors(net), [net]);
+  const logicalEdges = useMemo(() => new Map(net.edges.map((edge) => [edge.id, edge])), [net]);
   const nodeMap = useMemo(() => new Map(graph.nodes.map((node) => [node.id, node])), [graph]);
   const edgeMap = useMemo(() => new Map(graph.edges.map((edge) => [edge.id, edge])), [graph]);
   const highlighted = useMemo(
@@ -228,18 +297,28 @@ export function Schematic({
     [graph],
   );
 
+  const drawing = useMemo(
+    () => layout && routeSchematic(layout, edgeMap, portMap),
+    [layout, edgeMap, portMap],
+  );
+
   useEffect(() => {
     const element = containerRef.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) =>
-      setSize({ width: entry.contentRect.width, height: entry.contentRect.height }),
-    );
+    const banner = element.querySelector<HTMLElement>('.schematic-limit');
+    const observer = new ResizeObserver(() => {
+      const top = banner ? banner.offsetTop + banner.offsetHeight + 10 : 76;
+      setSize({ width: element.clientWidth, height: element.clientHeight, top });
+    });
     observer.observe(element);
+    if (banner) observer.observe(banner);
     return () => observer.disconnect();
-  }, []);
+  }, [graph]);
 
   useEffect(() => {
     setLayout(null);
+    setInlineView(undefined);
+    setPresentationView(undefined);
     setError(null);
     setActiveEdge(null);
     let disposed = false;
@@ -254,7 +333,10 @@ export function Schematic({
         'elk.edgeRouting': 'ORTHOGONAL',
         'elk.layered.spacing.nodeNodeBetweenLayers': '90',
         'elk.spacing.nodeNode': '35',
-        'elk.spacing.edgeNode': '20',
+        'elk.spacing.edgeNode': '24',
+        'elk.spacing.edgeEdge': '24',
+        'elk.layered.spacing.edgeEdgeBetweenLayers': '18',
+        'elk.layered.spacing.edgeNodeBetweenLayers': '28',
         'elk.padding': '[top=35,left=35,bottom=35,right=35]',
       },
       children: graph.nodes.map((node) =>
@@ -263,7 +345,7 @@ export function Schematic({
           node.cellName ? netlist.modules[moduleName]?.cells[node.cellName] : undefined,
         ),
       ),
-      edges: graph.edges.map((edge) => ({
+      edges: wiresToRoute(graph.edges, portMap).map((edge) => ({
         id: edge.id,
         sources: [edge.sourcePort],
         targets: [edge.targetPort],
@@ -287,31 +369,24 @@ export function Schematic({
       disposed = true;
       release();
     };
-  }, [graph, netlist, moduleName]);
+  }, [graph, netlist, moduleName, portMap]);
 
-  const fit = useCallback(() => {
-    if (!layout) return;
-    const width = layout.width ?? 1;
-    const height = layout.height ?? 1;
-    const scale = clampScale(Math.min((size.width - 48) / width, (size.height - 95) / height, 1));
-    setView({
-      scale,
-      x: (size.width - width * scale) / 2,
-      y: 56 + (size.height - 56 - height * scale) / 2,
-    });
-  }, [layout, size]);
-
-  useEffect(() => {
-    fit();
-  }, [fit]);
+  function setView(next: View) {
+    setManual({ view: next, size });
+  }
 
   function zoom(multiplier: number, anchorX = size.width / 2, anchorY = size.height / 2) {
-    setView((previous) => {
-      const scale = clampScale(previous.scale * multiplier);
+    setManual((saved) => {
+      const previous = currentView(saved);
+      const minimum = Math.min(0.04, fittedView(layout, size, presenting).scale);
+      const scale = Math.max(minimum, clampScale(previous.scale * multiplier));
       return {
-        scale,
-        x: anchorX - ((anchorX - previous.x) * scale) / previous.scale,
-        y: anchorY - ((anchorY - previous.y) * scale) / previous.scale,
+        size,
+        view: {
+          scale,
+          x: anchorX - ((anchorX - previous.x) * scale) / previous.scale,
+          y: anchorY - ((anchorY - previous.y) * scale) / previous.scale,
+        },
       };
     });
   }
@@ -319,7 +394,7 @@ export function Schematic({
   function focusSelection() {
     const node = layout?.children?.find((item) => item.id === `cell:${selectedCell}`);
     if (!node) return;
-    const scale = Math.max(0.7, Math.min(view.scale, 1.2));
+    const scale = presenting ? Math.max(1.2, view.scale) : Math.max(0.7, Math.min(view.scale, 1.2));
     setView({
       scale,
       x: size.width / 2 - ((node.x ?? 0) + (node.width ?? 0) / 2) * scale,
@@ -370,19 +445,26 @@ export function Schematic({
   }
 
   const selectedNodeId = selectedCell ? `cell:${selectedCell}` : null;
-  const active = activeEdge ? edgeMap.get(activeEdge) : null;
+  const active = activeEdge ? (logicalEdges.get(activeEdge) ?? edgeMap.get(activeEdge)) : null;
   const activeTap = active
     ? getBusTapAnnotation(active, portMap.get(active.sourcePort), portMap.get(active.targetPort))
     : null;
+  const presentationLabel = presenting ? t('Выйти из полноэкранного режима') : t('На весь экран');
 
   return (
-    <div className="schematic-root" ref={containerRef}>
+    <div
+      className={`schematic-root${presenting ? ' is-presenting' : ''}`}
+      ref={containerRef}
+      role={presenting ? 'dialog' : undefined}
+      aria-modal={presenting || undefined}
+      aria-label={presenting ? t('Схема модуля {module}', { module: moduleName }) : undefined}
+    >
       <div className="schematic-toolbar">
         <div className="schematic-summary">
           <span>{moduleName}</span>
           <small>
             {countLabel(graph.totalCells, ['элемент', 'элемента', 'элементов'])} ·{' '}
-            {countLabel(graph.edges.length, ['связь', 'связи', 'связей'])}
+            {countLabel(net.edges.length, ['связь', 'связи', 'связей'])}
           </small>
         </div>
         <div className="schematic-tools">
@@ -405,7 +487,7 @@ export function Schematic({
           </button>
           <button
             type="button"
-            onClick={fit}
+            onClick={() => setManual(undefined)}
             title={t('Показать всю схему')}
             aria-label={t('Показать всю схему')}
           >
@@ -420,6 +502,22 @@ export function Schematic({
           >
             <Focus size={15} />
           </button>
+          {allowPresentation && (layout || presenting) && (
+            <button
+              type="button"
+              className="schematic-presentation"
+              ref={toggleRef}
+              onClick={() => {
+                if (!presenting) setPresentationView(undefined);
+                void toggle();
+              }}
+              title={presenting ? `${presentationLabel} (Esc)` : presentationLabel}
+              aria-label={presentationLabel}
+            >
+              {presenting ? <Minimize size={16} /> : <Fullscreen size={16} />}
+              <span>{presenting ? 'Esc' : presentationLabel}</span>
+            </button>
+          )}
         </div>
       </div>
       {(graph.hiddenCells > 0 || graph.hiddenEdges > 0) && (
@@ -443,6 +541,9 @@ export function Schematic({
         </div>
       ) : (
         <svg
+          data-fit={
+            !(manual && manual.size.width === size.width && manual.size.height === size.height)
+          }
           className={`schematic-canvas ${dragging ? 'is-dragging' : ''}`}
           width="100%"
           height="100%"
@@ -467,8 +568,8 @@ export function Schematic({
           <defs>
             <pattern
               id="schematic-grid"
-              width={20 * view.scale}
-              height={20 * view.scale}
+              width={gridStep}
+              height={gridStep}
               patternUnits="userSpaceOnUse"
               x={view.x}
               y={view.y}
@@ -478,100 +579,75 @@ export function Schematic({
           </defs>
           <rect width="100%" height="100%" fill="url(#schematic-grid)" />
           <g transform={`translate(${view.x},${view.y}) scale(${view.scale})`}>
-            {layout.edges?.map((edge) => {
-              const data = edgeMap.get(edge.id);
-              if (!data) return null;
-              const tap = getBusTapAnnotation(
-                data,
-                portMap.get(data.sourcePort),
-                portMap.get(data.targetPort),
-              );
+            {drawing?.routes.map(({ data, tap, paths }) => {
+              const original = logicalEdges.get(data.id);
+              const annotation =
+                original &&
+                (original.sourcePort !== data.sourcePort || original.targetPort !== data.targetPort)
+                  ? getBusTapAnnotation(
+                      original,
+                      portMap.get(original.sourcePort),
+                      portMap.get(original.targetPort),
+                    )
+                  : tap;
               const highlight =
                 highlighted.edges.has(data.id) ||
-                activeEdge === edge.id ||
+                activeEdge === data.id ||
+                original?.source === selectedNodeId ||
+                original?.target === selectedNodeId ||
                 data.source === selectedNodeId ||
                 data.target === selectedNodeId;
               return (
                 <g
-                  key={edge.id}
-                  data-edge={edge.id}
-                  data-bus-slice={tap?.label}
+                  key={data.id}
+                  data-edge={data.id}
+                  data-source-port={data.sourcePort}
+                  data-target-port={data.targetPort}
+                  data-bus-slice={annotation?.label}
                   className={`schematic-edge ${highlight ? 'is-highlighted' : ''}`}
-                  onClick={() => setActiveEdge(edge.id)}
+                  onClick={() => setActiveEdge(data.id)}
                 >
                   <title>
-                    {tap?.description ?? `${data.label || t('Связь')} · ${bitsLabel(data.width)}`} ·
-                    ID: {data.bits.join(', ')}
+                    {annotation?.description ??
+                      `${data.label || t('Связь')} · ${bitsLabel(data.width)}`}{' '}
+                    · ID: {data.bits.join(', ')}
                   </title>
-                  {edge.sections?.map((section, index) => {
-                    const points = [
-                      section.startPoint,
-                      ...(section.bendPoints ?? []),
-                      section.endPoint,
-                    ];
-                    const path = points
-                      .map((point, pointIndex) => `${pointIndex ? 'L' : 'M'}${point.x},${point.y}`)
-                      .join(' ');
-                    return (
-                      <g key={index}>
-                        <path d={path} className="schematic-edge-hit" />
-                        <path
-                          d={path}
-                          className="schematic-edge-line"
-                          style={{ strokeWidth: data.width > 1 ? 2.1 : 1.3 }}
-                        />
-                      </g>
-                    );
-                  })}
+                  {paths.map((path, index) => (
+                    <g key={index}>
+                      <path d={path} className="schematic-edge-hit" />
+                      <path d={path} className="schematic-edge-clearance" />
+                      <path
+                        d={path}
+                        className="schematic-edge-line"
+                        style={{ strokeWidth: data.width > 1 ? 2.1 : 1.3 }}
+                      />
+                    </g>
+                  ))}
                 </g>
               );
             })}
-            {/* Labels last: a wire that crosses a label must not run over the text. */}
-            {layout.edges?.map((edge) => {
-              const data = edgeMap.get(edge.id);
-              if (!data) return null;
-              const tap = getBusTapAnnotation(
-                data,
-                portMap.get(data.sourcePort),
-                portMap.get(data.targetPort),
-              );
-              return (
-                <g key={edge.id} className="schematic-edge-labels" pointerEvents="none">
-                  {edge.sections?.map((section, index) => {
-                    const points = [
-                      section.startPoint,
-                      ...(section.bendPoints ?? []),
-                      section.endPoint,
-                    ];
-                    return (
-                      <g key={index}>
-                        {(tap || data.width > 1) &&
-                          (() => {
-                            const anchor = labelAnchor(points);
-                            const plain = data.width > 1 ? `/${data.width}` : '';
-                            const full = tap ? `${plain ? `${plain} · ` : ''}${tap.short}` : plain;
-                            const text = fitLabel(full, plain, anchor.length);
-                            return text ? (
-                              <text
-                                x={anchor.x}
-                                y={anchor.y - 6}
-                                textAnchor="middle"
-                                className={`schematic-bus-width ${tap ? 'schematic-bus-tap' : ''}`}
-                              >
-                                {text}
-                              </text>
-                            ) : null;
-                          })()}
-                      </g>
-                    );
-                  })}
-                </g>
-              );
-            })}
+            <g className="schematic-junctions" pointerEvents="none">
+              {drawing?.junctions.map(({ x, y }) => (
+                <circle key={`${x},${y}`} cx={x} cy={y} r={3.5} />
+              ))}
+            </g>
+            <g className="schematic-edge-labels" pointerEvents="none">
+              {drawing?.labels.map(({ x, y, text }) => (
+                <text
+                  key={`${x},${y}`}
+                  x={x}
+                  y={y}
+                  textAnchor="middle"
+                  className="schematic-bus-width"
+                >
+                  {text}
+                </text>
+              ))}
+            </g>
             {layout.children?.map((position) => {
               const node = nodeMap.get(position.id);
               if (!node) return null;
-              const selected = node.cellName === selectedCell;
+              const selected = !!node.cellName && node.cellName === selectedCell;
               const sourceHighlighted =
                 matchesSource(node.source, highlightedSource) || highlighted.nodes.has(node.id);
               const navigableSource = node.source.find(
@@ -585,6 +661,52 @@ export function Schematic({
               );
               const width = position.width ?? 190;
               const height = position.height ?? 88;
+              if (node.kind === 'bus') {
+                const split = node.type === 'split';
+                return (
+                  <g
+                    key={node.id}
+                    className="schematic-node kind-bus"
+                    transform={`translate(${position.x},${position.y})`}
+                  >
+                    <title>
+                      {node.name} · {bitsLabel(node.ports[0].bits.length)}
+                    </title>
+                    <rect className="schematic-node-body" width={width} height={height} rx={4} />
+                    <path
+                      className="schematic-bus-rail"
+                      d={`M${split ? 4 : width - 4},4 v${height - 8}`}
+                    />
+                    {position.ports?.map((port) => {
+                      const pin = node.ports.find((item) => item.id === port.id)!;
+                      return (
+                        <g key={port.id}>
+                          <title>
+                            {pin.name} · {bitsLabel(pin.bits.length)}
+                          </title>
+                          <circle
+                            data-port={port.id}
+                            className="schematic-port"
+                            cx={port.x}
+                            cy={port.y}
+                            r={2.5}
+                          />
+                          {pin !== node.ports[0] && (
+                            <text
+                              className="schematic-port-label"
+                              x={width / 2 + (split ? 2 : -2)}
+                              y={port.y! + 4}
+                              textAnchor="middle"
+                            >
+                              {laneLabel(node, pin)}
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })}
+                  </g>
+                );
+              }
               return (
                 <g
                   key={node.id}
@@ -632,10 +754,10 @@ export function Schematic({
                         <>
                           <path d={`M0,37 H${width}`} className="schematic-node-divider" />
                           <text x={12} y={23} className="schematic-node-type">
-                            {displayName(node.type, 21)}
+                            {displayName(node.type, 30)}
                           </text>
                           <text x={12} y={height - 12} className="schematic-node-name">
-                            {displayName(friendlyCellName(node.name), 26)}
+                            {displayName(friendlyCellName(node.name), 30)}
                           </text>
                           {node.moduleName && (
                             <text
@@ -656,7 +778,7 @@ export function Schematic({
                             textAnchor="middle"
                             className="schematic-node-type"
                           >
-                            {displayName(node.name, 17)}
+                            {displayName(node.name, 28)}
                           </text>
                           <text
                             x={width / 2}
@@ -677,22 +799,19 @@ export function Schematic({
                         return (
                           <g key={port.id}>
                             {data.bits.length > 1 ? (
-                              <>
-                                <path
-                                  d={`M${x - 4},${y + 5} L${x + 4},${y - 5}`}
-                                  className="schematic-bus-terminal"
-                                />
-                                <text
-                                  x={input ? x - 8 : x + 8}
-                                  y={y - 8}
-                                  textAnchor={input ? 'end' : 'start'}
-                                  className="schematic-bus-width"
-                                >
-                                  /{data.bits.length}
-                                </text>
-                              </>
+                              <path
+                                data-port={port.id}
+                                d={`M${x - 4},${y + 5} L${x + 4},${y - 5}`}
+                                className="schematic-bus-terminal"
+                              />
                             ) : (
-                              <circle cx={x} cy={y} r={3} className="schematic-port" />
+                              <circle
+                                data-port={port.id}
+                                cx={x}
+                                cy={y}
+                                r={3}
+                                className="schematic-port"
+                              />
                             )}
                             <title>
                               {data.name}: {bitsLabel(data.bits.length)}
@@ -707,8 +826,7 @@ export function Schematic({
                                 textAnchor={input ? 'start' : 'end'}
                                 className="schematic-port-label"
                               >
-                                {displayName(data.name, 12)}
-                                {data.bits.length > 1 ? ` [${data.bits.length}]` : ''}
+                                {blockPortLabel(data)}
                               </text>
                             )}
                           </g>
@@ -738,11 +856,11 @@ export function Schematic({
             ×
           </button>
         </div>
-      ) : (
+      ) : !presenting ? (
         <div className="schematic-hint">
           {t('Колесо — масштаб · перетаскивание — перемещение · щелчок — выбрать элемент')}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

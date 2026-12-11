@@ -5,6 +5,26 @@
   min-height: 280px;
   overflow: hidden;
   background: var(--bg, #0b1119);
+  container-type: inline-size;
+}
+.schematic-root.is-presenting {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.is-presenting .schematic-toolbar {
+  top: max(14px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
+  right: max(16px, env(safe-area-inset-right));
+}
+.is-presenting .schematic-summary > span {
+  font-size: 16px;
+}
+.is-presenting .schematic-tools button {
+  width: 36px;
+  height: 36px;
 }
 .schematic-toolbar {
   position: absolute;
@@ -71,6 +91,34 @@
   opacity: 0.3;
   cursor: default;
 }
+.schematic-tools button.schematic-presentation {
+  width: auto;
+  gap: 6px;
+  margin-left: 4px;
+  padding-inline: 9px;
+  background: var(--surface);
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+@container (max-width: 515px) {
+  .schematic-presentation span,
+  .schematic-summary small {
+    display: none;
+  }
+  .schematic-toolbar {
+    gap: 6px;
+  }
+}
+@container (max-width: 360px) {
+  .schematic-summary {
+    display: none;
+  }
+  .schematic-toolbar {
+    justify-content: flex-end;
+  }
+}
 .schematic-scale {
   width: 38px;
   text-align: center;
@@ -79,6 +127,8 @@
 }
 .schematic-canvas {
   display: block;
+  font-variant-ligatures: none;
+  text-rendering: geometricPrecision;
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -294,6 +344,14 @@
   stroke: transparent;
   stroke-width: 14;
 }
+/* At crossings, leave daylight around the top wire. A real branch has a junction dot. */
+.schematic-edge-clearance {
+  fill: none;
+  stroke: var(--canvas);
+  stroke-width: 6;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
 .schematic-edge-line {
   fill: none;
   stroke: #4b6276;
@@ -315,8 +373,16 @@
   stroke-linejoin: round;
   pointer-events: none;
 }
-.schematic-bus-tap {
-  font-size: 12px;
+.schematic-junctions {
+  fill: var(--muted);
+}
+.schematic-node.kind-bus .schematic-node-body {
+  fill: var(--surface);
+  stroke: var(--muted);
+}
+.schematic-bus-rail {
+  stroke: var(--text-soft);
+  stroke-width: 2.5;
 }
 .schematic-bus-terminal {
   fill: none;
@@ -358,6 +424,9 @@
   color: var(--muted, #8496a9);
   font-size: 12px;
   pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .schematic-edge-info {
   position: absolute;

@@ -38,6 +38,10 @@ export interface RtlSymbolSpec {
   subtract?: boolean;
 }
 
+const SYMBOL_WIDTH = 180;
+const MUX_SELECTOR_X = 88;
+const VERTICAL_LABEL_GAP = 9;
+
 function polarity(value: string | number | undefined, fallback = true): boolean {
   if (value === undefined) return fallback;
   return typeof value === 'number' ? value !== 0 : /1/.test(value);
@@ -53,11 +57,12 @@ function portLabel(port: GraphPort): string {
   return port.bits.length > 1 ? `${port.name}[${port.bits.length - 1}:0]` : port.name;
 }
 function shortName(name: string): string {
-  return name.length > 26 ? `${name.slice(0, 25)}…` : name;
+  // Preserve a source line at the end of the caption, or the low bits of a long reset value.
+  return name.length > 26 ? `${name.slice(0, 13)}…${name.slice(-12)}` : name;
 }
 
-/** One definition supplies both ELK anchors and SVG terminals, so wires meet the symbol. */
-export function getRtlSymbol(node: GraphNode, cell?: YosysCell): RtlSymbolSpec | null {
+/** Local coordinates for the symbol artwork, before making room for the labels. */
+function symbolTemplate(node: GraphNode, cell?: YosysCell): RtlSymbolSpec | null {
   if (node.kind !== 'cell' || node.moduleName || !node.type.startsWith('$')) return null;
   const type = node.type;
   const params = cell?.parameters ?? {};
@@ -105,13 +110,13 @@ export function getRtlSymbol(node: GraphNode, cell?: YosysCell): RtlSymbolSpec |
         id: port.id,
         name: port.name,
         label: portLabel(port),
-        x: output ? 180 : 0,
+        x: output ? SYMBOL_WIDTH : 0,
         y: output || inputs.length === 1 ? 62 : 46 + index * 32,
         side: output ? 'EAST' : 'WEST',
         role: output ? 'output' : 'input',
       };
     });
-    return { kind, width: 180, height: 138, ports: pins, label, detail, inverted };
+    return { kind, width: SYMBOL_WIDTH, height: 138, ports: pins, label, detail, inverted };
   }
   if (type === '$mux' || type === '$pmux' || type === '$_MUX_' || type === '$_NMUX_') {
     const selector = node.ports.find((port) => port.name === 'S');
@@ -119,7 +124,7 @@ export function getRtlSymbol(node: GraphNode, cell?: YosysCell): RtlSymbolSpec |
     const parallel = type === '$pmux';
     return {
       kind: 'mux',
-      width: 180,
+      width: SYMBOL_WIDTH,
       height: 166,
       label: parallel ? 'PMUX' : 'MUX',
       parallelMux: parallel,
@@ -131,7 +136,7 @@ export function getRtlSymbol(node: GraphNode, cell?: YosysCell): RtlSymbolSpec |
         id: port.id,
         name: port.name,
         label: portLabel(port),
-        x: port.name === 'S' ? 88 : port.direction === 'output' ? 180 : 0,
+        x: port.name === 'S' ? MUX_SELECTOR_X : port.direction === 'output' ? SYMBOL_WIDTH : 0,
         y: port.name === 'S' ? 166 : port.direction === 'output' ? 70 : port.name === 'B' ? 94 : 48,
         side: port.name === 'S' ? 'SOUTH' : port.direction === 'output' ? 'EAST' : 'WEST',
         role: port.name === 'S' ? 'select' : port.direction === 'output' ? 'output' : 'input',
@@ -144,7 +149,7 @@ export function getRtlSymbol(node: GraphNode, cell?: YosysCell): RtlSymbolSpec |
   if (type === '$add' || type === '$sub') {
     return {
       kind: 'adder',
-      width: 180,
+      width: SYMBOL_WIDTH,
       height: 138,
       label: type === '$sub' ? '−' : '+',
       subtract: type === '$sub',
@@ -153,7 +158,7 @@ export function getRtlSymbol(node: GraphNode, cell?: YosysCell): RtlSymbolSpec |
         id: port.id,
         name: port.name,
         label: portLabel(port),
-        x: port.direction === 'output' ? 180 : 0,
+        x: port.direction === 'output' ? SYMBOL_WIDTH : 0,
         y: port.direction === 'output' ? 62 : port.name === 'B' ? 80 : 44,
         side: port.direction === 'output' ? 'EAST' : 'WEST',
         role: port.direction === 'output' ? 'output' : 'input',
@@ -179,7 +184,7 @@ export function getRtlSymbol(node: GraphNode, cell?: YosysCell): RtlSymbolSpec |
       : type === '$sshr' && polarity(params.A_SIGNED, false);
     return {
       kind: compare ? 'comparator' : 'shift',
-      width: 180,
+      width: SYMBOL_WIDTH,
       height: 138,
       label: comparisons[type] ?? shifts[type],
       detail: compare
@@ -189,7 +194,7 @@ export function getRtlSymbol(node: GraphNode, cell?: YosysCell): RtlSymbolSpec |
         id: port.id,
         name: port.name,
         label: portLabel(port),
-        x: port.direction === 'output' ? 180 : 0,
+        x: port.direction === 'output' ? SYMBOL_WIDTH : 0,
         y: port.direction === 'output' ? 62 : port.name === 'B' ? 80 : 44,
         side: port.direction === 'output' ? 'EAST' : 'WEST',
         role: port.direction === 'output' ? 'output' : 'input',
@@ -253,7 +258,7 @@ export function getRtlSymbol(node: GraphNode, cell?: YosysCell): RtlSymbolSpec |
         : undefined;
   return {
     kind: latch ? 'latch' : 'dff',
-    width: 180,
+    width: SYMBOL_WIDTH,
     height: 172,
     label: latch ? 'LATCH' : 'DFF',
     resetInfo,
@@ -278,7 +283,7 @@ export function getRtlSymbol(node: GraphNode, cell?: YosysCell): RtlSymbolSpec |
         id: port.id,
         name: port.name,
         label: portLabel(port),
-        x: output ? 180 : 0,
+        x: output ? SYMBOL_WIDTH : 0,
         y: output || port.name === 'D' ? 56 : clock ? 108 : 82,
         side: output ? 'EAST' : 'WEST',
         role: clock ? 'clock' : en ? 'enable' : output ? 'output' : 'input',
@@ -293,99 +298,152 @@ function orLeft(y: number): number {
   return 40 + 44 * fraction * (1 - fraction);
 }
 
+// The drawing uses local coordinates within 180 units. Widen the pin leads rather than
+// shrinking the text on a wide bus. Include the extra curve of XOR and any inversion bubble.
+const BODY_BOUNDS: Record<RtlSymbolKind, [number, number]> = {
+  and: [40, 114],
+  or: [40, 122],
+  xor: [31, 122],
+  not: [44, 114],
+  buffer: [44, 114],
+  mux: [50, 130],
+  adder: [52, 128],
+  comparator: [44, 132],
+  shift: [44, 132],
+  dff: [44, 132],
+  latch: [44, 132],
+};
+
+function leadLabel(port: RtlSymbolPort, storage: boolean) {
+  // The register already carries D, Q, C and EN inside its outline.
+  return storage && port.role !== 'reset' ? port.label.slice(port.name.length) : port.label;
+}
+
+/** ELK must reserve the same space used by the rendered terminals and their labels. */
+export function getRtlSymbol(node: GraphNode, cell?: YosysCell): RtlSymbolSpec | null {
+  const spec = symbolTemplate(node, cell);
+  if (!spec) return null;
+  const storage = spec.kind === 'dff' || spec.kind === 'latch';
+  const [left, right] = BODY_BOUNDS[spec.kind];
+  const instance = shortName(friendlyCellName(node.name));
+  // JetBrains Mono at 12px advances 7.2px per character. Leave room for the text halo,
+  // terminal dots, and at least six pixels of clear space on both sides of a label.
+  const room = (label: string) => Math.ceil(label.length * 7.3) + 16;
+  let width = Math.max(spec.width, room(instance), room(spec.detail));
+  if (spec.resetInfo) {
+    width = Math.max(width, room(shortName(spec.resetInfo)));
+    if (instance) spec.height += 18; // reset and instance each get a caption row
+  }
+  for (const port of spec.ports) {
+    const label = leadLabel(port, storage);
+    if (!label) continue;
+    let available: number;
+    if (port.side === 'WEST') available = left - (port.negative ? 12 : 0);
+    else if (port.side === 'EAST') available = SYMBOL_WIDTH - right - (spec.inverted ? 12 : 0);
+    else if (port.side === 'NORTH') available = Math.min(port.x, SYMBOL_WIDTH - port.x);
+    else {
+      // The mux detail and selector label flank the vertical select lead.
+      width = Math.max(width, SYMBOL_WIDTH + 2 * (room(spec.detail) - port.x));
+      available = SYMBOL_WIDTH - port.x;
+    }
+    width = Math.max(width, SYMBOL_WIDTH + 2 * (room(label) - available));
+  }
+  const offset = Math.ceil((width - SYMBOL_WIDTH) / 2);
+  spec.width = SYMBOL_WIDTH + 2 * offset;
+  for (const port of spec.ports) {
+    if (port.side === 'EAST') port.x = spec.width;
+    else if (port.side !== 'WEST') port.x += offset;
+  }
+  return spec;
+}
+
 export function RtlSymbol({ node, spec }: { node: GraphNode; spec: RtlSymbolSpec }) {
   const { kind } = spec;
   const storage = kind === 'dff' || kind === 'latch';
   const operator = kind === 'comparator' || kind === 'shift';
   const gate = ['and', 'or', 'xor', 'not', 'buffer'].includes(kind);
-  const gateOutputX = kind === 'or' || kind === 'xor' ? 122 : kind === 'and' ? 114 : 114;
-  const outputX = kind === 'mux' ? 130 : kind === 'adder' ? 128 : gateOutputX;
+  const offset = (spec.width - SYMBOL_WIDTH) / 2;
+  const center = spec.width / 2;
+  const instance = shortName(friendlyCellName(node.name));
+  const [inputX, outputX] = BODY_BOUNDS[kind];
   const outputY = kind === 'mux' ? 70 : 62;
   return (
     <g className={`rtl-symbol rtl-${kind}`} data-symbol={kind}>
       <rect className="rtl-hit-area" x="0" y="0" width={spec.width} height={spec.height} />
-      {gate && (
-        <>
-          {kind === 'and' ? (
-            <path className="rtl-symbol-body" d="M40,28 H80 A34,34 0 0 1 80,96 H40 Z" />
-          ) : kind === 'or' || kind === 'xor' ? (
-            <>
-              <path
-                className="rtl-symbol-body"
-                d="M40,28 C76,28 106,42 122,62 C106,82 76,96 40,96 Q62,62 40,28 Z"
-              />
-              {kind === 'xor' && <path className="rtl-symbol-detail" d="M31,28 Q53,62 31,96" />}
-            </>
-          ) : (
-            <path className="rtl-symbol-body" d="M44,28 L114,62 L44,96 Z" />
-          )}
-        </>
-      )}
-      {kind === 'mux' && (
-        <>
-          <path className="rtl-symbol-body" d="M50,28 L130,44 V100 L50,116 Z" />
-          <text className="rtl-symbol-operation" x="89" y="74" textAnchor="middle">
-            {spec.label}
-          </text>
-          <text className="rtl-mux-choice" x="60" y="52">
-            {spec.parallelMux ? 'A' : '0'}
-          </text>
-          <text className="rtl-mux-choice" x="60" y="98">
-            {spec.parallelMux ? 'B' : '1'}
-          </text>
-        </>
-      )}
-      {kind === 'adder' && (
-        <>
-          <circle className="rtl-symbol-body" cx="90" cy="62" r="38" />
-          <text className="rtl-adder-operation" x="90" y="72" textAnchor="middle">
-            {spec.label}
-          </text>
-        </>
-      )}
-      {operator && (
-        <>
-          <rect className="rtl-symbol-body" x="44" y="28" width="88" height="68" />
-          <text className="rtl-operator-operation" x="88" y="72" textAnchor="middle">
-            {spec.label}
-          </text>
-        </>
-      )}
-      {storage && (
-        <>
-          <rect className="rtl-symbol-body" x="44" y="32" width="88" height="98" />
-          <text className="rtl-symbol-operation" x="88" y="110" textAnchor="middle">
-            {spec.label}
-          </text>
-          {spec.resetInfo && (
-            <text className="rtl-reset-info" x="88" y="52" textAnchor="middle">
-              {spec.resetInfo}
+      <g transform={`translate(${offset},0)`}>
+        {gate && (
+          <>
+            {kind === 'and' ? (
+              <path className="rtl-symbol-body" d="M40,28 H80 A34,34 0 0 1 80,96 H40 Z" />
+            ) : kind === 'or' || kind === 'xor' ? (
+              <>
+                <path
+                  className="rtl-symbol-body"
+                  d="M40,28 C76,28 106,42 122,62 C106,82 76,96 40,96 Q62,62 40,28 Z"
+                />
+                {kind === 'xor' && <path className="rtl-symbol-detail" d="M31,28 Q53,62 31,96" />}
+              </>
+            ) : (
+              <path className="rtl-symbol-body" d="M44,28 L114,62 L44,96 Z" />
+            )}
+          </>
+        )}
+        {kind === 'mux' && (
+          <>
+            <path className="rtl-symbol-body" d="M50,28 L130,44 V100 L50,116 Z" />
+            <text className="rtl-symbol-operation" x="89" y="74" textAnchor="middle">
+              {spec.label}
             </text>
-          )}
-        </>
-      )}
-      {spec.inverted && <circle className="rtl-inversion" cx={outputX + 6} cy={outputY} r="6" />}
+            <text className="rtl-mux-choice" x="60" y="52">
+              {spec.parallelMux ? 'A' : '0'}
+            </text>
+            <text className="rtl-mux-choice" x="60" y="98">
+              {spec.parallelMux ? 'B' : '1'}
+            </text>
+          </>
+        )}
+        {kind === 'adder' && (
+          <>
+            <circle className="rtl-symbol-body" cx="90" cy="62" r="38" />
+            <text className="rtl-adder-operation" x="90" y="72" textAnchor="middle">
+              {spec.label}
+            </text>
+          </>
+        )}
+        {operator && (
+          <>
+            <rect className="rtl-symbol-body" x="44" y="28" width="88" height="68" />
+            <text className="rtl-operator-operation" x="88" y="72" textAnchor="middle">
+              {spec.label}
+            </text>
+          </>
+        )}
+        {storage && (
+          <>
+            <rect className="rtl-symbol-body" x="44" y="32" width="88" height="98" />
+            <text className="rtl-symbol-operation" x="88" y="110" textAnchor="middle">
+              {spec.label}
+            </text>
+          </>
+        )}
+        {spec.inverted && <circle className="rtl-inversion" cx={outputX + 6} cy={outputY} r="6" />}
+      </g>
       {spec.ports.map((port) => {
-        let bodyX: number;
+        const label = leadLabel(port, storage);
+        const anchorEnd = port.side === 'EAST' || (port.side === 'NORTH' && port.x < center);
+        const labelGap = port.side === 'NORTH' || port.side === 'SOUTH' ? VERTICAL_LABEL_GAP : 6;
+        let bodyX = offset + (port.side === 'EAST' ? outputX : inputX);
         let bodyY = port.y;
-        if (storage) {
-          bodyX = port.role === 'output' ? 132 : port.side === 'NORTH' ? port.x : 44;
-          if (port.side === 'NORTH') bodyY = 32;
-        } else if (kind === 'mux') {
-          bodyX = port.role === 'output' ? outputX : port.role === 'select' ? port.x : 50;
-          if (port.role === 'select') bodyY = 116 - ((port.x - 50) * 16) / 80;
-        } else if (kind === 'adder')
-          bodyX = port.role === 'output' ? outputX : 90 - Math.sqrt(38 ** 2 - (port.y - 62) ** 2);
-        else if (operator) bodyX = port.role === 'output' ? 132 : 44;
-        else
-          bodyX =
-            port.role === 'output'
-              ? outputX
-              : kind === 'not' || kind === 'buffer'
-                ? 44
-                : kind === 'or' || kind === 'xor'
-                  ? orLeft(port.y)
-                  : 40;
+        if (port.side === 'NORTH') {
+          bodyX = port.x;
+          bodyY = 32;
+        } else if (port.side === 'SOUTH') {
+          bodyX = port.x;
+          bodyY = 116 - ((port.x - offset - 50) * 16) / 80;
+        } else if (port.side === 'WEST' && kind === 'adder')
+          bodyX = center - Math.sqrt(38 ** 2 - (port.y - 62) ** 2);
+        else if (port.side === 'WEST' && (kind === 'or' || kind === 'xor'))
+          bodyX = offset + orLeft(port.y);
         let endX = bodyX;
         let endY = bodyY;
         if (port.role === 'output' && spec.inverted) endX += 12;
@@ -396,7 +454,11 @@ export function RtlSymbol({ node, spec }: { node: GraphNode; spec: RtlSymbolSpec
         return (
           <g key={port.id} className={`rtl-terminal role-${port.role}`} data-pin={port.name}>
             <title>{`${port.label}${port.role === 'clock' ? (port.negative ? ` · ${t('спад тактового сигнала')}` : ` · ${t('фронт тактового сигнала')}`) : port.negative ? ` · ${t('активный низкий уровень')}` : ''}`}</title>
-            <path className="rtl-pin-line" d={`M${port.x},${port.y} L${endX},${endY}`} />
+            <path
+              className="rtl-pin-line"
+              data-port={port.id}
+              d={`M${port.x},${port.y} L${endX},${endY}`}
+            />
             <circle className="schematic-port rtl-port-dot" cx={port.x} cy={port.y} r="2" />
             {port.negative && (
               <circle
@@ -409,83 +471,61 @@ export function RtlSymbol({ node, spec }: { node: GraphNode; spec: RtlSymbolSpec
             {port.role === 'clock' && (
               <path
                 className="rtl-clock-triangle"
-                d={`M44,${port.y - 6} L53,${port.y} L44,${port.y + 6}`}
+                d={`M${bodyX},${port.y - 6} L${bodyX + 9},${port.y} L${bodyX},${port.y + 6}`}
               />
             )}
-            {storage && port.role !== 'reset' ? (
-              <>
-                <text
-                  className="rtl-dff-pin-label"
-                  x={port.role === 'output' ? 122 : port.role === 'clock' ? 57 : 54}
-                  y={port.y + 3}
-                  textAnchor={port.role === 'output' ? 'end' : 'start'}
-                >
-                  {port.role === 'enable' ? 'EN' : port.role === 'clock' ? 'C' : port.name}
-                </text>
-                {port.label !== port.name && (
-                  <text
-                    className="rtl-pin-label"
-                    x={port.side === 'EAST' ? 174 : 6}
-                    y={port.y - 7}
-                    textAnchor={port.side === 'EAST' ? 'end' : 'start'}
-                  >
-                    {port.label}
-                  </text>
-                )}
-              </>
-            ) : (
+            {storage && port.role !== 'reset' && (
+              <text
+                className="rtl-dff-pin-label"
+                x={bodyX + (port.role === 'output' ? -10 : port.role === 'clock' ? 13 : 10)}
+                y={port.y + 3}
+                textAnchor={port.role === 'output' ? 'end' : 'start'}
+              >
+                {port.role === 'enable' ? 'EN' : port.role === 'clock' ? 'C' : port.name}
+              </text>
+            )}
+            {label && (
               <text
                 className="rtl-pin-label"
-                x={
-                  port.side === 'NORTH'
-                    ? port.x + 8
-                    : port.side === 'SOUTH'
-                      ? port.x + 10
-                      : port.side === 'EAST'
-                        ? 174
-                        : 6
-                }
-                y={port.side === 'NORTH' ? 13 : port.side === 'SOUTH' ? 155 : port.y - 7}
-                textAnchor={port.side === 'EAST' ? 'end' : 'start'}
+                x={port.x + (anchorEnd ? -labelGap : labelGap)}
+                y={port.side === 'NORTH' ? 16 : port.side === 'SOUTH' ? 143 : port.y - 7}
+                textAnchor={anchorEnd ? 'end' : 'start'}
               >
-                {port.label}
+                {label}
               </text>
             )}
           </g>
         );
       })}
-      {storage ? (
-        <>
-          <text className="rtl-symbol-caption" x="90" y="148" textAnchor="middle">
-            {spec.detail}
-          </text>
-          <text
-            className="schematic-node-name rtl-instance-name"
-            x="90"
-            y="166"
-            textAnchor="middle"
-          >
-            {shortName(friendlyCellName(node.name))}
-          </text>
-        </>
-      ) : kind === 'mux' ? (
-        <>
-          <text className="schematic-node-name rtl-instance-name" x="90" y="15" textAnchor="middle">
-            {shortName(friendlyCellName(node.name))}
-          </text>
-          <text className="rtl-symbol-caption rtl-mux-detail" x="99" y="134">
-            {spec.detail}
-          </text>
-        </>
+      {kind === 'mux' ? (
+        <text
+          className="rtl-symbol-caption rtl-mux-detail"
+          x={offset + MUX_SELECTOR_X - VERTICAL_LABEL_GAP}
+          y="143"
+          textAnchor="end"
+        >
+          {spec.detail}
+        </text>
       ) : (
-        <>
-          <text className="schematic-node-name rtl-instance-name" x="90" y="15" textAnchor="middle">
-            {shortName(friendlyCellName(node.name))}
-          </text>
-          <text className="rtl-symbol-caption" x="90" y="121" textAnchor="middle">
-            {spec.detail}
-          </text>
-        </>
+        <text className="rtl-symbol-caption" x={center} y={storage ? 148 : 121} textAnchor="middle">
+          {spec.detail}
+        </text>
+      )}
+      {spec.resetInfo && (
+        <text className="rtl-reset-info" x={center} y="166" textAnchor="middle">
+          {shortName(spec.resetInfo)}
+          {spec.resetInfo.length > 26 && <title>{spec.resetInfo}</title>}
+        </text>
+      )}
+      {instance && (
+        <text
+          className="schematic-node-name rtl-instance-name"
+          x={center}
+          y={storage ? spec.height - 6 : 15}
+          textAnchor="middle"
+        >
+          {instance}
+        </text>
       )}
     </g>
   );

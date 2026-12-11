@@ -25,6 +25,7 @@
     "smoke:new-example-behavior": "tsx scripts/smoke-new-example-behavior.ts",
     "smoke:wizard": "tsx scripts/smoke-project-wizard.ts",
     "audit:rtl": "tsx scripts/audit-rtl-examples.ts",
+    "audit:rtl:layout": "tsx scripts/rtl-visual-inputs.ts && tsx scripts/audit-rtl-layout.ts",
     "test": "npm run test:unit && npm run test:integration",
     "test:unit": "tsx --test \"tests/!(*.integration).test.ts\" tests/*.test.tsx",
     "test:integration": "tsx --test tests/*.integration.test.ts",

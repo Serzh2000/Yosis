@@ -260,7 +260,7 @@ export interface GraphNode {
   id: string;
   name: string;
   type: string;
-  kind: 'cell' | 'input' | 'output' | 'inout' | 'constant' | 'undriven';
+  kind: 'cell' | 'input' | 'output' | 'inout' | 'constant' | 'undriven' | 'bus';
   cellName?: string;
   moduleName?: string;
   ports: GraphPort[];
@@ -288,6 +288,18 @@ interface Endpoint {
   port: string;
   bits: Bit[];
   direction: GraphPort['direction'];
+}
+
+/** Yosys connections are LSB first. Format the complete literal without rounding wide values. */
+function constantName(word: string): string {
+  if (word.length === 1) return word.toUpperCase();
+  if (!/^[01]+$/.test(word)) {
+    const value = /^(?:x+|z+)$/i.test(word) ? word[0] : word;
+    return `${word.length}'b${value.toUpperCase()}`;
+  }
+  const value = BigInt(`0b${word}`);
+  if (value >= 1_000_000_000_000n) return `${word.length}'h${value.toString(16).toUpperCase()}`;
+  return value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f');
 }
 
 export function buildGraph(
@@ -384,23 +396,23 @@ export function buildGraph(
       });
   }
 
-  const edgeGroups = new Map<string, Omit<GraphEdge, 'id' | 'width' | 'label'>>();
+  const edgeGroups: Omit<GraphEdge, 'id' | 'width' | 'label'>[] = [];
   const special = new Map<string, Endpoint>();
   const maxEdges = options.maxEdges ?? 1600;
   let hiddenEdges = 0;
-  function specialEndpoint(bit: Bit): Endpoint {
-    const key = typeof bit === 'string' ? bit : '?';
-    const existing = special.get(key);
+  function specialEndpoint(bits: Bit[], kind: 'constant' | 'undriven'): Endpoint {
+    const key = kind === 'constant' ? bits.slice().reverse().join('') : bits.join(',');
+    const id = `${kind}:${key}`;
+    const existing = special.get(id);
     if (existing) return existing;
-    const id = `constant:${key}`;
-    const port = makePort(id, 'Y', 'output', [bit]);
-    const endpoint: Endpoint = { node: id, port: port.id, direction: 'output', bits: [bit] };
-    special.set(key, endpoint);
+    const port = makePort(id, 'Y', 'output', bits);
+    const endpoint: Endpoint = { node: id, port: port.id, direction: 'output', bits };
+    special.set(id, endpoint);
     nodes.push({
       id,
-      name: key === '?' ? t('Нет драйвера') : key.toUpperCase(),
-      type: key === '?' ? t('Сигнал без источника') : t('Константа'),
-      kind: key === '?' ? 'undriven' : 'constant',
+      name: kind === 'constant' ? constantName(key) : t('Нет драйвера'),
+      type: kind === 'constant' ? t('Константа') : t('Сигнал без источника'),
+      kind,
       ports: [port],
       source: [],
     });
@@ -408,29 +420,37 @@ export function buildGraph(
   }
   for (const sink of endpoints) {
     if (sink.direction === 'output') continue;
+    // Collect each driver's lanes in destination order. A literal (also inside a
+    // concatenation) is one word, not separate, overlapping runs of zeros and ones.
+    const groups = new Map<Endpoint | 'constant' | 'undriven', Bit[]>();
+    function append(source: Endpoint | 'constant' | 'undriven', bit: Bit) {
+      const lanes = groups.get(source);
+      if (lanes) lanes.push(bit);
+      else groups.set(source, [bit]);
+    }
     for (const bit of sink.bits) {
-      let sources = typeof bit === 'string' ? [specialEndpoint(bit)] : (drivers.get(bit) ?? []);
-      if (typeof bit === 'number' && !knownDrivers.has(bit)) sources = [specialEndpoint(bit)];
-      for (const source of sources) {
-        if (source.port === sink.port) continue;
-        const key = `${source.port}\u0000${sink.port}`;
-        let group = edgeGroups.get(key);
-        if (!group) {
-          if (edgeGroups.size >= maxEdges) {
-            hiddenEdges += 1;
-            continue;
-          }
-          group = {
-            source: source.node,
-            sourcePort: source.port,
-            target: sink.node,
-            targetPort: sink.port,
-            bits: [],
-          };
-          edgeGroups.set(key, group);
-        }
-        group.bits.push(bit);
+      if (typeof bit === 'string') {
+        append('constant', bit);
+        continue;
       }
+      if (!knownDrivers.has(bit)) append('undriven', bit);
+      for (const source of drivers.get(bit) ?? []) {
+        if (source.port !== sink.port) append(source, bit);
+      }
+    }
+    for (const [driver, bits] of groups) {
+      if (edgeGroups.length >= maxEdges) {
+        hiddenEdges++;
+        continue;
+      }
+      const source = typeof driver === 'string' ? specialEndpoint(bits, driver) : driver;
+      edgeGroups.push({
+        source: source.node,
+        sourcePort: source.port,
+        target: sink.node,
+        targetPort: sink.port,
+        bits,
+      });
     }
   }
   const namedNets = new Map<string, string>();
@@ -439,7 +459,7 @@ export function buildGraph(
     const key = JSON.stringify(net.bits);
     if (!namedNets.has(key)) namedNets.set(key, name);
   }
-  const edges = [...edgeGroups.values()].map((edge, index) => {
+  const edges = edgeGroups.map((edge, index) => {
     const name = namedNets.get(JSON.stringify(edge.bits));
     const width = edge.bits.length;
     return {

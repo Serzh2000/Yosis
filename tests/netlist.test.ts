@@ -213,10 +213,10 @@ test('graph connects bus ports, constants and output ports using signal bits', (
     [
       ['cell:logic', 'port:y', 2, 'y'],
       ['port:a', 'cell:logic', 2, 'a'],
-      ['constant:0', 'cell:logic', 2, '2 бита'],
+      ['constant:00', 'cell:logic', 2, '2 бита'],
     ],
   );
-  assert.ok(graph.nodes.find((node) => node.id === 'constant:0'));
+  assert.ok(graph.nodes.find((node) => node.id === 'constant:00'));
 });
 
 test('bus fanout repeating a bit does not multiply its drivers', () => {

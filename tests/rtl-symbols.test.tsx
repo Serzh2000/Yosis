@@ -46,13 +46,13 @@ test('bitwise AND uses ANSI D shape and exposes both bus widths at matching term
     [
       ['A', 0, 46, 'WEST'],
       ['B', 0, 78, 'WEST'],
-      ['Y', 180, 62, 'EAST'],
+      ['Y', spec.width, 62, 'EAST'],
     ],
   );
   const svg = render();
   assert.match(svg, /A34,34/);
-  assert.match(svg, /d="M0,46 L40,46"/);
-  assert.match(svg, /d="M180,62 L114,62"/);
+  assert.ok(svg.includes(`d="M0,46 L${spec.width / 2 - 50},46"`));
+  assert.ok(svg.includes(`d="M${spec.width},62 L${spec.width / 2 + 24},62"`));
   assert.match(svg, /A\[7:0\]/);
 });
 
@@ -93,13 +93,13 @@ test('pmux preserves default A, wide concatenated B and one-hot S instead of a b
   const selector = spec.ports.find((port) => port.name === 'S')!;
   assert.deepEqual(
     [selector.label, selector.side, selector.x, selector.y],
-    ['S[3:0]', 'SOUTH', 88, 166],
+    ['S[3:0]', 'SOUTH', spec.width / 2 - 2, 166],
   );
   assert.equal(spec.ports.find((port) => port.name === 'B')?.label, 'B[31:0]');
   const svg = render();
   assert.match(svg, /one-hot/);
   assert.match(svg, /B\[31:0\]/);
-  assert.match(svg, /d="M88,166 L88,108.4"/);
+  assert.ok(svg.includes(`d="M${selector.x},166 L${selector.x},108.4"`));
 });
 
 test('adder width follows Y and retains differently sized operands', () => {
@@ -138,9 +138,9 @@ test('comparators expose their operation and operand widths without an inversion
     );
     const svg = render();
     assert.match(svg, /x="44" y="28" width="88" height="68"/);
-    assert.match(svg, /d="M0,44 L44,44"/);
-    assert.match(svg, /d="M0,80 L44,80"/);
-    assert.match(svg, /d="M180,62 L132,62"/);
+    assert.ok(svg.includes(`d="M0,44 L${spec.width / 2 - 46},44"`));
+    assert.ok(svg.includes(`d="M0,80 L${spec.width / 2 - 46},80"`));
+    assert.ok(svg.includes(`d="M${spec.width},62 L${spec.width / 2 + 42},62"`));
     assert.doesNotMatch(svg, /rtl-inversion|rtl-clock-triangle/);
   }
   const mixed = fixture('$lt', { A: bus(3), B: bus(5, 5), Y: [10] }, { A_SIGNED: 1, B_SIGNED: 0 });
@@ -168,7 +168,7 @@ test('shift blocks show direction and keep the shift amount separate from mux se
     );
     assert.match(spec.detail, /8 бит/);
     assert.equal(spec.detail.includes('со знаком'), type === '$sshr');
-    assert.match(render(), /d="M180,62 L132,62"/);
+    assert.ok(render().includes(`d="M${spec.width},62 L${spec.width / 2 + 42},62"`));
   }
 });
 
@@ -199,8 +199,9 @@ test('synchronous DFF uses D/Q, edge clock and separate reset/enable with parame
   const svg = render();
   assert.match(svg, /rtl-clock-triangle/);
   assert.match(svg, /спад тактового сигнала/);
-  assert.match(svg, /d="M0,108 L32,108"/);
-  assert.match(svg, /d="M88,0 L88,32"/);
+  assert.ok(svg.includes(`d="M0,108 L${spec.width / 2 - 58},108"`));
+  const resetX = spec.width / 2 - 2;
+  assert.ok(svg.includes(`d="M${resetX},0 L${resetX},32"`));
 });
 
 test('async reset, enable-over-reset and gate-level encoded polarities are preserved', () => {
@@ -242,7 +243,7 @@ test('level-sensitive latches show D/Q/EN and never a clock triangle', () => {
   assert.equal(simple.spec.label, 'LATCH');
   assert.equal(simple.spec.detail, '4 бита · по уровню EN');
   assert.equal(simple.spec.ports.find((port) => port.name === 'EN')?.negative, true);
-  assert.match(simple.render(), /d="M0,82 L32,82"/);
+  assert.ok(simple.render().includes(`d="M0,82 L${simple.spec.width / 2 - 58},82"`));
   assert.doesNotMatch(simple.render(), /rtl-clock-triangle|role-clock/);
   const async = fixture(
     '$adlatch',

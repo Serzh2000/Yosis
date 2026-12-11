@@ -4,6 +4,8 @@ import type { GraphEdge, GraphNode, GraphPort } from './netlist';
 
 export interface BusTapAnnotation {
   label: string;
+  /** One scalar driving all lanes of a vector, as in {6{state}}. */
+  repeat?: number;
   /** The label cut to what fits beside a wire; the full one stays in the tooltip. */
   short: string;
   description: string;
@@ -79,7 +81,9 @@ function slice(
         : `{${indices.join(',')}}`;
   return {
     label: `${port.name}${suffix}`,
-    aliases: aliases || new Set(ordered).size !== ordered.length,
+    aliases:
+      bits.some((bit) => typeof bit === 'number') &&
+      (aliases || new Set(ordered).size !== ordered.length),
   };
 }
 
@@ -89,6 +93,25 @@ export function getBusTapAnnotation(
   source?: GraphPort,
   target?: GraphPort,
 ): BusTapAnnotation | null {
+  if (
+    source?.bits.length === 1 &&
+    target &&
+    edge.width > 1 &&
+    edge.width === target.bits.length &&
+    typeof source.bits[0] === 'number' &&
+    edge.bits.every((bit, index) => bit === source.bits[0] && bit === target.bits[index])
+  ) {
+    const high = graphPortBitIndex(target, edge.width - 1);
+    const low = graphPortBitIndex(target, 0);
+    const short = `×${edge.width}`;
+    const label = `${source.name} → ${target.name}[${high}:${low}] (${short})`;
+    return {
+      label,
+      short,
+      repeat: edge.width,
+      description: `${label} · ${t('Повторяющиеся позиции содержат один и тот же сигнал.')}`,
+    };
+  }
   const from = slice(source, edge.bits);
   const to = slice(target, edge.bits);
   if (!from && !to) return null;
