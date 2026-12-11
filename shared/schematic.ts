@@ -560,6 +560,11 @@ function uniqueName(doc: CircuitDocument, base: string): string {
   const names = new Set(doc.nodes.map((node) => node.name));
   for (let index = 1; ; index++) if (!names.has(`${base}${index}`)) return `${base}${index}`;
 }
+function boardPortName(doc: CircuitDocument, preferred: string): string {
+  return doc.nodes.some((node) => node.name === preferred)
+    ? uniqueName(doc, preferred + '_')
+    : preferred;
+}
 export function newCircuitNode(
   doc: CircuitDocument,
   kind: BlockKind,
@@ -595,15 +600,17 @@ export function newLibraryNode(doc: CircuitDocument, entryId: string): CircuitNo
     const free = [0, 1, 2, 3, 4, 5].find((value) => !used.has(value));
     if (free !== undefined) {
       node.params.index = free;
-      node.name = uniqueName(doc, `led${free}_`).replace(/_1$/, '');
+      node.name = boardPortName(doc, `led${free}`);
     }
   } else if (entry.kind === 'button') {
     const taken = new Set(
       doc.nodes.filter((value) => value.kind === 'button').map((value) => value.params.which),
     );
-    node.params.which = taken.has('s1') ? 's2' : 's1';
-    node.name = uniqueName(doc, `${node.params.which as string}_`).replace(/_1$/, '');
-  } else if (entry.kind === 'clock27') node.name = uniqueName(doc, 'clk_').replace(/_1$/, '');
+    const preferred = String(node.params.which);
+    const other = preferred === 's1' ? 's2' : 's1';
+    if (taken.has(preferred) && !taken.has(other)) node.params.which = other;
+    node.name = boardPortName(doc, String(node.params.which));
+  } else if (entry.kind === 'clock27') node.name = boardPortName(doc, 'clk');
   return node;
 }
 

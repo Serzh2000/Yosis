@@ -40,7 +40,8 @@ export const designer: Record<string, string> = {
   ИЛИ: 'OR',
   'Исключающее ИЛИ': 'Exclusive OR',
   ' с инверсией': ' inverted',
-  '{op}{inverted}, {inputs} входа(ов)': '{op}{inverted}, {inputs} input(s)',
+  '{op}{inverted}, {inputs} входа': '{op}{inverted}, {inputs} inputs',
+  '{op}{inverted}, {inputs} входов': '{op}{inverted}, {inputs} inputs',
   'Свёртка шины в бит': 'Bus reduction to a bit',
   'Объединяет все биты шины в один: И — все единицы, ИЛИ — есть хотя бы одна единица, XOR — нечётное число единиц.':
     'Combines all bits of a bus into one: AND — all ones, OR — at least one 1, XOR — an odd number of ones.',
@@ -669,20 +670,19 @@ export const designer: Record<string, string> = {
   'Q повторяет D после фронта CLK': 'Q follows D after the CLK edge',
   'EN = 0 — значение хранится': 'EN = 0 — the value is kept',
   'EN = 1 — по фронту CLK Q := D': 'EN = 1 — on the CLK edge Q := D',
-  'T = 1: Q меняется на каждом фронте': 'T = 1: Q changes on every edge',
-  '(модуль 4: после 3 снова 0)': '(modulus 4: after 3 comes 0 again)',
+  'При T = 1 каждый фронт CLK меняет Q': 'When T = 1, Q toggles on every rising CLK edge',
+  'После 15 счёт начинается с нуля.': 'After 15 the count restarts at zero.',
   'TC = 1 только при Q = 9': 'TC = 1 only when Q = 9',
-  'SI = 1, затем 0 0 0:': 'SI = 1, then 0 0 0:',
-  '(сдвиг влево на каждом такте)': '(shift left on every clock tick)',
-  '27 МГц → 1 Гц:': '27 MHz → 1 Hz:',
-  '   0,5 с  горит, 0,5 с нет': '   0.5 s on, 0.5 s off',
+  'Каждая строка показывает следующий такт.': 'Each row shows the next clock cycle.',
+  '27 МГц → 1 Гц': '27 MHz → 1 Hz',
+  '0,5 с выключен, 0,5 с горит': '0.5 s off, 0.5 s on',
   '   один такт раз в период': '   one tick per period',
-  '(позже на 2 такта)': '(2 clock ticks later)',
   'выход меняется, когда вход спокоен': 'the output changes when the input is calm',
   '(один такт)': '(one clock tick)',
   'A │ Y (2 бита → 4)': 'A │ Y (2 bits → 4)',
-  '4 бита: 9 + 8 = 17 → Y = 1, COUT = 1': '4 bits: 9 + 8 = 17 → Y = 1, COUT = 1',
-  'A[7..0] → срез [5..2]': 'A[7..0] → slice [5..2]',
+  'x — любой бит': 'x can be either 0 or 1',
+  'В 4 бита помещается только младшая часть суммы. Включите COUT, чтобы увидеть перенос.':
+    'Only the low four bits of the sum fit. Enable COUT to see the carry.',
   // --- Схема: проверки и сообщения ---
   'Схема: {message}': 'Schematic: {message}',
   'неверное значение параметра «{label}»': 'invalid value of the parameter "{label}"',
@@ -842,7 +842,7 @@ export const designer: Record<string, string> = {
   'Соединить без перетаскивания': 'Connect without dragging',
   'Shift + щелчок': 'Shift + click',
   'Добавить к выделению или убрать': 'Add to or remove from the selection',
-  'Рамка на пустом месте': 'Drag a box on empty space',
+  'Shift + перетаскивание по фону': 'Shift + drag on empty space',
   'Выделить несколько элементов': 'Select several elements',
   'Выделить всё': 'Select all',
   'Копировать, вырезать, вставить (в том числе в другой проект)':
@@ -860,9 +860,12 @@ export const designer: Record<string, string> = {
   'Показать всю схему; Z — приблизить к выделению':
     'Show the whole schematic; Z — zoom to the selection',
   'Масштаб; колесо мыши — масштаб к курсору': 'Zoom; mouse wheel — zoom towards the cursor',
-  'Пробел + перетаскивание, колёсико мыши или «Рука»':
-    'Space + drag, the mouse wheel or the "Hand"',
-  'Двигать полотно': 'Pan the canvas',
+  'Перетаскивание по фону или WASD': 'Drag on empty space or use WASD',
+  'Двигать полотно (M тоже ведёт вправо)': 'Pan the canvas (M also moves right)',
+  'Пробел + мышь или средняя кнопка': 'Space + drag or middle mouse button',
+  'Двигать полотно даже за элемент': 'Pan even when dragging a component',
+  'Alt + перетаскивание': 'Alt + drag',
+  'Переместить без привязки к сетке': 'Move without snapping to the grid',
   'Отменить и повторить': 'Undo and redo',
   'Отменить действие или снять выделение': 'Cancel the action or clear the selection',
   '? или F1': '? or F1',
@@ -874,7 +877,9 @@ export const designer: Record<string, string> = {
   ', не соединён': ', not connected',
   'Не удалось прочитать схему.': 'Could not read the schematic.',
   'Действие невозможно.': 'The action is not possible.',
-  'Провод {name}.{pin} → {v3}.{pin2}, {width} бит. Delete — удалить.':
+  'Отпустите для установки · Alt — без сетки · Esc — отмена':
+    'Release to place · Alt to skip snapping · Esc to cancel',
+  'Провод {name}.{pin} → {v3}.{pin2}, {width}. Delete — удалить.':
     'Wire {name}.{pin} → {v3}.{pin2}, {width}. Delete — remove.',
   'Скопировано элементов: {length}.': 'Elements copied: {length}.',
   'Буфер пуст. Сначала скопируйте элементы (Ctrl+C).':
@@ -889,8 +894,8 @@ export const designer: Record<string, string> = {
     'Pin {v1}.{pin} selected. Click another pin to connect. Esc — cancel.',
   'Предпросмотр: нажимайте входы и кнопки, шагайте тактом. Это быстрая проверка; точное моделирование — на вкладках «Диаграммы» и «Виртуальная».':
     'Preview: click the inputs and buttons, step the clock. This is a quick check; accurate simulation is on the "Waveforms" and "Virtual" tabs.',
-  'Перетащите элемент из библиотеки. Протяните провод от контакта к контакту. Подсказки — клавиша «?».':
-    'Drag an element from the library. Draw a wire from pin to pin. Press "?" for tips.',
+  'Нажмите на элемент в библиотеке или перетащите его на полотно. Для соединения потяните от контакта к контакту.':
+    'Click a library item or drag it onto the canvas. Drag from pin to pin to connect.',
   'В буфере нет схемы Logra.': 'There is no Logra schematic in the clipboard.',
   'Инструменты конструктора': 'Designer tools',
   'Отменить (Ctrl+Z)': 'Undo (Ctrl+Z)',
@@ -899,7 +904,8 @@ export const designer: Record<string, string> = {
   'Копировать (Ctrl+C)': 'Copy (Ctrl+C)',
   'Вставить (Ctrl+V)': 'Paste (Ctrl+V)',
   'Повернуть на 90° (R)': 'Rotate by 90° (R)',
-  'Отразить (M)': 'Flip (M)',
+  'Отразить (Shift+M)': 'Flip (Shift+M)',
+  'Выделить рамкой (Shift + мышь)': 'Box select (Shift + drag)',
   'Удалить (Delete)': 'Delete (Delete)',
   'Найти по имени': 'Find by name',
   'Рука: двигать полотно': 'Hand: pan the canvas',
@@ -933,6 +939,8 @@ export const designer: Record<string, string> = {
   'Приблизить к выделению (Z)': 'Zoom to the selection (Z)',
   Удалить: 'Delete',
   'Свойства и проверка схемы': 'Properties and schematic check',
+  'Свернуть свойства': 'Collapse properties',
+  'Развернуть свойства': 'Expand properties',
   'Предпросмотр значений': 'Preview of values',
   Стоп: 'Stop',
   Ход: 'Run',
@@ -949,8 +957,10 @@ export const designer: Record<string, string> = {
   'Схема готова к сборке': 'The schematic is ready to build',
   'Горячие клавиши конструктора': 'Designer keyboard shortcuts',
   'Готовые схемы': 'Ready-made schematics',
-  '{nodes} · {wires} · рамка — выделение · колесо — масштаб · пробел + мышь — сдвиг':
-    '{nodes} elements · {wires} wires · drag a box to select · wheel to zoom · space + mouse to pan',
+  'Тяните за фон или нажимайте WASD · Колесо — масштаб · Shift + мышь — рамка':
+    'Drag the background or use WASD to pan · Wheel to zoom · Shift + drag to select',
+  'Потяните за фон для выделения рамкой · Esc — выйти':
+    'Drag the background to select a group · Esc to exit',
   'Быстрая проверка в браузере: показывает значения на проводах. Точное моделирование выполняют вкладки «Диаграммы» и «Виртуальная».':
     'A quick check in the browser: it shows the values on the wires. Accurate simulation is done on the "Waveforms" and "Virtual" tabs.',
   Сброс: 'Reset',

@@ -59,6 +59,7 @@ function Field({
   setParams: (changes: Params) => void;
 }) {
   const value = params[spec.key];
+  const [draft, setDraft] = useState<string | null>(null);
   const id = `prop-${spec.key}`;
   const label = (control: ReactNode) => (
     <label className="prop-field" htmlFor={id}>
@@ -68,7 +69,8 @@ function Field({
     </label>
   );
   switch (spec.type) {
-    case 'int': {
+    case 'int':
+    case 'float': {
       const max = typeof spec.max === 'function' ? spec.max(params) : spec.max;
       return label(
         <input
@@ -76,24 +78,21 @@ function Field({
           type="number"
           min={spec.min}
           max={max}
-          step={1}
-          value={value as number}
-          onChange={(event) => setParams({ [spec.key]: Number(event.target.value) })}
+          step={spec.type === 'int' ? 1 : 'any'}
+          required
+          value={draft ?? (value as number)}
+          onChange={({ currentTarget }) => {
+            // An empty field is a normal intermediate edit, not the number zero.
+            setDraft(currentTarget.value);
+            if (currentTarget.validity.valid)
+              setParams({ [spec.key]: currentTarget.valueAsNumber });
+          }}
+          onBlur={({ currentTarget }) => {
+            if (currentTarget.validity.valid) setDraft(null);
+          }}
         />,
       );
     }
-    case 'float':
-      return label(
-        <input
-          id={id}
-          type="number"
-          min={spec.min}
-          max={spec.max}
-          step="any"
-          value={value as number}
-          onChange={(event) => setParams({ [spec.key]: Number(event.target.value) })}
-        />,
-      );
     case 'bool':
       return (
         <label className="prop-check" htmlFor={id}>
@@ -263,7 +262,6 @@ export function CircuitProperties({
       onSubmit={submit}
       aria-label={t('Свойства: {title}', { title: def.title })}
     >
-      <strong>{def.title}</strong>
       <p>{def.help}</p>
       <div className="prop-preview" aria-live="polite">
         <b>{t('Что получится')}</b>

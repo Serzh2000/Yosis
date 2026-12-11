@@ -50,9 +50,13 @@ test('phone: projects window, bottom navigation, constructor sheets', async ({ p
   }
 
   // The rest is behind "Ещё".
-  for (const name of ['Выводы', 'RTL', 'Gowin', 'Кристалл', 'Подключение', 'Уроки в студии']) {
+  for (const name of ['Выводы', 'RTL', 'Gowin', 'Кристалл', 'Подключение']) {
     await bar.getByRole('button', { name: 'Ещё' }).click();
     const sheet = page.getByRole('dialog', { name: 'Ещё' });
+    // The textbook has its own route, outside the studio tab list.
+    const textbook = sheet.getByRole('link', { name: 'Учебник' });
+    await expect(textbook).toBeVisible();
+    await expect(textbook).toHaveAttribute('href', /^\/learn(?:\?|$)/);
     await sheet.getByRole('tab', { name: new RegExp(`^${name}`) }).click();
     await expect(sheet).not.toBeVisible();
     await page.waitForTimeout(300);

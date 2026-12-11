@@ -129,11 +129,16 @@ const gate: BlockDef = {
     ),
   }),
   describe: (p) =>
-    tn(t('{op}{inverted}, {inputs} входа(ов)'), {
-      op: { and: t('И'), or: t('ИЛИ'), xor: t('Исключающее ИЛИ') }[p.op as string],
-      inverted: flag(p, 'invert') ? t(' с инверсией') : '',
-      inputs: String(p.inputs),
-    }),
+    tn(
+      num(p, 'inputs') <= 4
+        ? t('{op}{inverted}, {inputs} входа')
+        : t('{op}{inverted}, {inputs} входов'),
+      {
+        op: { and: t('И'), or: t('ИЛИ'), xor: t('Исключающее ИЛИ') }[p.op as string],
+        inverted: flag(p, 'invert') ? t(' с инверсией') : '',
+        inputs: String(p.inputs),
+      },
+    ),
   emit: (c) => {
     const count = num(c.p, 'inputs'),
       operator = { and: '&', or: '|', xor: '^' }[c.p.op as string]!;

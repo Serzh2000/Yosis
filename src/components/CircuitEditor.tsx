@@ -2,11 +2,11 @@ import {
   memo,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  type DragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
@@ -18,6 +18,8 @@ import {
   HelpCircle,
   PanelLeft,
   PanelRight,
+  PanelRightClose,
+  PanelRightOpen,
   LayoutTemplate,
   Maximize,
   Minus,
@@ -28,6 +30,7 @@ import {
   Scissors,
   ClipboardPaste,
   Search,
+  SquareDashedMousePointer,
   StepForward,
   Trash2,
   Undo2,
@@ -52,6 +55,7 @@ import {
 import {
   alignNodes,
   isClipboardText,
+  limitedTranslation,
   moveNodes,
   pasteSelection,
   rotateNodes,
@@ -72,8 +76,8 @@ import {
   circuitGeometry,
   docBounds,
   endpointPoint,
-  midpoint,
   pathOf,
+  routeCircuitWires,
   routeWire,
   snap,
   GRID,
@@ -81,12 +85,24 @@ import {
 } from '../lib/circuit-geometry';
 import { fullCheck, quickCheck, type ConnectCheck } from '../lib/circuit-connect';
 import { syncBoardConstraints } from '../lib/circuit-board';
-import { canvasPoint, fitCanvas, zoomCanvas, type CanvasView } from '../lib/canvas-view';
+import { canvasPoint, zoomCanvas, type CanvasView, type CanvasBounds } from '../lib/canvas-view';
+import {
+  centerOf,
+  fitCircuit,
+  fits,
+  freePosition,
+  libraryPosition,
+  nearestPin,
+  nodeBox,
+  visibleWorld,
+  wireLabelPosition,
+} from '../lib/circuit-placement';
 import { attachPinch } from '../lib/pinch';
+import { attachCircuitNavigation } from '../lib/circuit-navigation';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { CircuitSymbol, type SymbolStyle } from './CircuitSymbol';
 import { localStore, STORAGE_KEYS } from '../lib/storage';
-import { CircuitPalette, BLOCK_DRAG_TYPE } from './CircuitPalette';
+import { CircuitPalette } from './CircuitPalette';
 import { CircuitProperties } from './CircuitProperties';
 import './circuit-editor.css';
 import { bitsLabel, countLabel, t } from '../lib/i18n';
@@ -112,24 +128,29 @@ function boardNotice(sync: { assigned: string[]; problems: string[] }) {
     .join(' ');
 }
 const kindTitle = (node: CircuitNode) => blocks[node.kind].title;
+// Matches the inspector width, outer inset and gap in circuit-editor.css.
+const inspectorGutter = 270 + 10 + 8;
+const minDrawingWidth = 320;
 
 const shortcuts: [string, string][] = [
+  [t('Alt + перетаскивание'), t('Переместить без привязки к сетке')],
   [t('Перетащить от контакта'), t('Провести провод; цель подсвечивается')],
   [t('Щелчок на выход, затем на вход'), t('Соединить без перетаскивания')],
   [t('Shift + щелчок'), t('Добавить к выделению или убрать')],
-  [t('Рамка на пустом месте'), t('Выделить несколько элементов')],
+  [t('Shift + перетаскивание по фону'), t('Выделить несколько элементов')],
   ['Ctrl + A', t('Выделить всё')],
   ['Ctrl + C / X / V', t('Копировать, вырезать, вставить (в том числе в другой проект)')],
   ['Ctrl + D', t('Дублировать')],
   ['Delete', t('Удалить выделенное')],
   ['R', t('Повернуть на 90°')],
-  ['M', t('Отразить по горизонтали')],
+  ['Shift + M', t('Отразить по горизонтали')],
   [t('Стрелки'), t('Сдвинуть выделенное на шаг сетки (Shift — на 5 шагов)')],
   [t('F2 или двойной щелчок'), t('Переименовать элемент')],
   ['Ctrl + F', t('Найти элемент по имени')],
   ['F', t('Показать всю схему; Z — приблизить к выделению')],
   ['+ / −', t('Масштаб; колесо мыши — масштаб к курсору')],
-  [t('Пробел + перетаскивание, колёсико мыши или «Рука»'), t('Двигать полотно')],
+  [t('Перетаскивание по фону или WASD'), t('Двигать полотно (M тоже ведёт вправо)')],
+  [t('Пробел + мышь или средняя кнопка'), t('Двигать полотно даже за элемент')],
   ['Ctrl + Z / Ctrl + Y', t('Отменить и повторить')],
   ['Esc', t('Отменить действие или снять выделение')],
   [t('? или F1'), t('Эта подсказка')],
@@ -289,7 +310,7 @@ interface WireViewProps {
   related: boolean;
   live: 'high' | 'low' | 'unknown' | 'bus' | null;
   label: string;
-  labelAt: Point;
+  labelAt: Point | null;
   title: string;
   onPointerDown(event: ReactPointerEvent, id: string): void;
   onKeyDown(event: ReactKeyboardEvent, id: string): void;
@@ -307,21 +328,17 @@ const WireView = memo(function WireView(props: WireViewProps) {
       onKeyDown={(event) => props.onKeyDown(event, id)}
     >
       <path className="circuit-wire-hit" d={d} />
+      <path className="circuit-wire-gap" d={d} />
       <path className="circuit-wire-line" d={d} />
-      {label && (
+      {label && <title>{label}</title>}
+      {label && labelAt && (
         <g
           className="wire-label"
           transform={`translate(${labelAt.x} ${labelAt.y})`}
           aria-hidden="true"
         >
-          <rect
-            x={-label.length * 3.6 - 3}
-            y={-17}
-            width={label.length * 7.2 + 6}
-            height={15}
-            rx={3}
-          />
-          <text textAnchor="middle" y={-5}>
+          <rect x={-label.length * 4 - 3} y={-8} width={label.length * 8 + 6} height={16} rx={3} />
+          <text textAnchor="middle" y={4}>
             {label}
           </text>
         </g>
@@ -330,30 +347,60 @@ const WireView = memo(function WireView(props: WireViewProps) {
   );
 });
 
-type Gesture =
+type HistoryEntry = { content: string; selection: Selection };
+type Gesture = {
+  pointer: number;
+  owner: Element;
+  startClient: Point;
+  moved: boolean;
+  threshold: number;
+} & (
   | {
       type: 'move';
-      pointer: number;
-      start: Point;
+      id: string;
       ids: string[];
-      moved: boolean;
-      shift: boolean;
+      nodes: CircuitNode[];
+      toggle: boolean;
       wasSelected: boolean;
+      click?: () => void;
+      release?: () => void;
     }
-  | { type: 'band'; pointer: number; start: Point; additive: boolean; moved: boolean }
-  | { type: 'pan'; pointer: number; startClient: Point; origin: CanvasView }
-  | {
-      type: 'wire';
-      pointer: number;
-      from: Endpoint;
-      replace?: string;
-      startClient: Point;
-      moved: boolean;
-    };
+  | { type: 'place'; node: CircuitNode }
+  | { type: 'band'; start: Point; additive: boolean }
+  | { type: 'pan'; origin: CanvasView; clearOnClick: boolean }
+  | { type: 'wire'; from: Endpoint; replace?: string }
+);
+
+const clientPoint = (event: ReactPointerEvent) => ({ x: event.clientX, y: event.clientY });
+
+function startGesture(event: ReactPointerEvent, owner: Element = event.currentTarget) {
+  owner.setPointerCapture(event.pointerId);
+  return {
+    pointer: event.pointerId,
+    owner,
+    startClient: clientPoint(event),
+    moved: false,
+    threshold: event.pointerType === 'touch' ? 6 : 3,
+  };
+}
+
+function dragged(current: Gesture, event: ReactPointerEvent) {
+  if (
+    Math.hypot(event.clientX - current.startClient.x, event.clientY - current.startClient.y) >=
+    current.threshold
+  )
+    current.moved = true;
+  return current.moved;
+}
 
 interface MenuState {
   x: number;
   y: number;
+}
+
+interface PanelState {
+  palette: boolean;
+  inspector: 'auto' | 'open' | 'closed';
 }
 
 export function CircuitEditor({
@@ -389,18 +436,32 @@ export function CircuitEditor({
     [help, setHelp] = useState(false),
     [gallery, setGallery] = useState(false),
     [menu, setMenu] = useState<MenuState | null>(null),
-    [tool, setTool] = useState<'select' | 'hand'>('select'),
-    [panels, setPanels] = useState({ palette: !mobile, inspector: false }),
+    [tool, setTool] = useState<'pointer' | 'select' | 'hand'>('pointer'),
+    desktopPanels = useState<PanelState>({ palette: true, inspector: 'auto' }),
+    mobileSheets = useState<PanelState>({ palette: false, inspector: 'auto' }),
     [find, setFind] = useState(''),
     [rename, setRename] = useState<{ id: string; field: 'name' | 'text'; value: string } | null>(
       null,
     ),
     [view, setView] = useState<CanvasView>({ x: 40, y: 60, scale: 1 }),
     [size, setSize] = useState({ width: 0, height: 0 });
-  const [history, setHistory] = useState<{ undo: string[]; redo: string[] }>({
+  // A narrow window can show only one sheet. Keep the desktop layout for when it expands.
+  const [panels, setPanels] = mobile ? mobileSheets : desktopPanels;
+  const inspectorId = useId();
+  const inspectorOpen = panels.inspector === 'open';
+  function toggleInspector() {
+    setPanels((previous) => ({
+      palette: mobile ? false : previous.palette,
+      inspector: previous.inspector === 'open' ? 'closed' : 'open',
+    }));
+    svgRef.current?.focus({ preventScroll: true });
+  }
+  const [history, setHistory] = useState<{ undo: HistoryEntry[]; redo: HistoryEntry[] }>({
     undo: [],
     redo: [],
   });
+  const [placement, setPlacement] = useState<CircuitNode | null>(null);
+  const [active, setActive] = useState<Gesture['type'] | null>(null);
   const [moveDelta, setMoveDelta] = useState<Point | null>(null),
     [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null),
     [wireDrag, setWireDrag] = useState<{
@@ -424,18 +485,104 @@ export function CircuitEditor({
     wrapRef = useRef<HTMLDivElement>(null),
     gesture = useRef<Gesture | null>(null),
     spaceDown = useRef(false),
+    suppressClick = useRef(false),
+    menuRef = useRef<HTMLUListElement>(null),
     clipboardText = useRef(''),
-    pasteCount = useRef(0),
     findIndex = useRef(0),
     fitted = useRef(false);
 
-  // The properties card covers part of the canvas, so it opens when there is something to edit.
-  const hasSelection = selection.nodes.length + selection.wires.length > 0;
+  // Only the exposed part of the drawing is usable. Keep the SVG origin fixed when
+  // panels open, even when a pointer is down or the designer is embedded in a lesson.
+  const visibleArea = useCallback(
+    (hideSheet = false): CanvasBounds => {
+      const canvas = wrapRef.current;
+      const box = canvas?.getBoundingClientRect();
+      if (!canvas || !box) return { x: 0, y: 0, ...size };
+      const palette = canvas.parentElement
+        ?.querySelector('.circuit-palette')
+        ?.getBoundingClientRect();
+      const inspector = canvas.parentElement
+        ?.querySelector('.circuit-inspector:not([hidden])')
+        ?.getBoundingClientRect();
+      if (mobile) {
+        const sheet = hideSheet ? null : (palette ?? inspector);
+        if (sheet && sheet.width < box.width - 1) {
+          return {
+            x: palette ? palette.right - box.left : 0,
+            y: 0,
+            width: box.width - sheet.width,
+            height: box.height,
+          };
+        }
+        return { x: 0, y: 0, width: box.width, height: sheet ? sheet.top - box.top : box.height };
+      }
+      const x = palette ? palette.right - box.left + 8 : 0;
+      const end = inspector ? inspector.left - box.left - 8 : box.width;
+      return { x, y: 0, width: Math.max(1, end - x), height: Math.max(1, box.height - 26) };
+    },
+    [mobile, size],
+  );
+
+  const resetGesture = useCallback((cancelled = true) => {
+    const current = gesture.current;
+    gesture.current = null;
+    if (!current) return;
+    if (current.type === 'move') current.release?.();
+    if (cancelled && current.type === 'pan') setView(current.origin);
+    if (current.type === 'place' && (cancelled || current.moved)) suppressClick.current = true;
+    if (current.owner.hasPointerCapture(current.pointer))
+      current.owner.releasePointerCapture(current.pointer);
+    setMoveDelta(null);
+    setPlacement(null);
+    setBand(null);
+    setWireDrag(null);
+    setActive(null);
+  }, []);
   useEffect(() => {
-    // On a phone the card is a sheet over half the sheet of paper: opened by hand only.
-    if (hasSelection && !mobile)
-      setPanels((value) => (value.inspector ? value : { ...value, inspector: true }));
-  }, [hasSelection, mobile]);
+    const blur = () => {
+      spaceDown.current = false;
+      resetGesture();
+    };
+    const keyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== ' ' ||
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      )
+        return;
+      if (event.target === document.body && svgRef.current?.matches(':hover')) {
+        event.preventDefault();
+        spaceDown.current = true;
+      }
+    };
+    const keyUp = (event: KeyboardEvent) => {
+      if (event.key === ' ') spaceDown.current = false;
+    };
+    window.addEventListener('blur', blur);
+    window.addEventListener('keydown', keyDown);
+    window.addEventListener('keyup', keyUp);
+    return () => {
+      window.removeEventListener('blur', blur);
+      window.removeEventListener('keydown', keyDown);
+      window.removeEventListener('keyup', keyUp);
+    };
+  }, [resetGesture]);
+  useLayoutEffect(() => {
+    if (busy || code) resetGesture();
+  }, [busy, code, resetGesture]);
+
+  useLayoutEffect(() => {
+    const el = menuRef.current;
+    if (!el || !menu) return;
+    const area = visibleArea();
+    el.style.maxHeight = Math.max(80, area.height - 12) + 'px';
+    el.style.left =
+      Math.max(area.x + 6, Math.min(menu.x, area.x + area.width - el.offsetWidth - 6)) + 'px';
+    el.style.top =
+      Math.max(area.y + 6, Math.min(menu.y, area.y + area.height - el.offsetHeight - 6)) + 'px';
+  }, [menu, visibleArea]);
 
   useEffect(() => {
     if (!notice) return;
@@ -467,6 +614,7 @@ export function CircuitEditor({
     if (!surface) return;
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
+      if (gesture.current) return;
       const box = surface.getBoundingClientRect(),
         anchor = { x: event.clientX - box.left, y: event.clientY - box.top };
       const delta =
@@ -485,14 +633,20 @@ export function CircuitEditor({
     return attachPinch(surface, {
       getView: () => viewRef.current,
       setView,
-      onStart: () => {
-        gesture.current = null;
-        setMoveDelta(null);
-        setBand(null);
-        setWireDrag(null);
-      },
+      onStart: resetGesture,
     });
-  }, [code]);
+  }, [code, resetGesture]);
+  useEffect(() => {
+    const surface = svgRef.current;
+    if (!surface || menu || rename || help || gallery) return;
+    return attachCircuitNavigation(
+      surface,
+      () => !gesture.current,
+      (dx, dy) => {
+        setView((previous) => ({ ...previous, x: previous.x + dx, y: previous.y + dy }));
+      },
+    );
+  }, [code, menu, rename, help, gallery]);
 
   const worldPoint = useCallback(
     (clientX: number, clientY: number): Point => {
@@ -501,37 +655,73 @@ export function CircuitEditor({
     },
     [view],
   );
+  function zoomAtCenter(factor: number) {
+    const center = centerOf(visibleArea());
+    setView((previous) => zoomCanvas(previous, factor, center));
+  }
   const fitAll = useCallback(
     (ids?: Set<string>) => {
       const bounds = docBounds(doc, ids);
       if (!bounds) return setView({ x: 40, y: 60, scale: 1 });
-      const next = fitCanvas(size.width, size.height, bounds);
-      setView(
-        ids
-          ? { ...next, scale: Math.min(next.scale, 2.5) }
-          : { ...next, scale: Math.min(next.scale, 1.6) },
-      );
+      setView(fitCircuit(visibleArea(), bounds, !!ids));
     },
-    [doc, size.height, size.width],
+    [doc, visibleArea],
   );
-  useEffect(() => {
-    if (fitted.current || !doc.nodes.length || size.width < 100) return;
+  const lastSize = useRef(size);
+  useLayoutEffect(() => {
+    if (size.width < 100 || size.height < 50) return;
+    const resized =
+      lastSize.current.width !== size.width || lastSize.current.height !== size.height;
+    lastSize.current = size;
+    if (fitted.current && !resized) return;
     fitted.current = true;
-    fitAll();
-  }, [doc.nodes.length, fitAll, size.width]);
+    // Adding the first element is an edit at the cursor, not opening a document.
+    if (doc.nodes.length) fitAll();
+  }, [doc.nodes.length, fitAll, size]);
+
   const centerOn = useCallback(
     (nodeId: string) => {
       const node = nodesById.get(nodeId);
       if (!node) return;
       const geo = circuitGeometry(node);
+      const center = centerOf(visibleArea());
       setView((previous) => ({
         scale: previous.scale,
-        x: size.width / 2 - (node.x + geo.width / 2) * previous.scale,
-        y: size.height / 2 - (node.y + geo.height / 2) * previous.scale,
+        x: center.x - (node.x + geo.width / 2) * previous.scale,
+        y: center.y - (node.y + geo.height / 2) * previous.scale,
       }));
     },
-    [nodesById, size.height, size.width],
+    [nodesById, visibleArea],
   );
+
+  // Opening properties must not put the selected element (or a wire target) under the panel.
+  const hasSelection = selection.nodes.length + selection.wires.length > 0;
+  const autoInspector = useRef(false);
+  useLayoutEffect(() => {
+    if (!hasSelection) autoInspector.current = false;
+    if (!hasSelection || mobile || gesture.current || autoInspector.current) return;
+    autoInspector.current = true;
+    if (panels.inspector !== 'auto') return;
+    const bounds = docBounds(doc);
+    const area = visibleArea();
+    const right = size.width - inspectorGutter;
+    if (
+      bounds &&
+      right - area.x >= minDrawingWidth &&
+      view.x + (bounds.x + bounds.width + 18) * view.scale < right
+    )
+      setPanels((value) => ({ ...value, inspector: 'open' }));
+  }, [
+    active,
+    doc,
+    hasSelection,
+    mobile,
+    panels.inspector,
+    setPanels,
+    size.width,
+    view,
+    visibleArea,
+  ]);
 
   // ——— сохранение и история ———
   const save = useCallback(
@@ -542,7 +732,7 @@ export function CircuitEditor({
       if (content === source.content) return false;
       if (track)
         setHistory((previous) => ({
-          undo: [...previous.undo.slice(-99), source.content],
+          undo: [...previous.undo.slice(-99), { content: source.content, selection }],
           redo: [],
         }));
       const synced = syncBoardConstraints(project, doc, clean);
@@ -556,7 +746,7 @@ export function CircuitEditor({
       setMessage('');
       return true;
     },
-    [busy, doc, onChange, project, source.content, source.name],
+    [busy, doc, onChange, project, selection, source.content, source.name],
   );
   const clipboardDocument = useRef<{ doc: CircuitDocument; save: typeof save; busy: boolean }>(
     null,
@@ -584,17 +774,19 @@ export function CircuitEditor({
     (redo = false) => {
       if (busy) return;
       const stack = redo ? history.redo : history.undo,
-        content = stack.at(-1);
-      if (!content) return;
-      save(parseCircuit(content), false);
+        entry = stack.at(-1);
+      if (!entry) return;
+      const current = { content: source.content, selection };
+      save(parseCircuit(entry.content), false);
       setPending(null);
+      setSelection(entry.selection);
       setHistory(
         redo
-          ? { undo: [...history.undo, source.content], redo: history.redo.slice(0, -1) }
-          : { undo: history.undo.slice(0, -1), redo: [...history.redo, source.content] },
+          ? { undo: [...history.undo, current], redo: history.redo.slice(0, -1) }
+          : { undo: history.undo.slice(0, -1), redo: [...history.redo, current] },
       );
     },
-    [busy, history, save, source.content],
+    [busy, history, save, selection, source.content],
   );
 
   // ——— предпросмотр значений ———
@@ -671,22 +863,46 @@ export function CircuitEditor({
     () => new Map(doc.nodes.map((node) => [node.id, displayNode(node)])),
     [doc.nodes, displayNode],
   );
+  const checked = wireDrag?.check;
+  const replaceWire = wireDrag?.replace;
+  const { paths, junctions } = useMemo(() => {
+    if (!checked?.ok && !replaceWire) return routeCircuitWires(displayMap, doc.wires);
+    const wires = doc.wires.filter((wire) => wire.id !== replaceWire);
+    if (checked?.ok) wires.push({ id: 'preview', from: checked.from, to: checked.to });
+    return routeCircuitWires(displayMap, wires);
+  }, [displayMap, doc.wires, checked, replaceWire]);
   const wireViews = useMemo(() => {
     const badWires = new Set(
       problems
         .filter((issue) => issue.wire && issue.severity !== 'warning')
         .map((issue) => issue.wire!),
     );
-    const related = new Set<string>();
+    const obstacles = live
+      ? [...displayMap.values()].map((node) => {
+          const box = nodeBox(node);
+          return { x: box.x - 17, y: box.y - 24, width: box.width + 34, height: box.height + 40 };
+        })
+      : [];
+    if (live)
+      for (const route of paths.values()) {
+        for (let i = 1; i < route.length; i++) {
+          const a = route[i - 1],
+            b = route[i];
+          obstacles.push({
+            x: Math.min(a.x, b.x) - 3,
+            y: Math.min(a.y, b.y) - 3,
+            width: Math.abs(a.x - b.x) + 6,
+            height: Math.abs(a.y - b.y) + 6,
+          });
+        }
+      }
     return doc.wires.map((wire) => {
-      const a = endpointPoint(displayMap, wire.from),
-        b = endpointPoint(displayMap, wire.to);
-      if (!a || !b) return null;
-      const points = routeWire(a, b);
+      const points = paths.get(wire.id);
+      if (!points) return null;
       const sourceNode = nodesById.get(wire.from.node)!,
         width = circuitPins(sourceNode).find((pin) => pin.name === wire.from.pin)?.width ?? 1;
       let liveClass: WireViewProps['live'] = null,
-        label = width > 1 ? String(width) : '';
+        label = '';
       if (live) {
         const origin = resolveSource(doc, wire.from) ?? wire.from;
         const value =
@@ -709,32 +925,20 @@ export function CircuitEditor({
         width,
         liveClass,
         label,
-        labelAt: midpoint(points),
+        labelAt: label ? wireLabelPosition(points, label, obstacles) : null,
         bad: badWires.has(wire.id),
         ends: [points[0], points[points.length - 1]] as [Point, Point],
-        title: t('Провод {name}.{pin} → {v3}.{pin2}, {width} бит. Delete — удалить.', {
+        title: t('Провод {name}.{pin} → {v3}.{pin2}, {width}. Delete — удалить.', {
           name: sourceNode.name,
           pin: wire.from.pin,
           v3: nodesById.get(wire.to.node)?.name ?? '',
           pin2: wire.to.pin,
           width: bitsLabel(width),
         }),
-        related: related.has(wire.id),
+        related: selectedNodes.has(wire.from.node) || selectedNodes.has(wire.to.node),
       };
     });
-  }, [displayMap, doc, live, nodesById, problems]);
-  const junctions = useMemo(() => {
-    const count = new Map<string, { at: Point; n: number }>();
-    for (const wire of doc.wires) {
-      const a = endpointPoint(displayMap, wire.from);
-      if (!a) continue;
-      const key = `${wire.from.node}.${wire.from.pin}`,
-        entry = count.get(key) ?? { at: { x: a.x + a.dx * 20, y: a.y + a.dy * 20 }, n: 0 };
-      entry.n++;
-      count.set(key, entry);
-    }
-    return [...count.values()].filter((entry) => entry.n > 1).map((entry) => entry.at);
-  }, [displayMap, doc.wires]);
+  }, [paths, doc, displayMap, live, nodesById, problems, selectedNodes]);
   const nodeProblems = useMemo(() => {
     const map = new Map<string, { level: 'error' | 'warning'; pins: string[] }>();
     for (const issue of problems) {
@@ -815,7 +1019,7 @@ export function CircuitEditor({
     const session = clipboardSession.current;
     const text = serializeSelection(doc, selection.nodes);
     clipboardText.current = text;
-    pasteCount.current = 0;
+
     try {
       await navigator.clipboard?.writeText(text);
     } catch {
@@ -830,10 +1034,23 @@ export function CircuitEditor({
   function pasteText(text: string, current = { doc, save, busy }) {
     if (current.busy) return;
     guard(() => {
-      pasteCount.current++;
-      const offset = GRID * 2 * pasteCount.current;
-      const result = pasteSelection(current.doc, text, offset, offset);
-      current.save(result.doc);
+      const result = pasteSelection(current.doc, text, 0, 0);
+      // Snap the symbols themselves. The label margin is not a multiple of the grid.
+      const bounds = docBounds(result.doc, new Set(result.ids), 'symbols');
+      let next = result.doc;
+      if (bounds) {
+        const area = visibleArea(),
+          visible = visibleWorld(view, area);
+        const position = freePosition(
+          bounds,
+          current.doc.nodes.map(nodeBox),
+          visible,
+          centerOf(bounds),
+        );
+        next = moveNodes(next, result.ids, position.x - bounds.x, position.y - bounds.y);
+        revealAdded(next, result.ids);
+      }
+      current.save(next);
       setSelection({ nodes: result.ids, wires: [] });
     });
   }
@@ -844,7 +1061,6 @@ export function CircuitEditor({
       const system = await navigator.clipboard?.readText();
       if (session !== clipboardSession.current) return;
       if (system && isClipboardText(system)) {
-        if (system !== text) pasteCount.current = 0;
         text = system;
       }
     } catch {
@@ -859,48 +1075,65 @@ export function CircuitEditor({
   function duplicate() {
     if (!selection.nodes.length) return;
     clipboardText.current = serializeSelection(doc, selection.nodes);
-    pasteCount.current = 0;
+
     pasteText(clipboardText.current);
   }
   const align = (mode: AlignMode) =>
     transform((ids) => alignNodes(doc, ids, mode, (node) => circuitGeometry(node)));
 
-  function addFromLibrary(entryId: string, at?: Point) {
+  function revealAdded(next: CircuitDocument, ids: string[]) {
+    const area = visibleArea(true);
+    const added = docBounds(next, new Set(ids));
+    if (added && !fits(visibleWorld(view, area), added))
+      setView(fitCircuit(area, docBounds(next)!));
+  }
+
+  function placedNode(node: CircuitNode, event: ReactPointerEvent) {
+    const point = worldPoint(event.clientX, event.clientY);
+    const geo = circuitGeometry(node);
+    const align = (v: number) =>
+      Math.max(-10000, Math.min(10000, event.altKey ? Math.round(v) : snap(v)));
+    return { ...node, x: align(point.x - geo.width / 2), y: align(point.y - geo.height / 2) };
+  }
+
+  function insertNode(node: CircuitNode, clicked: boolean) {
+    const next = { ...doc, nodes: [...doc.nodes, node] };
+    if (!save(next)) return;
+    if (clicked) revealAdded(next, [node.id]);
+    if (mobile) setPanels({ palette: false, inspector: 'auto' });
+    setPending(null);
+    setSelection({ nodes: [node.id], wires: [] });
+    svgRef.current?.focus({ preventScroll: true });
+  }
+  function addFromLibrary(entryId: string) {
     if (busy) return;
-    if (mobile && !at) setPanels((value) => ({ ...value, palette: false }));
     guard(() => {
       const node = newLibraryNode(doc, entryId);
-      if (at) {
-        node.x = snap(at.x - circuitGeometry(node).width / 2);
-        node.y = snap(at.y - circuitGeometry(node).height / 2);
-      } else {
-        const center = canvasPoint(view, { x: size.width / 2, y: size.height / 2 });
-        node.x = snap(center.x - circuitGeometry(node).width / 2);
-        node.y = snap(center.y - circuitGeometry(node).height / 2);
-        const geo = circuitGeometry(node);
-        const clash = (x: number, y: number) =>
-          doc.nodes.some((other) => {
-            const g = circuitGeometry(other);
-            return (
-              x < other.x + g.width + 20 &&
-              x + geo.width + 20 > other.x &&
-              y < other.y + g.height + 30 &&
-              y + geo.height + 30 > other.y
-            );
-          });
-        const startY = node.y;
-        for (let attempt = 0; attempt < 400 && clash(node.x, node.y); attempt++) {
-          node.y += 40;
-          if (attempt % 8 === 7) {
-            node.y = startY;
-            node.x += geo.width + 40;
-          }
-        }
-      }
-      save({ ...doc, nodes: [...doc.nodes, node] });
-      setSelection({ nodes: [node.id], wires: [] });
+      const area = visibleArea(true);
+      // Account for the properties panel that will open on the first selection. Otherwise
+      // the second click would use a different centre and the input could land behind a gate.
+      const widthWithInspector = size.width - inspectorGutter - area.x;
+      if (
+        !mobile &&
+        !doc.nodes.length &&
+        panels.inspector === 'auto' &&
+        widthWithInspector >= minDrawingWidth
+      )
+        area.width = widthWithInspector;
+      const position = libraryPosition(node, doc.nodes, visibleWorld(view, area));
+      insertNode({ ...node, ...position }, true);
     });
   }
+  function grabFromLibrary(event: ReactPointerEvent<HTMLButtonElement>, entryId: string) {
+    if (busy || event.button !== 0 || !event.isPrimary || gesture.current) return;
+    event.currentTarget.focus({ preventScroll: true });
+    setMenu(null);
+    guard(() => {
+      const node = newLibraryNode(doc, entryId);
+      gesture.current = { ...startGesture(event), type: 'place', node };
+    });
+  }
+
   function connectEndpoints(a: Endpoint, b: Endpoint, replace?: string) {
     const check = fullCheck(doc, a, b, replace);
     if (!check.ok) {
@@ -918,43 +1151,48 @@ export function CircuitEditor({
   const api = useMemo<NodeApi>(() => ({}) as NodeApi, []);
   Object.assign(api, {
     nodePointerDown(event: ReactPointerEvent, node: CircuitNode) {
-      if (event.button !== 0 || tool === 'hand') return;
+      if (
+        event.button !== 0 ||
+        !event.isPrimary ||
+        gesture.current ||
+        tool === 'hand' ||
+        spaceDown.current
+      )
+        return;
       event.stopPropagation();
-      setMenu(null);
+      focusCanvas(event);
+      setPending(null);
       const toggle = event.shiftKey || event.ctrlKey || event.metaKey;
       const wasSelected = selectedNodes.has(node.id);
-      let ids = selection.nodes;
-      if (toggle) {
-        ids = wasSelected ? ids.filter((id) => id !== node.id) : [...ids, node.id];
-        setSelection({ nodes: ids, wires: selection.wires });
-        if (wasSelected) return;
-      } else if (!wasSelected) {
-        ids = [node.id];
-        setSelection({ nodes: ids, wires: [] });
-      }
-      if (preview.on && blocks[node.kind].port?.direction === 'input') {
-        // Кнопка платы нажимается, пока кнопка мыши удержана; обычный вход переключается щелчком.
-        if (node.kind === 'button') setInputValue(node, 1n);
-        else if (node.kind === 'clock27') stepClock(1);
-        else if (circuitPins(node)[0].width === 1) setInputValue(node, inputValue(node) ^ 1n);
-        const release = () => {
-          if (node.kind === 'button') setInputValue(node, 0n);
-          window.removeEventListener('pointerup', release);
-        };
-        window.addEventListener('pointerup', release);
-        return;
-      }
+      const ids = wasSelected
+        ? selection.nodes
+        : toggle
+          ? [...selection.nodes, node.id]
+          : [node.id];
+      if (!wasSelected) setSelection({ nodes: ids, wires: toggle ? selection.wires : [] });
       if (busy) return;
+      let click: (() => void) | undefined;
+      let release: (() => void) | undefined;
+      if (!toggle && preview.on && blocks[node.kind].port?.direction === 'input') {
+        if (node.kind === 'button') {
+          setInputValue(node, 1n);
+          release = () => setInputValue(node, 0n);
+        } else if (node.kind === 'clock27') click = () => stepClock(1);
+        else if (circuitPins(node)[0].width === 1)
+          click = () => setInputValue(node, inputValue(node) ^ 1n);
+      }
       gesture.current = {
+        ...startGesture(event),
         type: 'move',
-        pointer: event.pointerId,
-        start: worldPoint(event.clientX, event.clientY),
+        id: node.id,
         ids,
-        moved: false,
-        shift: toggle,
+        toggle,
         wasSelected,
+        click,
+        release,
+        nodes: ids.map((id) => nodesById.get(id)!),
       };
-      svgRef.current?.setPointerCapture(event.pointerId);
+      setActive('move');
     },
     nodeKeyDown(event: ReactKeyboardEvent, node: CircuitNode) {
       if (event.target !== event.currentTarget) return;
@@ -990,18 +1228,24 @@ export function CircuitEditor({
       setMenu({ x: event.clientX - (box?.left ?? 0), y: event.clientY - (box?.top ?? 0) });
     },
     pinPointerDown(event: ReactPointerEvent, node: CircuitNode, pin: string) {
-      if (event.button !== 0 || tool === 'hand') return;
+      if (
+        event.button !== 0 ||
+        !event.isPrimary ||
+        gesture.current ||
+        tool === 'hand' ||
+        spaceDown.current
+      )
+        return;
       event.stopPropagation();
-      setMenu(null);
+      focusCanvas(event);
       if (busy) return;
-      gesture.current = {
-        type: 'wire',
-        pointer: event.pointerId,
-        from: { node: node.id, pin },
-        startClient: { x: event.clientX, y: event.clientY },
-        moved: false,
+      // Invisible hit areas of adjacent terminals may overlap on a touch screen.
+      const at = worldPoint(event.clientX, event.clientY);
+      const from = nearestPin([node], at, view.scale, event.pointerType === 'touch') ?? {
+        node: node.id,
+        pin,
       };
-      svgRef.current?.setPointerCapture(event.pointerId);
+      gesture.current = { ...startGesture(event), type: 'wire', from };
     },
     pinKeyDown(event: ReactKeyboardEvent, node: CircuitNode, pin: string) {
       if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -1023,11 +1267,19 @@ export function CircuitEditor({
   const wireApi = useMemo(
     () => ({
       pointerDown(event: ReactPointerEvent, id: string) {
-        if (event.button !== 0) return;
+        if (
+          event.button !== 0 ||
+          !event.isPrimary ||
+          gesture.current ||
+          tool === 'hand' ||
+          spaceDown.current
+        )
+          return;
         event.stopPropagation();
-        setMenu(null);
+        focusCanvas(event);
+        setPending(null);
         setSelection((previous) =>
-          event.shiftKey
+          event.shiftKey || event.metaKey || event.ctrlKey
             ? {
                 nodes: previous.nodes,
                 wires: previous.wires.includes(id)
@@ -1038,22 +1290,30 @@ export function CircuitEditor({
         );
       },
       endPointerDown(event: ReactPointerEvent, token: string) {
-        if (event.button !== 0 || busy) return;
+        if (
+          event.button !== 0 ||
+          busy ||
+          !event.isPrimary ||
+          gesture.current ||
+          tool === 'hand' ||
+          spaceDown.current
+        )
+          return;
         event.stopPropagation();
         const [id, index] = token.split(':'),
           wire = doc.wires.find((value) => value.id === id);
         if (!wire) return;
         // Тянем конец провода: второй конец остаётся на месте, первый можно перенести на другой контакт.
         const keep = index === '0' ? wire.to : wire.from;
+        focusCanvas(event);
+        setPending(null);
+        // The old handles disappear during rewiring. Keep capture on the persistent surface.
         gesture.current = {
+          ...startGesture(event, svgRef.current!),
           type: 'wire',
-          pointer: event.pointerId,
           from: keep,
           replace: id,
-          startClient: { x: event.clientX, y: event.clientY },
-          moved: false,
         };
-        svgRef.current?.setPointerCapture(event.pointerId);
       },
       keyDown(event: ReactKeyboardEvent, id: string) {
         if (event.target !== event.currentTarget) return;
@@ -1063,134 +1323,198 @@ export function CircuitEditor({
         }
       },
     }),
-    [busy, doc.wires],
+    [busy, doc.wires, tool],
   );
 
-  function onBackgroundDown(event: ReactPointerEvent<SVGSVGElement>) {
-    setMenu(null);
+  function focusCanvas(event: ReactPointerEvent) {
+    event.preventDefault();
     svgRef.current?.focus({ preventScroll: true });
-    if (event.button === 2) return;
-    const pan = event.button === 1 || tool === 'hand' || spaceDown.current;
-    if (pan) {
-      gesture.current = {
-        type: 'pan',
-        pointer: event.pointerId,
-        startClient: { x: event.clientX, y: event.clientY },
-        origin: view,
-      };
-    } else if (event.button === 0) {
-      const start = worldPoint(event.clientX, event.clientY);
-      gesture.current = {
-        type: 'band',
-        pointer: event.pointerId,
-        start,
-        additive: event.shiftKey || event.ctrlKey || event.metaKey,
-        moved: false,
-      };
-    } else return;
-    svgRef.current?.setPointerCapture(event.pointerId);
+    setMenu(null);
   }
-  function onMove(event: ReactPointerEvent<SVGSVGElement>) {
+
+  function onBackgroundDown(event: ReactPointerEvent<SVGSVGElement>) {
+    if (event.button > 1 || !event.isPrimary || gesture.current) return;
+    focusCanvas(event);
+    const forcePan = event.button === 1 || tool === 'hand' || spaceDown.current;
+    const additive = event.shiftKey || event.ctrlKey || event.metaKey;
+    if (forcePan || (tool === 'pointer' && !additive)) {
+      gesture.current = {
+        ...startGesture(event),
+        type: 'pan',
+        origin: view,
+        clearOnClick: !forcePan,
+      };
+      setActive('pan');
+      return;
+    }
+    gesture.current = {
+      ...startGesture(event),
+      type: 'band',
+      start: worldPoint(event.clientX, event.clientY),
+      additive,
+    };
+  }
+
+  function overCanvas(event: ReactPointerEvent) {
+    const svg = svgRef.current;
+    if (!svg) return false;
+    const target = document.elementFromPoint(event.clientX, event.clientY);
+    return (
+      !!target &&
+      (svg.contains(target) || !!wrapRef.current?.querySelector('.circuit-empty')?.contains(target))
+    );
+  }
+
+  function moveBy(
+    current: Extract<Gesture, { type: 'move' }>,
+    event: ReactPointerEvent,
+    drop = false,
+  ) {
+    const axis = (pixels: number) => {
+      const delta = pixels / view.scale;
+      return !drop ? delta : event.altKey ? Math.round(delta) : snap(delta);
+    };
+    return limitedTranslation(
+      current.nodes,
+      axis(event.clientX - current.startClient.x),
+      axis(event.clientY - current.startClient.y),
+    );
+  }
+
+  function wireAt(current: Extract<Gesture, { type: 'wire' }>, event: ReactPointerEvent) {
+    const at = worldPoint(event.clientX, event.clientY);
+    const hover = overCanvas(event)
+      ? nearestPin(doc.nodes, at, view.scale, event.pointerType === 'touch')
+      : null;
+    return { at, hover, from: current.from, replace: current.replace };
+  }
+  function panTo(current: Extract<Gesture, { type: 'pan' }>, event: ReactPointerEvent) {
+    setView({
+      ...current.origin,
+      x: current.origin.x + event.clientX - current.startClient.x,
+      y: current.origin.y + event.clientY - current.startClient.y,
+    });
+  }
+  function onMove(event: ReactPointerEvent) {
     const current = gesture.current;
-    if (!current || current.pointer !== event.pointerId) return;
-    if (current.type === 'pan') {
-      setView({
-        ...current.origin,
-        x: current.origin.x + event.clientX - current.startClient.x,
-        y: current.origin.y + event.clientY - current.startClient.y,
-      });
-    } else if (current.type === 'move') {
-      const point = worldPoint(event.clientX, event.clientY),
-        dx = snap(point.x - current.start.x),
-        dy = snap(point.y - current.start.y);
-      if (!current.moved && Math.abs(dx) + Math.abs(dy) < GRID) return;
-      current.moved = true;
-      setMoveDelta((previous) =>
-        previous && previous.x === dx && previous.y === dy ? previous : { x: dx, y: dy },
-      );
-    } else if (current.type === 'band') {
-      const point = worldPoint(event.clientX, event.clientY);
-      if (Math.abs(point.x - current.start.x) + Math.abs(point.y - current.start.y) > 4)
-        current.moved = true;
-      if (current.moved)
-        setBand({ x0: current.start.x, y0: current.start.y, x1: point.x, y1: point.y });
-    } else if (current.type === 'wire') {
-      const distance =
-        Math.abs(event.clientX - current.startClient.x) +
-        Math.abs(event.clientY - current.startClient.y);
-      if (distance > 5) current.moved = true;
-      if (!current.moved) return;
-      const point = worldPoint(event.clientX, event.clientY);
-      const under = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-pin]');
-      const key = under?.getAttribute('data-pin') ?? null;
-      let hover: Endpoint | null = null,
-        check: ConnectCheck | null = null;
-      if (key) {
-        const [node, pin] = key.split('.');
-        hover = { node, pin };
-        check = fullCheck(doc, current.from, hover, current.replace);
+    if (!current || current.pointer !== event.pointerId || !dragged(current, event)) return;
+    setActive(current.type);
+    switch (current.type) {
+      case 'place':
+        setPlacement(overCanvas(event) ? placedNode(current.node, event) : null);
+        break;
+      case 'pan':
+        panTo(current, event);
+        break;
+      case 'move':
+        setMoveDelta(moveBy(current, event));
+        break;
+      case 'band': {
+        const at = worldPoint(event.clientX, event.clientY);
+        setBand({ x0: current.start.x, y0: current.start.y, x1: at.x, y1: at.y });
+        break;
       }
-      setWireDrag({ from: current.from, at: point, hover, check, replace: current.replace });
+      case 'wire': {
+        const next = wireAt(current, event);
+        const hover = next.hover;
+        const check = hover
+          ? wireDrag?.hover?.node === hover.node && wireDrag.hover.pin === hover.pin
+            ? wireDrag.check
+            : fullCheck(doc, current.from, hover, current.replace)
+          : null;
+        setWireDrag({ ...next, check });
+        break;
+      }
     }
   }
-  function finish(event: ReactPointerEvent<SVGSVGElement>, cancelled = false) {
+
+  function finish(event: ReactPointerEvent, cancelled = false) {
     const current = gesture.current;
     if (!current || current.pointer !== event.pointerId) return;
-    gesture.current = null;
-    if (svgRef.current?.hasPointerCapture(event.pointerId))
-      svgRef.current.releasePointerCapture(event.pointerId);
-    if (current.type === 'move') {
-      const delta = moveDelta;
-      setMoveDelta(null);
-      if (cancelled) return;
-      if (current.moved && delta && (delta.x || delta.y))
-        save(moveNodes(doc, current.ids, delta.x, delta.y));
-      else if (!current.moved && !current.shift && current.wasSelected && current.ids.length > 1)
-        setSelection({ nodes: [current.ids.find((id) => id) ?? ''].filter(Boolean), wires: [] });
-    } else if (current.type === 'band') {
-      const rect = band;
-      setBand(null);
-      if (cancelled) return;
-      if (!current.moved || !rect) {
-        if (!current.additive) setSelection(noSelection);
+    if (cancelled) return resetGesture();
+    // A final move can be coalesced or still waiting for a render. Pointerup is authoritative.
+    const moved = dragged(current, event);
+    resetGesture(false);
+    switch (current.type) {
+      case 'place':
+        if (moved && overCanvas(event))
+          guard(() => insertNode(placedNode(current.node, event), false));
+        break;
+      case 'pan':
+        if (moved) panTo(current, event);
+        else if (current.clearOnClick) {
+          setSelection(noSelection);
+          setPending(null);
+          setMessage('');
+        }
+        break;
+      case 'move': {
+        const { ids, id, toggle, wasSelected } = current;
+        if (moved) {
+          if (!overCanvas(event)) return;
+          const delta = moveBy(current, event, true);
+          if (delta.x || delta.y) guard(() => save(moveNodes(doc, ids, delta.x, delta.y)));
+        } else if (current.click) current.click();
+        else if (toggle && wasSelected) {
+          setSelection({ ...selection, nodes: ids.filter((value) => value !== id) });
+        } else if (!toggle && wasSelected) setSelection({ nodes: [id], wires: [] });
+        break;
+      }
+      case 'band': {
+        if (!moved) {
+          if (!current.additive) setSelection(noSelection);
+          setPending(null);
+          setMessage('');
+          return;
+        }
+        const end = worldPoint(event.clientX, event.clientY);
+        const x0 = Math.min(current.start.x, end.x),
+          x1 = Math.max(current.start.x, end.x);
+        const y0 = Math.min(current.start.y, end.y),
+          y1 = Math.max(current.start.y, end.y);
+        const inside = doc.nodes
+          .filter((node) => {
+            const geo = circuitGeometry(node);
+            return (
+              node.x < x1 && node.x + geo.width > x0 && node.y < y1 && node.y + geo.height > y0
+            );
+          })
+          .map((node) => node.id);
         setPending(null);
-        return;
+        setSelection((previous) => ({
+          nodes: current.additive ? [...new Set([...previous.nodes, ...inside])] : inside,
+          wires: current.additive ? previous.wires : [],
+        }));
+        break;
       }
-      const x0 = Math.min(rect.x0, rect.x1),
-        x1 = Math.max(rect.x0, rect.x1),
-        y0 = Math.min(rect.y0, rect.y1),
-        y1 = Math.max(rect.y0, rect.y1);
-      const inside = doc.nodes
-        .filter((node) => {
-          const geo = circuitGeometry(node);
-          return node.x < x1 && node.x + geo.width > x0 && node.y < y1 && node.y + geo.height > y0;
-        })
-        .map((node) => node.id);
-      setSelection((previous) => ({
-        nodes: current.additive ? [...new Set([...previous.nodes, ...inside])] : inside,
-        wires: [],
-      }));
-    } else if (current.type === 'wire') {
-      const drag = wireDrag;
-      setWireDrag(null);
-      if (cancelled) return;
-      if (!current.moved) {
-        if (current.replace) return;
-        clickPin(current.from);
-        return;
+      case 'wire': {
+        if (!moved) {
+          if (!current.replace) clickPin(current.from);
+          return;
+        }
+        const { hover } = wireAt(current, event);
+        if (!hover || (hover.node === current.from.node && hover.pin === current.from.pin)) return;
+        if (connectEndpoints(current.from, hover, current.replace)) setPending(null);
       }
-      if (drag?.hover && drag.check?.ok) {
-        if (connectEndpoints(current.from, drag.hover, current.replace)) setPending(null);
-      } else if (drag?.hover && drag.check && !drag.check.ok) setMessage(drag.check.reason);
     }
   }
 
   function onKeyDown(event: ReactKeyboardEvent) {
     const target = event.target as Element;
-    if (target.closest('input,select,textarea')) return;
+    if (target.closest('input,select,textarea,[contenteditable]') || event.nativeEvent.isComposing)
+      return;
     const mod = event.ctrlKey || event.metaKey,
-      key = event.key.toLowerCase();
-    if (event.key === ' ') spaceDown.current = true;
+      key = /^Key[A-Z]$/.test(event.code)
+        ? event.code.slice(3).toLowerCase()
+        : event.key.toLowerCase();
+    if (event.key === ' ' && svgRef.current?.contains(target)) {
+      event.preventDefault();
+      spaceDown.current = true;
+    }
+    if (gesture.current && event.key !== 'Escape') {
+      if (event.key !== 'Alt' && event.key !== 'Shift') event.preventDefault();
+      return;
+    }
     if (mod && key === 'z') {
       event.preventDefault();
       undo(event.shiftKey);
@@ -1211,51 +1535,32 @@ export function CircuitEditor({
       event.preventDefault();
       if (selection.nodes.length || selection.wires.length) deleteSelection();
     } else if (key === 'r') transform((ids) => rotateNodes(doc, ids));
-    else if (key === 'm') transform((ids) => rotateNodes(doc, ids, true));
+    else if (key === 'm' && event.shiftKey && !event.repeat)
+      transform((ids) => rotateNodes(doc, ids, true));
     else if (key === 'f') fitAll();
     else if (key === 'z') fitAll(selectedNodes.size ? selectedNodes : undefined);
     else if (event.key === 'F2' && single) api.nodeDoubleClick(single);
-    else if (event.key === '+' || event.key === '=')
-      setView((v) => zoomCanvas(v, 1.25, { x: size.width / 2, y: size.height / 2 }));
-    else if (event.key === '-')
-      setView((v) => zoomCanvas(v, 1 / 1.25, { x: size.width / 2, y: size.height / 2 }));
+    else if (event.key === '+' || event.key === '=') zoomAtCenter(1.25);
+    else if (event.key === '-') zoomAtCenter(1 / 1.25);
     else if (event.key === '?' || event.key === 'F1') {
       event.preventDefault();
       setHelp(true);
     } else if (event.key === 'Escape') {
       if (gesture.current) {
-        gesture.current = null;
-        setMoveDelta(null);
-        setBand(null);
-        setWireDrag(null);
+        resetGesture();
       } else if (menu || help || gallery) {
         setMenu(null);
         setHelp(false);
         setGallery(false);
       } else if (pending) setPending(null);
+      else if (tool !== 'pointer') setTool('pointer');
       else setSelection(noSelection);
       setMessage('');
     } else if (
       event.key.startsWith('Arrow') &&
       selection.nodes.length &&
-      target === event.currentTarget.querySelector('svg')
-    ) {
-      event.preventDefault();
-      const step = GRID * (event.shiftKey ? 5 : 1);
-      transform((ids) =>
-        moveNodes(
-          doc,
-          ids,
-          event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0,
-          event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0,
-        ),
-      );
-    } else if (
-      event.key.startsWith('Arrow') &&
-      selection.nodes.length &&
-      (target as HTMLElement).getAttribute('role') === 'button' &&
-      target.closest('[data-node]') &&
-      !target.closest('[data-pin]')
+      (target === svgRef.current ||
+        (target.closest('[data-node]') && !target.closest('[data-pin]')))
     ) {
       event.preventDefault();
       const step = GRID * (event.shiftKey ? 5 : 1);
@@ -1300,12 +1605,6 @@ export function CircuitEditor({
       if (wire) centerOn(wire.to.node);
     }
   }
-  function onDrop(event: DragEvent) {
-    const id = event.dataTransfer.getData(BLOCK_DRAG_TYPE);
-    if (!id) return;
-    event.preventDefault();
-    addFromLibrary(id, worldPoint(event.clientX, event.clientY));
-  }
   function commitRename() {
     if (!rename) return;
     const node = nodesById.get(rename.id);
@@ -1349,7 +1648,7 @@ export function CircuitEditor({
             'Предпросмотр: нажимайте входы и кнопки, шагайте тактом. Это быстрая проверка; точное моделирование — на вкладках «Диаграммы» и «Виртуальная».',
           )
         : t(
-            'Перетащите элемент из библиотеки. Протяните провод от контакта к контакту. Подсказки — клавиша «?».',
+            'Нажмите на элемент в библиотеке или перетащите его на полотно. Для соединения потяните от контакта к контакту.',
           );
 
   const toolbarButton = (
@@ -1376,8 +1675,20 @@ export function CircuitEditor({
     <section
       className="circuit-workspace"
       onKeyDown={onKeyDown}
-      onKeyUp={(event) => {
-        if (event.key === ' ') spaceDown.current = false;
+      data-gesture={active ?? undefined}
+      onPointerDownCapture={() => {
+        suppressClick.current = false;
+      }}
+      onPointerMove={onMove}
+      onPointerUp={(event) => finish(event)}
+      onPointerCancel={(event) => finish(event, true)}
+      onLostPointerCapture={(event) => finish(event, true)}
+      onClickCapture={(event) => {
+        if (suppressClick.current && event.detail !== 0) {
+          event.preventDefault();
+          event.stopPropagation();
+          suppressClick.current = false;
+        }
       }}
       onCopy={(event) => {
         if ((event.target as Element).closest('input,textarea') || !selection.nodes.length) return;
@@ -1385,7 +1696,6 @@ export function CircuitEditor({
         const text = serializeSelection(doc, selection.nodes);
         event.clipboardData.setData('text/plain', text);
         clipboardText.current = text;
-        pasteCount.current = 0;
       }}
       onCut={(event) => {
         if ((event.target as Element).closest('input,textarea') || !selection.nodes.length) return;
@@ -1393,7 +1703,7 @@ export function CircuitEditor({
         const text = serializeSelection(doc, selection.nodes);
         event.clipboardData.setData('text/plain', text);
         clipboardText.current = text;
-        pasteCount.current = 0;
+
         deleteSelection();
       }}
       onPaste={(event) => {
@@ -1401,7 +1711,6 @@ export function CircuitEditor({
         const text = event.clipboardData.getData('text/plain');
         event.preventDefault();
         if (text && isClipboardText(text)) {
-          if (text !== clipboardText.current) pasteCount.current = 0;
           clipboardText.current = text;
           pasteText(text);
         } else if (clipboardText.current) pasteText(clipboardText.current);
@@ -1447,7 +1756,7 @@ export function CircuitEditor({
           !selection.nodes.length || busy,
         )}
         {toolbarButton(
-          t('Отразить (M)'),
+          t('Отразить (Shift+M)'),
           <FlipHorizontal2 size={16} />,
           () => transform((ids) => rotateNodes(doc, ids, true)),
           !selection.nodes.length || busy,
@@ -1481,19 +1790,24 @@ export function CircuitEditor({
           />
         </form>
         {toolbarButton(
+          t('Выделить рамкой (Shift + мышь)'),
+          <SquareDashedMousePointer size={16} />,
+          () => setTool(tool === 'select' ? 'pointer' : 'select'),
+          false,
+          tool === 'select',
+        )}
+        {toolbarButton(
           t('Рука: двигать полотно'),
           <Hand size={16} />,
-          () => setTool(tool === 'hand' ? 'select' : 'hand'),
+          () => setTool(tool === 'hand' ? 'pointer' : 'hand'),
           false,
           tool === 'hand',
         )}
         {toolbarButton(t('Уменьшить масштаб (−)'), <Minus size={16} />, () =>
-          setView((v) => zoomCanvas(v, 1 / 1.25, { x: size.width / 2, y: size.height / 2 })),
+          zoomAtCenter(1 / 1.25),
         )}
         <output aria-label={t('Текущий масштаб')}>{Math.round(view.scale * 100)}%</output>
-        {toolbarButton(t('Увеличить масштаб (+)'), <Plus size={16} />, () =>
-          setView((v) => zoomCanvas(v, 1.25, { x: size.width / 2, y: size.height / 2 })),
-        )}
+        {toolbarButton(t('Увеличить масштаб (+)'), <Plus size={16} />, () => zoomAtCenter(1.25))}
         {toolbarButton(t('Показать всю схему (F)'), <Maximize size={16} />, () => fitAll())}
         <span className="toolbar-sep" aria-hidden="true" />
         <div
@@ -1564,16 +1878,21 @@ export function CircuitEditor({
         {toolbarButton(
           t('Библиотека элементов'),
           <PanelLeft size={16} />,
-          () => setPanels((value) => ({ ...value, palette: !value.palette })),
+          () =>
+            setPanels((value) => ({
+              ...value,
+              palette: !value.palette,
+              inspector: mobile && value.inspector === 'open' ? 'closed' : value.inspector,
+            })),
           false,
           panels.palette,
         )}
         {toolbarButton(
           t('Свойства и проблемы'),
           <PanelRight size={16} />,
-          () => setPanels((value) => ({ ...value, inspector: !value.inspector })),
+          toggleInspector,
           false,
-          panels.inspector,
+          inspectorOpen,
         )}
         {toolbarButton(t('Горячие клавиши (?)'), <HelpCircle size={16} />, () => setHelp(true))}
       </header>
@@ -1584,14 +1903,6 @@ export function CircuitEditor({
           {countLabel(doc.wires.length, ['провод', 'провода', 'проводов'])}
         </small>
       </div>
-      {(message || parsed.error || previewError || notice) && (
-        <p
-          className={message || parsed.error || previewError ? 'circuit-error' : 'circuit-notice'}
-          role={message || parsed.error || previewError ? 'alert' : 'status'}
-        >
-          {message || parsed.error || previewError || notice}
-        </p>
-      )}
       {code ? (
         <pre className="circuit-code" aria-label={t('Verilog из схемы')}>
           {generated && !errors.length
@@ -1602,30 +1913,33 @@ export function CircuitEditor({
         </pre>
       ) : (
         <div
-          className={`circuit-columns ${panels.palette ? '' : 'no-palette'} ${panels.inspector ? '' : 'no-inspector'}`}
+          className={`circuit-columns ${panels.palette ? '' : 'no-palette'} ${inspectorOpen ? '' : 'no-inspector'}`}
         >
-          {panels.palette && <CircuitPalette disabled={busy} onAdd={(id) => addFromLibrary(id)} />}
-          <div
-            className={`circuit-canvas ${tool === 'hand' ? 'hand' : ''}`}
-            ref={wrapRef}
-            onDragOver={(event) => {
-              if (event.dataTransfer.types.includes(BLOCK_DRAG_TYPE)) {
-                event.preventDefault();
-                event.dataTransfer.dropEffect = 'copy';
-              }
-            }}
-            onDrop={onDrop}
-          >
+          {panels.palette && (
+            <CircuitPalette
+              disabled={busy}
+              onAdd={addFromLibrary}
+              onGrab={grabFromLibrary}
+              dragging={active === 'place'}
+            />
+          )}
+          <div className={`circuit-canvas ${tool}`} ref={wrapRef}>
+            {(message || parsed.error || previewError || notice) && (
+              <p
+                className={
+                  message || parsed.error || previewError ? 'circuit-error' : 'circuit-notice'
+                }
+                role={message || parsed.error || previewError ? 'alert' : 'status'}
+              >
+                {message || parsed.error || previewError || notice}
+              </p>
+            )}
             <svg
               ref={svgRef}
-              viewBox={`0 0 ${Math.max(size.width, 1)} ${Math.max(size.height, 1)}`}
               role="group"
               aria-label={t('Конструктор логической схемы')}
               tabIndex={0}
               onPointerDown={onBackgroundDown}
-              onPointerMove={onMove}
-              onPointerUp={(event) => finish(event)}
-              onPointerCancel={(event) => finish(event, true)}
               onContextMenu={(event) => {
                 event.preventDefault();
                 const box = wrapRef.current?.getBoundingClientRect();
@@ -1670,16 +1984,15 @@ export function CircuitEditor({
                     ),
                 )}
                 {junctions.map((point, index) => (
-                  <circle key={index} className="junction" cx={point.x} cy={point.y} r={4.5} />
+                  <circle key={index} className="junction" cx={point.x} cy={point.y} r={3.5} />
                 ))}
                 {doc.nodes.map((node) => {
                   const shown = displayMap.get(node.id)!,
                     problem = nodeProblems.get(node.id);
-                  const pins = circuitPins(node);
                   const liveNode =
                     live &&
                     Object.fromEntries(
-                      pins.map((pin) => [
+                      circuitPins(node).map((pin) => [
                         pin.name,
                         pin.direction === 'input'
                           ? (() => {
@@ -1726,18 +2039,41 @@ export function CircuitEditor({
                       ))
                     : null,
                 )}
+                {placement && (
+                  <g
+                    className="circuit-placement"
+                    transform={`translate(${placement.x} ${placement.y})`}
+                  >
+                    <CircuitSymbol node={placement} style={symbolStyle} />
+                    {circuitGeometry(placement).pins.map((pin) => (
+                      <circle
+                        key={pin.name}
+                        className="cs-pin-preview"
+                        cx={pin.x}
+                        cy={pin.y}
+                        r={4}
+                      />
+                    ))}
+                  </g>
+                )}
                 {wireDrag &&
                   (() => {
                     const from = endpointPoint(displayMap, wireDrag.from);
                     if (!from) return null;
                     const to = wireDrag.hover ? endpointPoint(displayMap, wireDrag.hover) : null;
-                    const points = to
-                      ? routeWire(from, to)
-                      : [
-                          { x: from.x, y: from.y },
-                          { x: from.x + from.dx * 20, y: from.y + from.dy * 20 },
-                          wireDrag.at,
-                        ];
+                    const lead = { x: from.x + from.dx * 20, y: from.y + from.dy * 20 };
+                    const points =
+                      paths.get('preview') ??
+                      (to
+                        ? routeWire(from, to)
+                        : [
+                            from,
+                            lead,
+                            from.dx
+                              ? { x: lead.x, y: wireDrag.at.y }
+                              : { x: wireDrag.at.x, y: lead.y },
+                            wireDrag.at,
+                          ]);
                     return (
                       <path
                         className={`wire-ghost ${wireDrag.check && !wireDrag.check.ok ? 'bad' : ''}`}
@@ -1756,7 +2092,7 @@ export function CircuitEditor({
                 )}
               </g>
             </svg>
-            {!doc.nodes.length && (
+            {!doc.nodes.length && !placement && (
               <div className="circuit-empty">
                 <p>
                   {t(
@@ -1806,7 +2142,12 @@ export function CircuitEditor({
               </div>
             )}
             {menu && (
-              <ul className="circuit-menu" role="menu" style={{ left: menu.x, top: menu.y }}>
+              <ul
+                ref={menuRef}
+                className="circuit-menu"
+                role="menu"
+                style={{ left: menu.x, top: menu.y }}
+              >
                 {[
                   [t('Копировать'), () => void copy(), !selection.nodes.length],
                   [t('Вырезать'), () => void copy(true), !selection.nodes.length],
@@ -1818,7 +2159,7 @@ export function CircuitEditor({
                     !selection.nodes.length,
                   ],
                   [
-                    t('Отразить (M)'),
+                    t('Отразить (Shift+M)'),
                     () => transform((ids) => rotateNodes(doc, ids, true)),
                     !selection.nodes.length,
                   ],
@@ -1852,17 +2193,52 @@ export function CircuitEditor({
               </ul>
             )}
             <span className="canvas-hint">
-              {t(
-                '{nodes} · {wires} · рамка — выделение · колесо — масштаб · пробел + мышь — сдвиг',
-                {
-                  nodes: countLabel(doc.nodes.length, ['элемент', 'элемента', 'элементов']),
-                  wires: countLabel(doc.wires.length, ['провод', 'провода', 'проводов']),
-                },
-              )}
+              {active === 'place' || moveDelta
+                ? t('Отпустите для установки · Alt — без сетки · Esc — отмена')
+                : wireDrag || pending || preview.on
+                  ? status
+                  : tool === 'select'
+                    ? t('Потяните за фон для выделения рамкой · Esc — выйти')
+                    : t(
+                        'Тяните за фон или нажимайте WASD · Колесо — масштаб · Shift + мышь — рамка',
+                      )}
             </span>
           </div>
-          {panels.inspector && (
-            <aside className="circuit-inspector" aria-label={t('Свойства и проверка схемы')}>
+          {panels.inspector === 'closed' && !(mobile && panels.palette) && (
+            <button
+              type="button"
+              className="icon-button inspector-restore"
+              aria-label={t('Развернуть свойства')}
+              title={t('Развернуть свойства')}
+              aria-controls={inspectorId}
+              aria-expanded={false}
+              onClick={toggleInspector}
+            >
+              <PanelRightOpen size={17} />
+            </button>
+          )}
+          {/* Keep the form mounted while folded so a draft and scroll position survive. */}
+          {panels.inspector !== 'auto' && (
+            <aside
+              id={inspectorId}
+              className="circuit-inspector"
+              hidden={!inspectorOpen}
+              aria-label={t('Свойства и проверка схемы')}
+            >
+              <header className="inspector-heading">
+                <strong>{single ? kindTitle(single) : t('Свойства и проблемы')}</strong>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={t('Свернуть свойства')}
+                  title={t('Свернуть свойства')}
+                  aria-expanded={true}
+                  aria-controls={inspectorId}
+                  onClick={toggleInspector}
+                >
+                  <PanelRightClose size={17} />
+                </button>
+              </header>
               {preview.on && (
                 <section className="preview-panel" aria-label={t('Предпросмотр значений')}>
                   <h3>{t('Предпросмотр')}</h3>
@@ -2097,6 +2473,7 @@ export function CircuitEditor({
                       guard(() => {
                         save(example.build());
                         setSelection(noSelection);
+                        setPending(null);
                         fitted.current = false;
                       });
                       setGallery(false);

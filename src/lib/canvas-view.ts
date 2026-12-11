@@ -10,11 +10,17 @@ export interface CanvasBounds {
   width: number;
   height: number;
 }
-export function fitCanvas(width: number, height: number, bounds?: CanvasBounds): CanvasView {
+export function fitCanvas(
+  width: number,
+  height: number,
+  bounds?: CanvasBounds,
+  maxScale = 5,
+  minScale = 0.35,
+): CanvasView {
   if (!bounds) return initialCanvasView;
   const scale = Math.max(
-    0.35,
-    Math.min(5, width / (bounds.width + 96), height / (bounds.height + 96)),
+    minScale,
+    Math.min(maxScale, width / (bounds.width + 96), height / (bounds.height + 96)),
   );
   return {
     scale,
@@ -27,7 +33,7 @@ export function zoomCanvas(
   factor: number,
   anchor: { x: number; y: number },
 ): CanvasView {
-  const scale = Math.max(0.35, Math.min(5, view.scale * factor));
+  const scale = Math.max(Math.min(0.35, view.scale), Math.min(5, view.scale * factor));
   const ratio = scale / view.scale;
   return {
     scale,

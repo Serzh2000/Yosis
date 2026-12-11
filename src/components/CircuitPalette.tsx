@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { useMemo, useState, type PointerEvent } from 'react';
+import { GripVertical, Search } from 'lucide-react';
 import {
   categories,
   emptyCircuit,
@@ -11,8 +11,6 @@ import { circuitGeometry } from '../lib/circuit-geometry';
 import { CircuitSymbol } from './CircuitSymbol';
 import { EntrySketch } from './EntrySketch';
 import { t } from '../lib/i18n';
-
-export const BLOCK_DRAG_TYPE = 'application/x-yosis-block';
 
 export function SymbolPreview({ entry }: { entry: LibraryEntry }) {
   const node = useMemo(() => {
@@ -39,9 +37,13 @@ export function SymbolPreview({ entry }: { entry: LibraryEntry }) {
 export function CircuitPalette({
   disabled,
   onAdd,
+  onGrab,
+  dragging,
 }: {
   disabled: boolean;
   onAdd: (entryId: string) => void;
+  onGrab: (event: PointerEvent<HTMLButtonElement>, entryId: string) => void;
+  dragging: boolean;
 }) {
   const [query, setQuery] = useState(''),
     [hover, setHover] = useState<LibraryEntry | null>(null);
@@ -65,7 +67,10 @@ export function CircuitPalette({
           aria-label={t('Поиск элемента')}
           placeholder={t('Найти: счётчик, И, кнопка…')}
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            setHover(null);
+            setQuery(event.target.value);
+          }}
         />
       </label>
       <div className="palette-scroll">
@@ -85,22 +90,43 @@ export function CircuitPalette({
                   <li key={entry.id}>
                     <button
                       type="button"
-                      draggable={!disabled}
+                      draggable={false}
                       disabled={disabled}
                       aria-describedby={hover?.id === entry.id ? 'palette-card' : undefined}
-                      onMouseEnter={() => setHover(entry)}
-                      onFocus={() => setHover(entry)}
+                      onMouseEnter={() => !dragging && setHover(entry)}
+                      onPointerMove={(event) => {
+                        // Filtering can replace the row under a stationary cursor without a new enter.
+                        if (
+                          !dragging &&
+                          !event.buttons &&
+                          event.pointerType !== 'touch' &&
+                          hover !== entry
+                        )
+                          setHover(entry);
+                      }}
+                      onFocus={(event) => event.target.matches(':focus-visible') && setHover(entry)}
                       onMouseLeave={() =>
                         setHover((value) => (value?.id === entry.id ? null : value))
                       }
                       onBlur={() => setHover((value) => (value?.id === entry.id ? null : value))}
-                      onDragStart={(event) => {
-                        event.dataTransfer.setData(BLOCK_DRAG_TYPE, entry.id);
-                        event.dataTransfer.setData('text/plain', entry.title);
-                        event.dataTransfer.effectAllowed = 'copy';
+                      onPointerDown={(event) => {
+                        setHover(null);
+                        // Touching the label still scrolls the list. Only the grip takes over a swipe.
+                        if (
+                          event.pointerType === 'touch' &&
+                          !(event.target as Element).closest('.palette-grip')
+                        )
+                          return;
+                        onGrab(event, entry.id);
                       }}
-                      onClick={() => onAdd(entry.id)}
+                      onClick={() => {
+                        setHover(null);
+                        onAdd(entry.id);
+                      }}
                     >
+                      <span className="palette-grip" aria-hidden="true">
+                        <GripVertical size={15} />
+                      </span>
                       {entry.title}
                     </button>
                   </li>
@@ -114,7 +140,7 @@ export function CircuitPalette({
         )}
       </div>
       <p className="palette-hint">{t('Нажмите на элемент или перетащите его на схему.')}</p>
-      {hover && (
+      {hover && !dragging && (
         <div className="palette-card" id="palette-card" role="tooltip">
           <SymbolPreview entry={hover} />
           <strong>{hover.title}</strong>

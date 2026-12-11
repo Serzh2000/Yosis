@@ -68,18 +68,30 @@ export function updateNode(
   );
   return dropDanglingWires(parseCircuit(JSON.stringify({ ...doc, nodes })));
 }
+/** Clamp the translation once, so even a group at the document limit keeps its spacing. */
+export function limitedTranslation(nodes: Iterable<CircuitNode>, x: number, y: number) {
+  for (const node of nodes) {
+    x = Math.max(-10000 - node.x, Math.min(10000 - node.x, x));
+    y = Math.max(-10000 - node.y, Math.min(10000 - node.y, y));
+  }
+  return { x, y };
+}
 export function moveNodes(
   doc: CircuitDocument,
   ids: Iterable<string>,
   dx: number,
   dy: number,
 ): CircuitDocument {
-  const set = new Set(ids),
-    clamp = (value: number) => Math.max(-10000, Math.min(10000, value));
+  const set = new Set(ids);
+  const delta = limitedTranslation(
+    doc.nodes.filter((node) => set.has(node.id)),
+    dx,
+    dy,
+  );
   return {
     ...doc,
     nodes: doc.nodes.map((node) =>
-      set.has(node.id) ? { ...node, x: clamp(node.x + dx), y: clamp(node.y + dy) } : node,
+      set.has(node.id) ? { ...node, x: node.x + delta.x, y: node.y + delta.y } : node,
     ),
   };
 }
@@ -201,6 +213,7 @@ export function pasteSelection(
     used = new Set(doc.nodes.map((node) => node.id)),
     names = new Set(doc.nodes.map((node) => node.name));
   let counter = Math.max(0, ...doc.nodes.map((node) => Number(node.id.slice(1))));
+  const delta = limitedTranslation(parsed.nodes, dx, dy);
   const nodes: CircuitNode[] = parsed.nodes.map((node) => {
     do counter++;
     while (used.has(`n${counter}`));
@@ -219,8 +232,8 @@ export function pasteSelection(
       ...node,
       id,
       name,
-      x: Math.max(-10000, Math.min(10000, node.x + dx)),
-      y: Math.max(-10000, Math.min(10000, node.y + dy)),
+      x: node.x + delta.x,
+      y: node.y + delta.y,
     };
   });
   let next: CircuitDocument = { ...doc, nodes: [...doc.nodes, ...nodes] };

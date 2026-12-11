@@ -728,9 +728,26 @@
     .lab-columns[data-sheet='library'] > .lab-library {
       height: 60%;
     }
-    .circuit-columns > .circuit-palette,
+    .circuit-columns > :is(.circuit-palette, .circuit-inspector) {
+      top: 0;
+      bottom: 0;
+      height: auto;
+      width: min(44%, 280px);
+      max-height: none;
+      padding-block: 6px;
+    }
+    .circuit-columns > .circuit-palette {
+      right: auto;
+      border-radius: 0 10px 10px 0;
+      border-width: 0 1px 0 0;
+    }
     .circuit-columns > .circuit-inspector {
-      height: 60%;
+      left: auto;
+      border-radius: 10px 0 0 10px;
+      border-width: 0 0 0 1px;
+    }
+    .circuit-palette :is(h3, .palette-hint) {
+      display: none;
     }
   }
 }

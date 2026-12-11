@@ -156,13 +156,31 @@
   list-style: none;
 }
 .palette-scroll li button {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   width: 100%;
   text-align: left;
-  padding: 6px 8px;
+  padding: 6px 4px 6px 0;
+  user-select: none;
+  touch-action: pan-y;
   font-size: 13px;
   border-radius: 4px;
   cursor: grab;
+}
+.palette-grip {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  min-width: 18px;
+  color: var(--muted);
+  touch-action: none;
+}
+.palette-grip svg {
+  pointer-events: none;
+}
+.palette-scroll li button:hover .palette-grip {
+  color: var(--accent-strong);
 }
 .palette-scroll li button:hover,
 .palette-scroll li button:focus-visible {
@@ -178,7 +196,7 @@
   position: absolute;
   z-index: 20;
   left: calc(100% + 6px);
-  top: 70px;
+  top: min(48px, 8%);
   width: 260px;
   padding: 12px;
   background: var(--panel);
@@ -393,9 +411,31 @@
   touch-action: none;
   outline: none;
   user-select: none;
-}
-.circuit-canvas.hand > svg {
   cursor: grab;
+}
+.circuit-canvas.select > svg,
+.circuit-workspace[data-gesture='band'] .circuit-canvas > svg {
+  cursor: crosshair;
+}
+.circuit-canvas.hand > svg *,
+.circuit-workspace:is([data-gesture='pan'], [data-gesture='move']) .circuit-canvas > svg * {
+  cursor: inherit;
+}
+.circuit-workspace:is([data-gesture='pan'], [data-gesture='move']) .circuit-canvas > svg,
+.circuit-workspace[data-gesture='place'] .palette-scroll li button {
+  cursor: grabbing;
+}
+.circuit-placement {
+  opacity: 0.82;
+  pointer-events: none;
+}
+.circuit-placement .cs-body {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-dasharray: 5 3;
+}
+.circuit-workspace[data-gesture='wire'] .wire-handle {
+  pointer-events: none;
 }
 .circuit-canvas > svg:focus-visible {
   box-shadow: inset 0 0 0 2px var(--accent);
@@ -416,12 +456,16 @@
 }
 .circuit-empty {
   position: absolute;
-  left: 50%;
+  left: calc((100% + var(--left-gutter) - var(--right-gutter)) / 2);
   top: 40%;
   transform: translate(-50%, -50%);
-  max-width: 320px;
+  width: min(320px, 100% - var(--left-gutter) - var(--right-gutter));
   text-align: center;
   color: var(--text-soft);
+  pointer-events: none;
+}
+.circuit-empty button {
+  pointer-events: auto;
 }
 .circuit-rename {
   position: absolute;
@@ -442,6 +486,7 @@
 .circuit-menu {
   position: absolute;
   z-index: 6;
+  overflow: auto;
   margin: 0;
   padding: 4px;
   list-style: none;
@@ -645,6 +690,19 @@
 .circuit-wire .circuit-wire-hit {
   stroke: transparent;
   stroke-width: 14;
+}
+.circuit-wire-gap {
+  stroke: var(--canvas);
+  stroke-width: 6;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.circuit-wire.bus .circuit-wire-gap {
+  stroke-width: 8.5;
+}
+.circuit-wire.related:not(.live-high, .live-low, .live-bus, .live-unknown, .bad)
+  .circuit-wire-line {
+  stroke: var(--accent-strong);
 }
 .circuit-wire:hover .circuit-wire-line,
 .circuit-wire:focus-visible .circuit-wire-line {
@@ -888,6 +946,44 @@
 .circuit-columns > .circuit-inspector {
   right: 10px;
   width: 270px;
+  padding-top: 0;
+}
+.inspector-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 4px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+.inspector-heading .icon-button {
+  flex: none;
+}
+.circuit-properties > p:first-child {
+  margin: 0;
+}
+.circuit-columns > .inspector-restore {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+@media (max-width: 768px) and (min-height: 501px) {
+  .circuit-columns > .inspector-restore {
+    top: auto;
+    bottom: 10px;
+  }
+  .inspector-heading svg,
+  .inspector-restore svg {
+    transform: rotate(90deg);
+  }
 }
 @media (max-width: 760px) {
   .circuit-columns > .circuit-palette,
@@ -896,9 +992,61 @@
   }
 }
 .circuit-columns .canvas-hint {
-  left: 50%;
-  transform: translateX(-50%);
+  left: var(--left-gutter);
+  right: var(--right-gutter);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+.circuit-columns {
+  --left-gutter: 214px;
+  --right-gutter: 288px;
+}
+.circuit-columns.no-palette {
+  --left-gutter: 10px;
+}
+.circuit-columns.no-inspector {
+  --right-gutter: 10px;
+}
+.circuit-canvas :is(.circuit-notice, .circuit-error) {
+  position: absolute;
+  top: 10px;
+  left: var(--left-gutter);
+  right: var(--right-gutter);
+  z-index: 2;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: calc(100% - var(--left-gutter) - var(--right-gutter));
+  padding: 6px 10px;
+  line-height: 1.4;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  pointer-events: none;
+}
+.circuit-workspace[data-gesture] :is(.circuit-error, .circuit-notice) {
+  visibility: hidden;
+}
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .circuit-columns .circuit-canvas {
+    --left-gutter: 8px;
+    --right-gutter: 8px;
+  }
+  .palette-card {
+    display: none;
+  }
+  .palette-scroll li button {
+    padding-block: 0;
+    min-height: 44px;
+  }
+  .palette-grip {
+    min-width: 42px;
+  }
+  .circuit-toolbar > .icon-button:nth-last-child(3),
+  .circuit-toolbar > .icon-button:nth-last-child(2) {
+    order: -1;
+  }
 }
 
 /* Примеры в карточке элемента: временная диаграмма, таблица, пояснение. */

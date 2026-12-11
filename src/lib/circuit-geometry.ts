@@ -7,8 +7,9 @@ import {
   type Endpoint,
   type SymbolSpec,
 } from '../../shared/schematic';
+import { GRID, WireRouter, type Terminal } from './circuit-wires';
 
-export const GRID = 10;
+export { GRID };
 export const snap = (value: number) => Math.round(value / GRID) * GRID;
 
 export interface PinGeometry extends CircuitPin {
@@ -228,49 +229,41 @@ export function endpointPoint(
   return at;
 }
 
-/** Ортогональная трасса между двумя контактами: короткие выносы, затем «Z»- или обходной путь. */
-export function routeWire(
-  a: Point & { dx: number; dy: number },
-  b: Point & { dx: number; dy: number },
-  lane = 0,
-): Point[] {
-  const stub = 20;
-  const p0 = { x: a.x, y: a.y },
-    s0 = { x: a.x + a.dx * stub, y: a.y + a.dy * stub },
-    s1 = { x: b.x + b.dx * stub, y: b.y + b.dy * stub },
-    p1 = { x: b.x, y: b.y };
-  const points: Point[] = [p0, s0];
-  const horizontal0 = a.dy === 0,
-    horizontal1 = b.dy === 0;
-  if (horizontal0 && horizontal1) {
-    if (a.dx > 0 && b.dx < 0 && s1.x >= s0.x) {
-      const mid = snap((s0.x + s1.x) / 2) + lane;
-      points.push({ x: mid, y: s0.y }, { x: mid, y: s1.y });
-    } else {
-      // Обход: вверх или вниз между элементами.
-      const mid = snap((s0.y + s1.y) / 2) + (Math.abs(s0.y - s1.y) < 20 ? 60 : 0) + lane;
-      points.push({ x: s0.x, y: mid }, { x: s1.x, y: mid });
-    }
-  } else if (!horizontal0 && !horizontal1) {
-    const mid = snap((s0.x + s1.x) / 2) + lane;
-    points.push({ x: s0.x, y: (s0.y + s1.y) / 2 }, { x: mid, y: (s0.y + s1.y) / 2 });
-    points.push({ x: s1.x, y: (s0.y + s1.y) / 2 });
-  } else if (horizontal0) points.push({ x: s1.x, y: s0.y });
-  else points.push({ x: s0.x, y: s1.y });
-  points.push(s1, p1);
-  // убираем повторы и лишние промежуточные точки на прямой
-  const clean: Point[] = [];
-  for (const point of points) {
-    const last = clean.at(-1);
-    if (last && last.x === point.x && last.y === point.y) continue;
-    clean.push(point);
-    while (clean.length >= 3) {
-      const [p, q, r] = clean.slice(-3);
-      if ((p.x === q.x && q.x === r.x) || (p.y === q.y && q.y === r.y)) clean.splice(-2, 1);
-      else break;
-    }
+/** Один провод без остальных элементов, например для предварительного показа. */
+export function routeWire(a: Terminal, b: Terminal, lane = 0): Point[] {
+  return new WireRouter([]).route(a, b, '', lane);
+}
+
+/** Геометрия всегда берётся из показанного положения элементов, в том числе во время переноса. */
+export function routeCircuitWires(
+  nodes: Map<string, CircuitNode>,
+  wires: CircuitDocument['wires'],
+) {
+  const paths = new Map<string, Point[]>();
+  if (!wires.length) return { paths, junctions: [] as Point[] };
+  const router = new WireRouter(
+    Array.from(nodes.values(), (node) => {
+      const geo = circuitGeometry(node);
+      return { left: node.x, top: node.y, right: node.x + geo.width, bottom: node.y + geo.height };
+    }),
+  );
+  // Reserve every pin's lead before choosing routes, so early wires cannot block later pins.
+  const groups = new Map<string, { id: string; a: Terminal; b: Terminal }[]>();
+  for (const { id, from, to } of wires) {
+    const a = endpointPoint(nodes, from);
+    const b = endpointPoint(nodes, to);
+    if (!a || !b) continue;
+    const signal = `${from.node}.${from.pin}`;
+    router.reserve(a, signal);
+    router.reserve(b, signal);
+    const group = groups.get(signal) ?? [];
+    group.push({ id, a, b });
+    groups.set(signal, group);
   }
-  return clean;
+  // Route fan-out together so that branches can share a trunk before unrelated signals take it.
+  for (const [signal, group] of groups)
+    for (const { id, a, b } of group) paths.set(id, router.route(a, b, signal));
+  return { paths, junctions: router.junctions() };
 }
 export const pathOf = (points: Point[]) =>
   points.map((point, index) => `${index ? 'L' : 'M'}${point.x},${point.y}`).join(' ');
@@ -295,13 +288,19 @@ export function midpoint(points: Point[]): Point {
   return points[0];
 }
 
-export function docBounds(doc: CircuitDocument, ids?: Set<string>) {
+export function docBounds(
+  doc: CircuitDocument,
+  ids?: Set<string>,
+  include: 'symbols' | 'labels' = 'labels',
+) {
   const nodes = doc.nodes.filter((node) => !ids || ids.has(node.id));
   if (!nodes.length) return undefined;
   const boxes = nodes.map((node) => ({ node, geo: circuitGeometry(node) }));
   const left = Math.min(...boxes.map(({ node }) => node.x)),
-    top = Math.min(...boxes.map(({ node }) => node.y - 22)),
+    top = Math.min(...boxes.map(({ node }) => node.y)) - (include === 'labels' ? 22 : 0),
     right = Math.max(...boxes.map(({ node, geo }) => node.x + geo.width)),
-    bottom = Math.max(...boxes.map(({ node, geo }) => node.y + geo.height + 20));
+    bottom =
+      Math.max(...boxes.map(({ node, geo }) => node.y + geo.height)) +
+      (include === 'labels' ? 20 : 0);
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
