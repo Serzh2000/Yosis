@@ -74,6 +74,7 @@ const BASE_AZIMUTH = (36 * Math.PI) / 180;
 const QUARTER = Math.PI / 2;
 const DISTANCE = 600;
 const ZOOM = { min: 1.2, max: 22 };
+const WHEEL_STEP = 120;
 /** The longest stretch of building the scene before the page gets a turn, in milliseconds. */
 const SLICE_MS = 8;
 /** Hands the thread over: the page paints, answers input and runs its own work before the next step. */
@@ -483,7 +484,7 @@ export class Stage {
     canvas.addEventListener('pointerup', this.onPointerUp);
     canvas.addEventListener('pointercancel', this.onPointerUp);
     canvas.addEventListener('pointerleave', this.onPointerLeave);
-    canvas.addEventListener('wheel', this.onWheel, { passive: false });
+    canvas.addEventListener('wheel', (event) => this.onWheel(event), { passive: false });
     canvas.addEventListener('dblclick', this.onDoubleClick);
     canvas.addEventListener('contextmenu', (event) => event.preventDefault());
   }
@@ -2920,16 +2921,21 @@ export class Stage {
     this.preview.dispose();
     this.preview = null;
   }
-  private onWheel = (event: WheelEvent) => {
+  private onWheel(event: WheelEvent) {
     event.preventDefault();
-    const point = this.pointer(event),
-      before = this.groundAt(point);
+    // Read the mode first for browsers that provide legacy pixel values if it goes unread.
+    // Three lines or one page represent a typical wheel step. Pixel input stays proportional.
+    const { deltaMode, deltaY } = event;
+    const delta = deltaY * (deltaMode === 1 ? WHEEL_STEP / 3 : deltaMode === 2 ? WHEEL_STEP : 1);
+    if (!Number.isFinite(delta) || delta === 0) return;
+
+    const point = this.pointer(event);
     const over = this.hit(point)?.pick;
     // The wheel over an instrument knob turns it a step instead of zooming the bench. A touchpad
     // sends many small deltas, so they add up to a notch before the knob moves.
     const knob = this.knobAt(point);
     if (knob) {
-      this.wheelBuffer += event.deltaY;
+      this.wheelBuffer += delta;
       if (Math.abs(this.wheelBuffer) < 40) return;
       const now = dialValue(knob.part, KNOBS[knob.index]!.dial),
         next = dialStep(KNOBS[knob.index]!.dial, now, this.wheelBuffer < 0 ? 1 : -1);
@@ -2949,7 +2955,7 @@ export class Stage {
       const part = this.input?.project.parts.find((item) => item.id === over.id);
       const control = part && partCatalog[part.kind].control;
       if (part && control && (control.kind === 'range' || control.kind === 'toggle')) {
-        this.wheelBuffer += event.deltaY;
+        this.wheelBuffer += delta;
         if (Math.abs(this.wheelBuffer) < 40) return;
         const up = this.wheelBuffer < 0;
         this.wheelBuffer = 0;
@@ -2968,7 +2974,7 @@ export class Stage {
     // The wheel over a hand turns it, 15° a notch (Shift raises it) instead of zooming the bench.
     if (over?.type === 'tool' && this.tools.get(over.id)?.kind === 'hand') {
       const tool = this.input?.tools?.find((item) => item.id === over.id),
-        direction = event.deltaY > 0 ? 1 : -1;
+        direction = delta > 0 ? 1 : -1;
       if (tool && event.shiftKey)
         this.events.toolPose?.(over.id, {
           height: Math.min(
@@ -2981,12 +2987,13 @@ export class Stage {
       return;
     }
     const next = THREE.MathUtils.clamp(
-      this.zoomGoal * Math.exp(-event.deltaY * 0.0018),
+      this.zoomGoal * Math.exp(-delta * 0.0018),
       ZOOM.min,
       ZOOM.max,
     );
+    if (next === this.zoomGoal) return;
     // Keep the point under the cursor fixed while zooming.
-    if (before) {
+    if (this.groundAt(point)) {
       const view = this.cameraBasis(),
         offset = new THREE.Vector2(point.x - this.width / 2, point.y - this.height / 2);
       const ratio = 1 / this.zoomGoal - 1 / next;
@@ -2998,7 +3005,7 @@ export class Stage {
     }
     this.zoomGoal = next;
     this.requestRender();
-  };
+  }
   private onDoubleClick = (event: MouseEvent) => {
     const point = this.pointer(event);
     // A double click on a knob is two steps, not a zoom.

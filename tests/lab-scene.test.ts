@@ -40,6 +40,50 @@ const part = (def: string, opts: LabPart['opts'] = {}, uid = def): LabPart => ({
   turn: 0,
 });
 
+test('a wheel step zooms the lab by the same amount when reported in pixels, lines or pages', () => {
+  const stage = Object.create(Stage.prototype) as Stage;
+  Object.assign(stage, {
+    pointer: () => ({ x: 280, y: 120 }),
+    groundAt: () => new THREE.Vector3(),
+    hit: () => null,
+    knobAt: () => null,
+    width: 400,
+    height: 300,
+    azimuth: 0,
+    disposed: true,
+  });
+
+  const zoom = (deltaMode: number, ...deltas: number[]) => {
+    stage['zoomGoal'] = 4;
+    stage['targetGoal'] = new THREE.Vector3();
+    for (const deltaY of deltas) {
+      let prevented = false;
+      stage['onWheel']({
+        deltaMode,
+        deltaY,
+        preventDefault() {
+          prevented = true;
+        },
+      } as WheelEvent);
+      assert.equal(prevented, true);
+    }
+    return { scale: stage['zoomGoal'] / 4, target: stage['targetGoal'].toArray() };
+  };
+
+  const pixel = zoom(0, -120);
+  assert.ok(pixel.scale > 1.2 && pixel.scale < 1.3);
+  assert.ok(pixel.target[0] > 0);
+  assert.deepEqual(zoom(1, -3), pixel);
+  assert.deepEqual(zoom(2, -1), pixel);
+
+  const partial = zoom(0, -0.5);
+  assert.ok(partial.scale > 1 && partial.scale < 1.01);
+  const reversed = zoom(1, -3, 3);
+  assert.ok(Math.abs(reversed.scale - 1) < 1e-9);
+  assert.ok(reversed.target.every((coordinate) => Math.abs(coordinate) < 1e-9));
+  assert.deepEqual(zoom(0, 0), { scale: 1, target: [0, 0, 0] });
+});
+
 test('mounted seg1 uses a two-row pin map for both the model and the electrical links', () => {
   const board = part('breadboard', { columns: 63 }, 'bb');
   const display = { ...part('seg1'), mount: { on: 'bb', hole: 'f8' } };
