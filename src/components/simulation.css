@@ -16,45 +16,130 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 6px 12px;
+  gap: 16px;
+  padding: 7px 12px;
   border-bottom: 1px solid var(--border);
+  background: var(--surface);
   flex-shrink: 0;
 }
 .simulation-title {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  flex: 1;
   min-width: 0;
-  font-size: 12px;
+  font-size: 13px;
 }
 .simulation-title strong {
   color: var(--text);
-  font-weight: 550;
+  font-weight: 650;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.simulation-title span {
-  color: var(--muted);
+.simulation-toolbar-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--border);
+  color: var(--text-soft);
   font-size: 12px;
+  line-height: 1.25;
+}
+.simulation-toolbar-status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.simulation-toolbar-status[data-state='ready']::before {
+  background: var(--success);
+}
+.simulation-toolbar-status[data-state='busy']::before {
+  background: var(--accent);
+}
+.simulation-toolbar-status[data-state='error']::before {
+  background: var(--danger);
+}
+.simulation-toolbar-status > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .simulation-actions {
   display: flex;
   align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
+  gap: 8px;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 .simulation-actions .button {
-  height: 30px;
-  font-size: 12px;
-  padding: 0 9px;
+  height: 36px;
+  gap: 7px;
+  font-size: 13px;
+  padding: 0 10px;
+}
+.simulation-actions .button svg {
+  flex: none;
+}
+.simulation-actions .simulation-scenario-button {
+  min-width: 0;
 }
 .simulation-scenario-button.is-active {
-  color: var(--accent);
+  color: var(--accent-strong);
   background: var(--accent-soft);
-  border-color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+.simulation-toolbar-scenario {
+  display: grid;
+  min-width: 0;
+  text-align: start;
+  line-height: 1.15;
+}
+.simulation-toolbar-scenario > span {
+  color: var(--text);
+  font-weight: 650;
+}
+.simulation-scenario-button small {
+  overflow: hidden;
+  max-width: 21ch;
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.simulation-vcd-actions {
+  display: flex;
+  flex: none;
+}
+.simulation-vcd-actions .simulation-vcd-button {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.simulation-vcd-actions .simulation-vcd-download {
+  width: 36px;
+  padding: 0;
+  margin-inline-start: -1px;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+.simulation-vcd-actions .button:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+.simulation-stop-button {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.simulation-stop-button > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .simulation-workspace {
   display: flex;
@@ -74,7 +159,8 @@
   height: auto;
 }
 .simulation-configuration {
-  width: 360px;
+  --scenario-inset: 16px;
+  width: clamp(360px, 24vw, 400px);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -85,51 +171,180 @@
 .simulation-configuration-heading {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 10px 5px 12px;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px var(--scenario-inset) 10px;
   flex-shrink: 0;
 }
-.simulation-configuration-heading strong {
-  font-size: 12px;
-  font-weight: 550;
+.simulation-configuration-heading h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.3;
 }
-.simulation-configuration-heading > span {
-  margin-left: auto;
+.simulation-configuration-heading p {
+  margin: 4px 0 0;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
 }
 .simulation-configuration-heading .icon-button {
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
+  flex: none;
 }
 .simulation-settings-tabs {
   display: flex;
-  gap: 0;
-  padding: 0 12px;
+  gap: 3px;
+  padding: 0 var(--scenario-inset) 8px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
+  overflow-x: auto;
 }
 .simulation-settings-tabs > button {
+  flex: 1 0 auto;
   font-size: 12px;
   color: var(--text-soft);
   min-height: 34px;
-  padding: 0 8px;
-  border-bottom: 2px solid transparent;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .simulation-settings-tabs > button[aria-selected='true'] {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent-strong) 30%, var(--border));
+  font-weight: 600;
 }
-.simulation-settings-tabs > button:hover {
+.simulation-settings-tabs > button:hover:not([aria-selected='true']) {
+  background: var(--panel-raised);
   color: var(--text);
 }
+.simulation-settings-tabs > button:focus-visible {
+  outline-offset: -2px;
+}
 .simulation-settings-content {
-  padding: 12px;
+  padding: 14px var(--scenario-inset) 16px;
   overflow: auto;
   min-height: 0;
   flex: 1;
   font-size: 12px;
+}
+.simulation-run-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+  width: 100%;
+  max-width: 480px;
+  margin: 4px 0 0;
+  text-align: start;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+}
+.simulation-run-summary > div {
+  min-width: 0;
+  padding: 9px 10px;
+}
+.simulation-run-summary > div + div {
+  border-inline-start: 1px solid var(--border);
+}
+.simulation-run-summary dt {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.simulation-run-summary dd {
+  margin: 4px 0 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.simulation-overview {
+  display: grid;
+  gap: 12px;
+}
+.simulation-overview .simulation-run-summary {
+  margin: 0;
+  background: var(--canvas);
+}
+.simulation-overview h3 {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+.simulation-options {
+  display: grid;
+  gap: 6px;
+}
+.simulation-options button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+  color: var(--text-soft);
+  text-align: start;
+}
+.simulation-options button:hover:not(:disabled),
+.simulation-options button:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+.simulation-options button:disabled {
+  opacity: 1;
+  background: transparent;
+}
+.simulation-options button:disabled strong,
+.simulation-options button:disabled > svg {
+  color: var(--muted);
+}
+.simulation-options strong,
+.simulation-options small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.simulation-options strong {
+  font-size: 13px;
+  color: var(--text);
+}
+.simulation-options small {
+  margin-top: 3px;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.simulation-overview > .button {
+  justify-self: start;
+}
+.simulation-configuration-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  flex-shrink: 0;
+  gap: 8px;
+  padding: 10px var(--scenario-inset);
+  border-top: 1px solid var(--border);
+}
+:root:root .simulation-configuration-actions .button {
+  min-height: max(36px, var(--tap, 36px));
+  height: auto;
+  padding: 5px 8px;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: normal;
+}
+.simulation-configuration-actions .button:only-child {
+  grid-column: 2;
+}
+.simulation-configuration-actions svg {
+  flex-shrink: 0;
 }
 .simulation-settings {
   display: grid;
@@ -149,18 +364,15 @@
 .simulation-settings input:not([type='checkbox']),
 .simulation-input-values input,
 .simulation-stimuli-scroll input {
-  height: 30px;
+  height: 34px;
   min-width: 0;
   width: 100%;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background: var(--canvas);
   color: var(--text);
   padding: 3px 7px;
-  font:
-    12px 'Cascadia Code',
-    Consolas,
-    monospace;
+  font: 12px var(--font-mono);
 }
 .simulation-settings .simulation-checkbox {
   flex-direction: row;
@@ -181,50 +393,99 @@
   grid-column: 1 / -1;
   margin: 0;
 }
-.simulation-input-modes {
-  display: flex;
-  gap: 5px;
-  margin-bottom: 12px;
-  flex-wrap: wrap;
+.simulation-inputs {
+  display: grid;
+  gap: 8px;
 }
-.simulation-input-modes .button,
+.simulation-inputs h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+.simulation-inputs h3:not(:first-child) {
+  margin-top: 8px;
+}
+.simulation-inputs .simulation-settings-note {
+  margin: 0;
+}
+.simulation-input-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--border);
+  background: var(--canvas);
+}
 .simulation-settings-content > .button {
   font-size: 12px;
   height: 30px;
   padding: 0 9px;
 }
+.simulation-input-modes > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: max(34px, var(--tap, 34px));
+  gap: 6px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.2;
+  white-space: normal;
+}
+.simulation-input-modes svg {
+  flex-shrink: 0;
+}
+.simulation-input-modes > button:hover:not(:disabled, [aria-pressed='true']) {
+  background: var(--panel-raised);
+}
 .simulation-input-modes [aria-pressed='true'] {
-  color: var(--accent);
+  color: var(--accent-strong);
   background: var(--accent-soft);
-  border-color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent-strong) 40%, var(--border));
 }
 .simulation-input-values {
   display: flex;
   flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+}
+.simulation-input-values:empty {
+  display: none;
 }
 .simulation-input-values label {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 108px;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) minmax(92px, 32%);
+  gap: 12px;
   align-items: center;
-  padding: 5px 0;
+  padding: 6px 9px;
+}
+.simulation-input-values label:not(:last-child) {
   border-bottom: 1px solid var(--border);
 }
 .simulation-input-values label > span {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 3px 8px;
   min-width: 0;
 }
 .simulation-input-values strong {
   font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text);
   overflow-wrap: anywhere;
 }
 .simulation-input-values small {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--text-soft);
   white-space: nowrap;
 }
 .simulation-stimuli-scroll {
@@ -285,14 +546,13 @@
   text-align: center;
   color: var(--text-soft);
 }
-/* The same invitation as the empty RTL tab: a tile, a title, one gold action. */
 .simulation-empty-icon {
   display: grid;
   place-items: center;
-  width: 84px;
-  height: 84px;
-  margin-bottom: 6px;
-  border-radius: 23px;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 4px;
+  border-radius: 12px;
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -341,11 +601,21 @@
   white-space: pre-wrap;
 }
 @media (max-width: 1000px) {
-  .simulation-title > span {
+  .simulation-toolbar-status {
     display: none;
   }
   .simulation-configuration {
     width: 320px;
+  }
+  .simulation-settings-tabs {
+    gap: 2px;
+    padding-inline: max(8px, calc(var(--scenario-inset) - 6px));
+  }
+  .simulation-settings-tabs > button {
+    padding-inline: 3px;
+  }
+  .simulation-scenario-button small {
+    display: none;
   }
 }
 @media (max-width: 850px) {
@@ -355,7 +625,7 @@
   .simulation-configuration {
     order: -1;
     width: 100%;
-    max-height: 48%;
+    max-height: 62%;
     border-left: 0;
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
@@ -367,11 +637,7 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .simulation-toolbar {
-    flex-wrap: wrap;
-    gap: 5px;
-  }
-  .simulation-title {
-    flex: 1;
+    gap: 8px;
   }
   .simulation-footer > span {
     flex: 1 1 auto;
@@ -391,66 +657,66 @@
   .simulation-title {
     display: none;
   }
-  /* One row that always fits: only the scenario name yields, every other button keeps its size.
-     These carry the doubled :root so that they win over the shared .button above. */
   .simulation-actions {
-    flex: 1;
-    min-width: 0;
-    gap: 4px;
+    flex: 1 1 auto;
+    gap: 6px;
   }
   :root:root .simulation-actions .button {
-    flex: none;
-    padding: 0 8px;
+    min-height: 44px;
   }
-  :root:root .simulation-actions .simulation-scenario-button {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-  .simulation-scenario-button span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  :root:root .simulation-vcd-actions .button {
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
   }
   .simulation-vcd-button span {
     display: none;
   }
-  :root:root .simulation-actions .simulation-stop-button {
-    flex: 0 1 auto;
-    min-width: 0;
-  }
-  .simulation-stop-button span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .simulation-actions .icon-button {
-    width: 24px;
+  .simulation-actions > :last-child {
+    margin-inline-start: auto;
   }
   .simulation-settings {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .simulation-configuration {
-    max-height: 50%;
+    --scenario-inset: 12px;
+    max-height: 72%;
+  }
+  .simulation-workspace:has(> .simulation-configuration) > .simulation-view:has(.simulation-empty) {
+    display: none;
+  }
+  .simulation-workspace:has(> .simulation-view .simulation-empty) > .simulation-configuration {
+    flex: 1;
+    max-height: none;
+  }
+  .simulation-workspace:has(> .simulation-view .simulation-empty) .simulation-settings-content {
+    flex: 1;
   }
   .simulation-settings-content {
-    padding: 10px;
+    padding-block: 10px;
   }
 }
-/* The narrowest phones cannot hold the row even with a short scenario name: the name takes
-   a row of its own, and the run button closes the second one. */
 @media (max-width: 360px) {
-  .simulation-actions {
-    flex-wrap: wrap;
-    row-gap: 6px;
-  }
   :root:root .simulation-actions .simulation-scenario-button {
-    flex: 1 1 100%;
-    justify-content: flex-start;
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
   }
-  :root:root .simulation-actions .button.primary,
-  :root:root .simulation-actions .simulation-stop-button {
-    margin-left: auto;
+  .simulation-toolbar-scenario {
+    display: none;
+  }
+}
+
+@media (max-width: 850px) and (max-height: 540px) {
+  .simulation-workspace:has(> .simulation-configuration) > .simulation-view {
+    display: none;
+  }
+  .simulation-configuration {
+    flex: 1;
+    max-height: none;
+  }
+  .simulation-configuration-heading {
+    padding-block: 8px;
   }
 }
 

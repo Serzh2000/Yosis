@@ -786,7 +786,7 @@ export const designer: Record<string, string> = {
   'Библиотека элементов': 'Element library',
   Библиотека: 'Library',
   'Поиск элемента': 'Search for an element',
-  'Найти: счётчик, И, кнопка…': 'Search: counter, AND, button…',
+  'Найти элемент': 'Find an element',
   'Ничего не найдено. Попробуйте другое слово.': 'Nothing found. Try another word.',
   'Нажмите на элемент или перетащите его на схему.':
     'Click an element or drag it onto the schematic.',
@@ -898,6 +898,15 @@ export const designer: Record<string, string> = {
     'Click a library item or drag it onto the canvas. Drag from pin to pin to connect.',
   'В буфере нет схемы Logra.': 'There is no Logra schematic in the clipboard.',
   'Инструменты конструктора': 'Designer tools',
+  'Ещё инструменты': 'More tools',
+  'Панели конструктора': 'Designer panels',
+  'История редактирования': 'Edit history',
+  'Буфер обмена': 'Clipboard',
+  'Изменить выделение': 'Transform selection',
+  'Редактирование схемы': 'Edit the schematic',
+  'Навигация по схеме': 'Schematic navigation',
+  'Масштаб схемы': 'Schematic zoom',
+  'Предпросмотр и примеры': 'Preview and examples',
   'Отменить (Ctrl+Z)': 'Undo (Ctrl+Z)',
   'Повторить (Ctrl+Y)': 'Redo (Ctrl+Y)',
   'Вырезать (Ctrl+X)': 'Cut (Ctrl+X)',
@@ -907,7 +916,6 @@ export const designer: Record<string, string> = {
   'Отразить (Shift+M)': 'Flip (Shift+M)',
   'Выделить рамкой (Shift + мышь)': 'Box select (Shift + drag)',
   'Удалить (Delete)': 'Delete (Delete)',
-  'Найти по имени': 'Find by name',
   'Рука: двигать полотно': 'Hand: pan the canvas',
   'Уменьшить масштаб (−)': 'Zoom out (−)',
   'Текущий масштаб': 'Current zoom',
@@ -964,6 +972,9 @@ export const designer: Record<string, string> = {
   'Быстрая проверка в браузере: показывает значения на проводах. Точное моделирование выполняют вкладки «Диаграммы» и «Виртуальная».':
     'A quick check in the browser: it shows the values on the wires. Accurate simulation is done on the "Waveforms" and "Virtual" tabs.',
   Сброс: 'Reset',
+  'Источник тактов': 'Clock source',
+  'Файл назначений изменился. Не удалось восстановить правку схемы.':
+    'The constraints file changed. The schematic edit could not be restored.',
   'Ускорить делители частоты (период — несколько тактов)':
     'Speed up the frequency dividers (the period becomes a few ticks)',
   'Выполнено тактов: {cycles}. «?» — значение неизвестно до сброса или загрузки.':

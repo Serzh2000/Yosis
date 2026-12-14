@@ -16,9 +16,9 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { LabDesign } from '../../../shared/lab';
-import { validateProject } from '../../../shared/project-validation';
-import type { Diagnostic, Project } from '../../../shared/types';
-import { request } from '../../lib/api';
+import type { Project } from '../../../shared/types';
+import { useLabDesign } from '../../hooks/useLabDesign';
+import { mergeConstraints, withActiveConstraints } from '../../lib/physical-config';
 import { applyPinEdit, readCst } from '../../lib/pin-planner';
 import { ButtonHolds } from '../../lib/lab/button-holds';
 import { behaviourKey, decimal, partById, partPins, type PartDef } from '../../lib/lab/catalog';
@@ -44,8 +44,6 @@ import {
   BOARD_BUTTONS,
   BOARD_UART,
   LabRuntime,
-  loadLayout,
-  saveLayout,
   type LabLayout,
   type LabPart,
   type LabWire,
@@ -58,7 +56,9 @@ import { Library, PartsShelf } from './Library';
 import { PartProperties } from './PartProperties';
 import { SidePanel } from './SidePanel';
 import { NOTHING, type Selection } from './selection';
-import { useLabHistory } from './useLabHistory';
+import { useLabBench, type LabSaveBindings } from './useLabBench';
+import { downloadText } from '../../lib/projects';
+import { projectBackup } from '../../lib/project-bench';
 import { Dialog } from '../Dialog';
 import { resolveConnections, toProject, type Connections } from './reference/bridge';
 import { actionFor, liveOf, sceneSensorChange } from './reference/live';
@@ -69,8 +69,9 @@ import '../virtual-board.css';
 import './lab.css';
 import { t } from '../../lib/i18n';
 
-interface Props {
+interface Props extends LabSaveBindings {
   project: Project;
+  cstFile?: string;
   /** The tab is on screen: the design runs only then. */
   active: boolean;
   onChange: (project: Project) => void;
@@ -116,19 +117,28 @@ const partDef = (part: LabPart): PartDef => partById.get(part.def)!;
 
 export function LabPanel({
   project,
+  cstFile,
   active,
   onChange,
   onOpenPins,
   onBench,
   layoutStorageKey,
+  ensureProjectSaved,
+  onBenchSaveState,
   allowedParts,
   sceneOnly = false,
 }: Props) {
-  const [design, setDesign] = useState<LabDesign | null>(null);
-  const [problem, setProblem] = useState<{ error: string; diagnostics: Diagnostic[] } | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [runtime, setRuntime] = useState<LabRuntime | null>(null);
-  const [runtimeError, setRuntimeError] = useState('');
+  const { design, problem, loading } = useLabDesign(project, active);
+  const [execution, setExecution] = useState<{
+    design: LabDesign;
+    cstFile?: string;
+    runtime?: LabRuntime;
+    error?: string;
+  }>();
+  const current =
+    execution?.design === design && execution?.cstFile === cstFile ? execution : undefined;
+  const runtime = current?.runtime ?? null;
+  const runtimeError = current?.error;
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState<string>('max');
   const [muted, setMuted] = useState(false);
@@ -159,13 +169,10 @@ export function LabPanel({
   const [popover, setPopover] = useState('');
   const [notice, setNotice] = useState('');
   const scene = useRef<SceneHandle>(null);
-  const projectRef = useRef(project);
-  projectRef.current = project;
 
-  const history = useLabHistory(
-    () => loadLayout(project, layoutStorageKey),
-    (next) => saveLayout(projectRef.current, next, layoutStorageKey),
-  );
+  const bench = useLabBench(project, layoutStorageKey, { ensureProjectSaved, onBenchSaveState });
+  const { history, persist: persistBench } = bench;
+  const [backupError, setBackupError] = useState('');
   const layout = history.layout;
   const historyRef = useRef(history);
   historyRef.current = history;
@@ -206,7 +213,7 @@ export function LabPanel({
   useEffect(() => {
     if (loadedFor.current === projectKey) return;
     loadedFor.current = projectKey;
-    historyRef.current.reset(loadLayout(projectRef.current, layoutStorageKey));
+    setBackupError('');
     setSelectedId('');
     setPending('');
     setPropertiesOf(null);
@@ -234,76 +241,8 @@ export function LabPanel({
     return NOTHING;
   }, [layout, selectedId]);
 
-  // The gate-level form depends on the HDL only; pin assignments are applied in the browser.
-  const hdl = useMemo(
-    () =>
-      JSON.stringify([
-        project.top,
-        project.files
-          .filter((file) => /\.(v|sv|svh|vh|ysch)$/i.test(file.name))
-          .map((file) => [file.name, file.content]),
-      ]),
-    [project.top, project.files],
-  );
-  useEffect(() => {
-    if (!active) return;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      let validated: Project;
-      try {
-        validated = validateProject(projectRef.current);
-      } catch (cause) {
-        setProblem({
-          error: cause instanceof Error ? cause.message : String(cause),
-          diagnostics: [],
-        });
-        return;
-      }
-      setLoading(true);
-      void request<{ design?: LabDesign; error?: string; diagnostics: Diagnostic[] }>('/api/lab', {
-        method: 'POST',
-        signal: controller.signal,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ project: validated }),
-      })
-        .then((result) => {
-          if (controller.signal.aborted) return;
-          if (result.design) {
-            setDesign(result.design);
-            setProblem(null);
-          } else
-            setProblem({
-              error: result.error ?? t('Не удалось подготовить схему.'),
-              diagnostics: result.diagnostics,
-            });
-        })
-        .catch((cause) => {
-          if (!controller.signal.aborted)
-            setProblem({
-              error: cause instanceof Error ? cause.message : t('Сервис недоступен.'),
-              diagnostics: [],
-            });
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setLoading(false);
-        });
-    }, 500);
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [hdl, active]);
-
-  // Rewiring, like on a real bench, restarts the design; moving, turning, colouring and
-  // renaming parts does not.
-  const cst = useMemo(
-    () =>
-      project.files
-        .filter((file) => file.name.endsWith('.cst'))
-        .map((file) => file.content)
-        .join('\n'),
-    [project.files],
-  );
+  // Only the selected constraints file participates in placement and wiring.
+  const wiredProject = useMemo(() => withActiveConstraints(project, cstFile), [project, cstFile]);
   const structure = useMemo(
     () =>
       JSON.stringify([
@@ -313,27 +252,30 @@ export function LabPanel({
           behaviourKey(partDef(part), part.opts),
           part.mount ? [part.mount.on, part.mount.hole] : 0,
         ]),
-        connections.wires.map((wire) => [wire.id, wire.fpga]),
-        [...connections.nets.values()].flatMap((net) => {
-          const analog = net.find((pin) => /:(AO|CH[0-7])$/.test(pin));
-          return analog ? [[net, connections.netWires.get(analog)]] : [];
-        }),
+        layout.wires.map(({ id, from, to }) => [id, from, to]),
+        layout.dock,
       ]),
-    [layout.parts, connections],
+    [layout.parts, layout.wires, layout.dock],
   );
   useEffect(() => {
     if (!design) {
-      setRuntime(null);
+      setExecution(undefined);
       return;
     }
     try {
-      setRuntime(new LabRuntime(design, projectRef.current, layoutRef.current));
-      setRuntimeError('');
+      setExecution({
+        design,
+        cstFile,
+        runtime: new LabRuntime(design, wiredProject, layoutRef.current),
+      });
     } catch (cause) {
-      setRuntime(null);
-      setRuntimeError(cause instanceof Error ? cause.message : String(cause));
+      setExecution({
+        design,
+        cstFile,
+        error: cause instanceof Error ? cause.message : String(cause),
+      });
     }
-  }, [design, cst, structure, restart]);
+  }, [design, cstFile, wiredProject, structure, restart]);
   // Environmental effects replace only the live options and leave the saved bench intact.
   useEffect(() => {
     if (!runtime) return;
@@ -409,10 +351,10 @@ export function LabPanel({
     (part: string, name: string, value?: unknown) => {
       runtime?.devices.get(part)?.act(name, value);
       // Parts keep their running state in the layout's own option objects.
-      saveLayout(projectRef.current, layoutRef.current, layoutStorageKey);
+      persistBench(layoutRef.current);
       poke();
     },
-    [runtime, poke, layoutStorageKey],
+    [runtime, poke, persistBench],
   );
 
   // What the scene draws: the bench and, from the running design, the lights and controls.
@@ -669,7 +611,7 @@ export function LabPanel({
       : undefined;
     if (!direction) return [];
     const placed = new Set(
-      readCst(project)
+      readCst(wiredProject)
         .filter((item) => item.kind === 'IO_LOC')
         .map((item) => item.signal),
     );
@@ -685,11 +627,11 @@ export function LabPanel({
         ),
       )
       .filter((name) => !placed.has(name));
-  }, [design, selectedWire, connections, layout, project]);
+  }, [design, selectedWire, connections, layout, wiredProject]);
   function assign(signal: string, wire: LabWire) {
     const fpga = wireFpga(connections, wire);
     if (!design || !signal || fpga === undefined) return;
-    const file = project.files.find((item) => item.name.endsWith('.cst'))?.name;
+    const file = wiredProject.files.find((item) => item.name.endsWith('.cst'))?.name;
     if (!file) {
       setAssignError(t('В проекте нет файла .cst. Создайте его во вкладке «Выводы».'));
       return;
@@ -704,7 +646,8 @@ export function LabPanel({
           direction: port.direction,
         })),
       );
-      onChange(applyPinEdit(project, signals, { signal, pin: fpga, file, pull: 'NONE' }));
+      const edited = applyPinEdit(wiredProject, signals, { signal, pin: fpga, file, pull: 'NONE' });
+      onChange(mergeConstraints(project, edited));
       setAssignError('');
     } catch (cause) {
       setAssignError(cause instanceof Error ? cause.message : String(cause));
@@ -738,7 +681,7 @@ export function LabPanel({
     selectedWire &&
     popover === selectedWire.id &&
     runtime &&
-    runtime.wireState(selectedWire.id) !== 'analog' &&
+    runtime.wireState(selectedWire.id) === 'unassigned' &&
     selectedFpga !== undefined &&
     !headerByFpga.get(selectedFpga)?.rail &&
     !runtime.targets.has(selectedFpga);
@@ -748,58 +691,107 @@ export function LabPanel({
     window.setTimeout(() => setNotice((value) => (value === text ? '' : value)), 6000);
   }, []);
 
+  if (bench.state === 'loading') return <p role="status">{t('Открываем стол лаборатории…')}</p>;
+
   return (
     <section className="lab-workspace" aria-label={t('Лаборатория')}>
+      {(bench.state === 'error' || bench.state === 'conflict') && (
+        <div className="lab-error" role="alert">
+          {bench.state === 'conflict'
+            ? t('Стол лаборатории изменён или удалён в другой вкладке.')
+            : t('Не удалось сохранить или открыть стол лаборатории.')}{' '}
+          {bench.state === 'error' && (
+            <button type="button" className="lab-mini" onClick={bench.retry}>
+              {t('Повторить сохранение или загрузку стола')}
+            </button>
+          )}
+          {!layoutStorageKey && (
+            <button
+              type="button"
+              className="lab-mini"
+              onClick={() => {
+                setBackupError('');
+                void projectBackup(project)
+                  .then((backup) =>
+                    downloadText(`${project.name}-lab-backup.json`, JSON.stringify(backup)),
+                  )
+                  .catch(() => setBackupError(t('Не удалось скачать копию проекта.')));
+              }}
+            >
+              {t('Скачать черновик проекта')}
+            </button>
+          )}
+          {bench.state === 'conflict' && (
+            <button type="button" className="lab-mini" onClick={() => void bench.reload()}>
+              {t('Отбросить черновик и открыть сохранённый стол')}
+            </button>
+          )}
+          {backupError && <span>{backupError}</span>}
+        </div>
+      )}
       {layout.parts.some((part) => part.checkMount) && (
         <div className="lab-error" role="alert">
           {t('Проверь подключение регистра 74HC595.')}
         </div>
       )}
-      <header className={`lab-toolbar ${toolsOpen ? 'more-open' : ''}`}>
-        <div className="lab-run" role="group" aria-label={t('Ход времени')}>
-          <button
-            type="button"
-            className="button primary"
-            disabled={!runtime}
-            onClick={() => setRunning((value) => !value)}
-          >
-            {running ? <Pause size={15} /> : <Play size={15} />}
-            <span className="lbl">{running ? t('Пауза') : t('Пуск')}</span>
-          </button>
-          <button
-            type="button"
-            className="button subtle"
-            disabled={!runtime || running}
-            title={t('Один такт')}
-            onClick={() => {
-              runtime?.advance(1, Infinity);
-              setTick((value) => value + 1);
-            }}
-          >
-            <StepForward size={15} />
-            <span className="lbl">{t('Такт')}</span>
-          </button>
-          <button
-            type="button"
-            className="button subtle"
-            disabled={!runtime}
-            title={t('Начать сначала, как после включения питания')}
-            onClick={() => setRestart((value) => value + 1)}
-          >
-            <RotateCcw size={15} />
-            <span className="lbl">{t('Сброс')}</span>
-          </button>
+      <header
+        className={`lab-toolbar ${toolsOpen ? 'more-open' : ''}`}
+        role="toolbar"
+        aria-label={t('Инструменты лаборатории')}
+      >
+        <div className="lab-run-controls" role="group" aria-label={t('Ход времени')}>
+          <div className="lab-run">
+            <button
+              type="button"
+              className="button primary"
+              disabled={!runtime}
+              aria-label={running ? t('Пауза') : t('Пуск')}
+              onClick={() => setRunning((value) => !value)}
+            >
+              {running ? <Pause size={15} /> : <Play size={15} />}
+              <span className="lbl">{running ? t('Пауза') : t('Пуск')}</span>
+            </button>
+            <button
+              type="button"
+              className="button subtle"
+              disabled={!runtime || running}
+              aria-label={t('Такт')}
+              title={t('Один такт')}
+              onClick={() => {
+                runtime?.advance(1, Infinity);
+                setTick((value) => value + 1);
+              }}
+            >
+              <StepForward size={15} />
+              <span className="lbl">{t('Такт')}</span>
+            </button>
+            <button
+              type="button"
+              className="button subtle"
+              disabled={!runtime}
+              aria-label={t('Сброс')}
+              title={t('Начать сначала, как после включения питания')}
+              onClick={() => setRestart((value) => value + 1)}
+            >
+              <RotateCcw size={15} />
+              <span className="lbl">{t('Сброс')}</span>
+            </button>
+          </div>
+          <label className="lab-speed">
+            <span>{t('Скорость')}</span>
+            <select
+              value={speed}
+              aria-label={t('Скорость')}
+              onChange={(event) => setSpeed(event.target.value)}
+            >
+              {SPEEDS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
-        <label className="lab-speed">
-          {t('Скорость')}
-          <select value={speed} onChange={(event) => setSpeed(event.target.value)}>
-            {SPEEDS.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
         <div className="lab-tools lab-keys" role="group" aria-label={t('Кнопки платы')}>
           {BOARD_KEYS.map((name, pin) => (
             <button
@@ -846,95 +838,105 @@ export function LabPanel({
           >
             <Redo2 size={17} />
           </button>
-          <button
-            type="button"
-            className="button subtle lab-fit"
-            title={t('Показать весь стол (клавиша 0)')}
-            onClick={() => scene.current?.fit()}
-          >
-            <Maximize2 size={15} />
-            {t('Показать всё')}
-          </button>
         </div>
         {mobile && (
-          <button
-            type="button"
-            className="icon-button lab-more"
-            aria-label={t('Ещё')}
-            aria-expanded={toolsOpen}
-            onClick={() => setToolsOpen((value) => !value)}
-          >
-            <MoreHorizontal size={20} aria-hidden="true" />
-          </button>
-        )}
-        <div className="lab-clock">
-          <p
-            className="lab-status"
-            role="status"
-            title={
-              runtime && running
-                ? atBoardSpeed
-                  ? t(
-                      'Схема считается на {rate}, как на настоящей плате: время на плате идёт вровень с часами.',
-                      { rate: formatRate(rate) },
-                    )
-                  : t(
-                      'Схема считается на {rate}. Настоящая плата делает {real} млн тактов в секунду: браузер столько не успевает, поэтому время на плате идёт медленнее часов.',
-                      { rate: formatRate(rate), real: Math.round(BOARD_CLOCK_HZ / 1e6) },
-                    )
-                : undefined
-            }
-          >
-            {loading && !runtime ? (
-              t('Готовим схему…')
-            ) : runtime ? (
-              <>
-                {!runtime.hasClock && t('Такта на выводе 4 нет · ')}
-                {!running && t('Пауза · ')}
-                {t('Время на плате:')}{' '}
-                <b>
-                  {boardTime >= 1
-                    ? t('{n} с', { n: decimal(boardTime.toFixed(2)) })
-                    : t('{n} мс', { n: (boardTime * 1000).toFixed(0) })}
-                </b>
-              </>
-            ) : null}
-          </p>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={muted ? t('Включить звук') : t('Выключить звук')}
-            title={muted ? t('Включить звук') : t('Выключить звук')}
-            onClick={() => setMuted((value) => !value)}
-          >
-            {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
-          </button>
-        </div>
-        {!mobile && !sceneOnly && (
-          <div className="lab-tools lab-panels" role="group" aria-label={t('Панели лаборатории')}>
+          <>
             <button
               type="button"
-              className="icon-button"
-              aria-pressed={panels.library}
-              aria-label={t('Список деталей')}
-              title={t('Показать или скрыть список деталей')}
-              onClick={() => togglePanel('library')}
+              className="icon-button lab-more"
+              aria-label={t('Ещё')}
+              aria-expanded={toolsOpen}
+              onClick={() => setToolsOpen((value) => !value)}
             >
-              <Package size={17} />
+              <MoreHorizontal size={20} aria-hidden="true" />
             </button>
             <button
               type="button"
-              className="icon-button"
-              aria-pressed={panels.side}
-              aria-label={t('Панель выбора')}
-              title={t('Показать или скрыть панель выбора')}
-              onClick={() => togglePanel('side')}
+              className="button subtle lab-fit"
+              title={t('Показать весь стол (клавиша 0)')}
+              onClick={() => scene.current?.fit()}
             >
-              <PanelRight size={17} />
+              <Maximize2 size={15} />
+              {t('Показать всё')}
+            </button>
+          </>
+        )}
+        <div className="lab-toolbar-end">
+          <div className="lab-clock">
+            <p
+              className="lab-status"
+              role="status"
+              title={
+                runtime && running
+                  ? atBoardSpeed
+                    ? t(
+                        'Схема считается на {rate}, как на настоящей плате: время на плате идёт вровень с часами.',
+                        { rate: formatRate(rate) },
+                      )
+                    : t(
+                        'Схема считается на {rate}. Настоящая плата делает {real} млн тактов в секунду: браузер столько не успевает, поэтому время на плате идёт медленнее часов.',
+                        { rate: formatRate(rate), real: Math.round(BOARD_CLOCK_HZ / 1e6) },
+                      )
+                  : undefined
+              }
+            >
+              {loading && !runtime ? (
+                t('Готовим схему…')
+              ) : runtime ? (
+                <>
+                  {!runtime.hasClock && <small>{t('Такта на выводе 4 нет')}</small>}
+                  <span>
+                    {t('Время на плате:')}{' '}
+                    <b>
+                      {boardTime >= 1
+                        ? t('{n} с', { n: decimal(boardTime.toFixed(2)) })
+                        : t('{n} мс', { n: (boardTime * 1000).toFixed(0) })}
+                    </b>
+                  </span>
+                </>
+              ) : null}
+            </p>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={muted ? t('Включить звук') : t('Выключить звук')}
+              title={muted ? t('Включить звук') : t('Выключить звук')}
+              onClick={() => setMuted((value) => !value)}
+            >
+              {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
             </button>
           </div>
-        )}
+          {!mobile && !sceneOnly && (
+            <div className="lab-tools lab-panels" role="group" aria-label={t('Панели лаборатории')}>
+              <button
+                type="button"
+                className="icon-button"
+                aria-pressed={panels.library}
+                aria-label={t('Список деталей')}
+                title={t('Показать или скрыть список деталей')}
+                onClick={() => togglePanel('library')}
+              >
+                <Package size={17} />
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                aria-pressed={panels.side}
+                aria-label={t('Панель выбора')}
+                title={t('Показать или скрыть панель выбора')}
+                onClick={() => togglePanel('side')}
+              >
+                <PanelRight size={17} />
+              </button>
+            </div>
+          )}
+        </div>
       </header>
+      {runtime?.wiringConflict && (
+        <div className="lab-problem" role="alert">
+          {t('Конфликт уровней на проводах. Проверьте соединения, выделенные красным.')}
+        </div>
+      )}
       {(problem || runtimeError || runtime?.sim.settleError) && (
         <div className="lab-problem" role="alert">
           <strong>{t('Схема не запущена.')}</strong>{' '}
@@ -1031,7 +1033,7 @@ export function LabPanel({
             if (!device) return;
             for (const [name, argument] of actionFor(part, device, value))
               device.act(name, argument);
-            saveLayout(projectRef.current, layoutRef.current, layoutStorageKey);
+            persistBench(layoutRef.current);
             poke();
           }}
           cancel={() => setPending('')}

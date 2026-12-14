@@ -16,14 +16,6 @@ import { valueAt } from '../src/lib/waveform';
 // the same, and it must also *behave* the same: this test drives the original and its twin with
 // the same random stimulus and compares every output at every clock cycle.
 
-// Twins whose power-on values are lost by the SystemVerilog front end (see the test below).
-const KNOWN_LOST_INIT = [
-  'sv-ws2812-dot',
-  'sv-lcd-direct-marquee',
-  'sv-ps2-uart',
-  'sv-lab-uart-echo',
-  'sv-adc-light',
-];
 const PERIOD_NS = 10;
 const CYCLES = 80;
 const limit = Number(process.env.YOSIS_PARITY_LIMIT ?? 0);
@@ -105,7 +97,6 @@ test('every SystemVerilog twin behaves like its Verilog original', async () => {
   assert.ok(limit || only.length || picked.length > 250, `only ${picked.length} pairs`);
   const problems: string[] = [];
   let compared = 0;
-  const lostInit = new Set<string>();
 
   const run = async (project: Project, config: SimulationConfig) =>
     untilDone((id) => simulations.get(id), await simulations.create(project, config));
@@ -168,18 +159,9 @@ test('every SystemVerilog twin behaves like its Verilog original', async () => {
           const x = a1.split(',');
           const y = b1.split(',');
           const first = x.findIndex((value, cycle) => value !== y[cycle]);
-          // A power-on value (`reg r = 0`) is lost where the signal crosses a module port in the
-          // SystemVerilog front end: the twin starts at `x`. It is a known difference of the flow.
-          if (
-            x.every(
-              (value, cycle) => value === y[cycle] || (/x/.test(y[cycle]!) && !/x/.test(value)),
-            )
-          )
-            lostInit.add(twin.id);
-          else
-            problems.push(
-              `${twin.id}: ${name} differs from the original at cycle ${first}: ${x[first]} / ${y[first]}`,
-            );
+          problems.push(
+            `${twin.id}: ${name} differs from the original at cycle ${first}: ${x[first]} / ${y[first]}`,
+          );
         }
     } catch (error) {
       problems.push(`${twin.id}: ${(error as Error).message}`);
@@ -190,13 +172,6 @@ test('every SystemVerilog twin behaves like its Verilog original', async () => {
     for (let at = 0; at < picked.length; at += 3)
       await Promise.all(picked.slice(at, at + 3).map(check));
     assert.deepEqual(problems, []);
-    // These twins start at `x` where the original starts at 0; the list must not grow.
-    const known = new Set(KNOWN_LOST_INIT);
-    assert.deepEqual(
-      [...lostInit].filter((id) => !known.has(id)),
-      [],
-      'a new twin lost its power-on values',
-    );
     assert.ok(compared >= picked.length, 'outputs were compared');
   } finally {
     await simulations.close();

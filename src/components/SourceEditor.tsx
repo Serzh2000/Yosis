@@ -13,6 +13,8 @@ import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
 import { FileCode2, LoaderCircle } from 'lucide-react';
 import type { Diagnostic, Project, SourceFile } from '../../shared/types';
 import { registerEditorLanguages } from '../lib/editor-languages';
+import { isMemoryFile } from '../lib/file-templates';
+import { resolveSourceName } from '../hooks/useSourceNavigation';
 import { useSyntaxCheck } from '../hooks/useSyntaxCheck';
 import { t } from '../lib/i18n';
 
@@ -112,7 +114,24 @@ export function SourceEditor({
   const [position, setPosition] = useState({ line: 1, column: 1 });
   const isCst = source.name.endsWith('.cst');
   const isQuartus = /\.(qsf|sdc)$/.test(source.name);
-  const syntax = useSyntaxCheck(project, syntaxAvailable && !isCst && !isQuartus, synthesisBusy);
+  const isMemory = isMemoryFile(source.name);
+  const isHdl = !isCst && !isQuartus && !isMemory;
+  const syntax = useSyntaxCheck(project, syntaxAvailable && isHdl, synthesisBusy);
+  const selectLineRef = useRef(onSelectLine);
+  const mountRef = useRef(onMount);
+  useEffect(() => {
+    selectLineRef.current = onSelectLine;
+    mountRef.current = onMount;
+  }, [onSelectLine, onMount]);
+  // Monaco reuses the editor across files and restores the model's view state after
+  // onDidChangeModel. Apply a requested jump once that switch has completed.
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || !modelRevision) return;
+    mountRef.current(editor);
+    const cursor = editor.getPosition();
+    if (cursor) setPosition({ line: cursor.lineNumber, column: cursor.column });
+  }, [modelRevision]);
   useEffect(() => {
     const model = editorRef.current?.getModel();
     if (!model) return;
@@ -122,8 +141,7 @@ export function SourceEditor({
       diagnostics
         .filter(
           (diagnostic) =>
-            diagnostic.file === source.name ||
-            diagnostic.file?.replaceAll('\\', '/').endsWith(`/${source.name}`),
+            diagnostic.file && resolveSourceName(project.files, diagnostic.file) === source.name,
         )
         .map((diagnostic) => ({
           severity:
@@ -143,8 +161,7 @@ export function SourceEditor({
       syntax.diagnostics
         .filter(
           (diagnostic) =>
-            diagnostic.file === source.name ||
-            diagnostic.file?.replaceAll('\\', '/').endsWith(`/${source.name}`),
+            diagnostic.file && resolveSourceName(project.files, diagnostic.file) === source.name,
         )
         .map((diagnostic) => ({
           severity:
@@ -158,7 +175,7 @@ export function SourceEditor({
           endColumn: model.getLineMaxColumn(Math.min(diagnostic.line || 1, model.getLineCount())),
         })),
     );
-  }, [diagnostics, source.name, syntax.diagnostics, modelRevision]);
+  }, [diagnostics, project.files, source.name, syntax.diagnostics, modelRevision]);
   return (
     <section className="editor-pane" data-tour="editor">
       <div className="editor-tabs">
@@ -167,21 +184,31 @@ export function SourceEditor({
           {source.name}
         </span>
         <span className="editor-language">
-          {isCst
-            ? 'Gowin CST'
-            : isQuartus
-              ? source.name.endsWith('.qsf')
-                ? 'Quartus QSF'
-                : 'TimeQuest SDC'
-              : /\.(sv|svh)$/.test(source.name)
-                ? 'SystemVerilog'
-                : 'Verilog'}
+          {isMemory
+            ? source.name.slice(-3).toUpperCase()
+            : isCst
+              ? 'Gowin CST'
+              : isQuartus
+                ? source.name.endsWith('.qsf')
+                  ? 'Quartus QSF'
+                  : 'TimeQuest SDC'
+                : /\.(sv|svh)$/.test(source.name)
+                  ? 'SystemVerilog'
+                  : 'Verilog'}
         </span>
       </div>
       <div className="editor-container">
         <Editor
           height="100%"
-          language={isCst ? 'gowin-cst' : isQuartus ? 'quartus-constraints' : 'verilog'}
+          language={
+            isMemory
+              ? 'plaintext'
+              : isCst
+                ? 'gowin-cst'
+                : isQuartus
+                  ? 'quartus-constraints'
+                  : 'verilog'
+          }
           theme={`yosis-${theme}`}
           path={`inmemory://yosis/${projectId}/${source.name}`}
           value={source.content}
@@ -194,14 +221,13 @@ export function SourceEditor({
           }
           onMount={(editor) => {
             editorRef.current = editor;
-            onMount(editor);
             setModelRevision((value) => value + 1);
             editor.onDidChangeModel(() => setModelRevision((value) => value + 1));
             editor.onDidChangeCursorPosition((event) =>
               setPosition({ line: event.position.lineNumber, column: event.position.column }),
             );
             editor.onMouseDown((event) => {
-              if (event.target.position) onSelectLine(event.target.position.lineNumber);
+              if (event.target.position) selectLineRef.current(event.target.position.lineNumber);
             });
           }}
           options={{
@@ -234,7 +260,7 @@ export function SourceEditor({
               ? t('Сохраняем…')
               : t('Ошибка сохранения')}
         </span>
-        {!isCst && !isQuartus && (
+        {isHdl && (
           <span role="status">
             {syntax.state === 'checking'
               ? t('Проверяем синтаксис…')

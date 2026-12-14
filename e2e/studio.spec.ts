@@ -101,7 +101,7 @@ for (const editOffline of [false, true]) {
           page.evaluate(
             (id) =>
               new Promise((resolve, reject) => {
-                const request = indexedDB.open('yosis.projects.v2', 2);
+                const request = indexedDB.open('yosis.projects.v2');
                 request.onerror = () => reject(request.error);
                 request.onsuccess = () => {
                   const db = request.result;
@@ -425,7 +425,7 @@ test('Saylinx hashes after a pause and resumes the restored source when a busy b
   expect(submitted).toBe(2);
 });
 
-test('pin planner drafts keyboard choices and commits an occupied pin across constraint files', async ({
+test('pin planner swaps occupied pins by keyboard only in the active constraint file', async ({
   page,
 }) => {
   const project: Project = {
@@ -443,13 +443,15 @@ test('pin planner drafts keyboard choices and commits an occupied pin across con
           '// Keep the board wiring notes.',
           'IO_LOC "led[0]" 15;',
           'IO_PORT "led[0]" IO_TYPE=LVCMOS33 DRIVE=8;',
+          'IO_LOC "led[1]" 16;',
+          'IO_PORT "led[1]" IO_TYPE=LVCMOS33 SLEW_RATE=SLOW;',
           'IO_LOC "pair" 33,34;',
           'IO_PORT "pair" IO_TYPE=LVDS25;',
         ].join('\n'),
       },
       {
         name: 'lights.cst',
-        content: 'IO_LOC "led[1]" 16;\nIO_PORT "led[1]" IO_TYPE=LVCMOS33 SLEW_RATE=SLOW;',
+        content: 'IO_LOC "led[1]" 16;\nIO_PORT "led[1]" IO_TYPE=LVCMOS33 SLEW_RATE=FAST;',
       },
     ],
   };
@@ -518,9 +520,16 @@ test('pin planner drafts keyboard choices and commits an occupied pin across con
   await expect(constraints).toContainText('Keep the board wiring notes.');
   await expect(constraints).toContainText(/IO_LOC\s+"led\[0\]"\s+16;/);
   await expect(constraints).toContainText(/IO_PORT\s+"led\[0\]".*DRIVE=8/);
-  await panel.getByLabel('Файл назначений').selectOption('lights.cst');
   await expect(constraints).toContainText(/IO_LOC\s+"led\[1\]"\s+15;/);
   await expect(constraints).toContainText(/IO_PORT\s+"led\[1\]".*SLEW_RATE=SLOW/);
+  await panel.getByLabel('Файл назначений').selectOption('lights.cst');
+  await expect(constraints).toContainText(/IO_LOC\s+"led\[1\]"\s+16;/);
+  await expect(constraints).toContainText(/IO_PORT\s+"led\[1\]".*SLEW_RATE=FAST/);
+  await expect(constraints).not.toContainText('led[0]');
+  await panel.getByRole('button', { name: 'Планировщик выводов', exact: true }).click();
+  await panel.getByLabel('Файл назначений').selectOption('lights.cst');
+  await expect(pin).toHaveText('Выбрать');
+  await expect(peerPin).toContainText('16');
 });
 
 test('create project, inspect RTL, simulate, place and reload the same workspace', async ({
@@ -818,14 +827,18 @@ test('laboratory runs the design, puts a part on a breadboard and edits it', asy
   await expect(properties).toHaveCount(0);
   // Remove the part, bring it back with undo, then clear the whole bench.
   await card.getByRole('button', { name: 'Убрать деталь' }).click();
-  await expect(card.getByRole('heading', { name: 'Как пользоваться' })).toBeVisible();
+  await expect(card.getByRole('heading', { name: 'Ничего не выбрано' })).toBeVisible();
   await lab.getByRole('button', { name: 'Отменить', exact: true }).click();
   await lab.getByRole('button', { name: 'Убрать всё со стола' }).click();
   await page
     .getByRole('dialog', { name: 'Убрать всё со стола?' })
     .getByRole('button', { name: 'Убрать всё' })
     .click();
-  await expect(lab.getByText(/встанет на макетную плату/)).toBeVisible();
+  await expect(card.getByRole('heading', { name: 'Ничего не выбрано' })).toBeVisible();
+  const instructions = lab.getByText(/встанет на макетную плату/);
+  await expect(instructions).toBeHidden();
+  await lab.getByText('Как пользоваться', { exact: true }).click();
+  await expect(instructions).toBeVisible();
   expect(errors).toEqual([]);
 });
 

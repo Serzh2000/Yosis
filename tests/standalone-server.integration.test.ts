@@ -24,6 +24,9 @@ import { SimulationManager } from '../server/simulations';
 import { PhysicalManager } from '../server/physical';
 import { createApp, startServer } from '../server/index';
 import { request as apiRequest } from '../src/lib/api';
+import { MAX_PROJECT_JSON_BYTES } from '../shared/project-limits';
+import { validateProject } from '../shared/project-validation';
+import { crlfMemoryProject } from './fixtures/memory-backup';
 
 type Reply = { status: number; cookies: string[]; content: string };
 const guestCookie = (reply: Reply) =>
@@ -290,6 +293,26 @@ test('a complete course backup round-trips maximum-size drafts including JSON es
     assert.ok(bytes > 3 * 1024 * 1024 && bytes <= MAX_COURSE_BACKUP_BYTES);
     assert.equal((await f.request('/api/progress', guest, backup, 'PUT')).status, 204);
     assert.deepEqual(JSON.parse((await f.request('/api/progress', guest)).content), backup);
+  } finally {
+    await f.close();
+  }
+});
+
+test('a project with four large CRLF memory files round-trips through server backup', async () => {
+  const f = await fixture();
+  try {
+    const guest = { Cookie: guestCookie(await f.request('/api/session'))! };
+    const id = 'c9b803dd-2933-4711-90fb-a3efcb875824';
+    const project = validateProject({ ...crlfMemoryProject(), id });
+    const body = { project };
+    const bytes = Buffer.byteLength(JSON.stringify(body));
+    assert.ok(bytes > 3 * 1024 * 1024 && bytes <= MAX_PROJECT_JSON_BYTES);
+    const route = `/api/projects/${id}`;
+    const saved = await f.request(route, guest, body, 'PUT');
+    assert.equal(saved.status, 200);
+    const restored = await f.request(route, guest);
+    assert.equal(restored.status, 200);
+    assert.deepEqual(JSON.parse(restored.content).project, project);
   } finally {
     await f.close();
   }

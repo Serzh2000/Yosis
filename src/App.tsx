@@ -37,12 +37,13 @@ import { useTheme } from './hooks/useTheme';
 import { rememberStudioPlace } from './learn/studio-return';
 import type { LearningGuide, LearningWorkspace } from './lib/learning-types';
 import { loadExample, loadProject } from './lib/projects';
+import { flushProjectBench, type BenchSaveState } from './lib/project-bench';
 import { inspectTopModule, isMissingTopBuild } from './lib/project-top';
 import { linkVcdSignal } from './lib/signal-link';
 import { readStudioRoute, workTabs } from './lib/studio-route';
 import { physicalStatus, synthesisStatus } from './lib/studio-status';
 import type { VcdSignal } from './lib/vcd';
-import { t } from './lib/i18n';
+import { language, switchLanguage, t } from './lib/i18n';
 
 type MissionPreview = { id: string; vcd: string; snapshot: string; name: string };
 type StudioRoute = ReturnType<typeof readStudioRoute>;
@@ -76,10 +77,23 @@ function Studio({
 }) {
   const store = useProjectStore(initialRoute.projectId);
   const { project, setProject, projectRef, projectSnapshot, savedProjects } = store;
-  const { ready, saveState, storageError, flushSave } = store;
+  const { ready, saveState, storageError, flushSave: flushSourceSave } = store;
+  const [benchSave, setBenchSave] = useState<{ id: string; state: BenchSaveState }>();
+  const onBenchSaveState = useCallback(
+    (id: string, state: BenchSaveState) => setBenchSave({ id, state }),
+    [],
+  );
+  const flushSave = useCallback(
+    async (value = projectRef.current) => {
+      const saved = await flushSourceSave(value);
+      await flushProjectBench(value.id);
+      return saved;
+    },
+    [flushSourceSave, projectRef],
+  );
   const server = useServerSession();
   const { health, healthError, healthLoading, checkHealth } = useHealth();
-  const hardware = useHardwareState();
+  const hardware = useHardwareState(project);
   const [loginOpen, setLoginOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
   const [learningSession, setLearningSession] = useState(0);
@@ -98,11 +112,10 @@ function Studio({
   const [showGuide, setShowGuide] = useState(false);
   const [topDialog, setTopDialog] = useState<'choose' | 'synthesize' | null>(null);
 
-  // Маршрут и импорт открывают проекты через openProject, который объявлен ниже: они получают
-  // стабильную обёртку, а ссылка всегда указывает на актуальную версию.
-  const openProjectRef = useRef<OpenProject>(async () => {});
+  // Маршрут вызывает переключатель проекта, объявленный ниже.
+  const openProjectRef = useRef<OpenProject>(async () => false);
   const openProjectForwarded = useCallback<OpenProject>(
-    (next, savePrevious) => openProjectRef.current(next, savePrevious),
+    (next, options) => openProjectRef.current(next, options),
     [],
   );
   const rail = useRailNarrow();
@@ -117,6 +130,8 @@ function Studio({
   });
   const files = useProjectFiles({
     project,
+    cstFile: hardware.config.cstFile,
+    onSelectCst: (cstFile) => hardware.onConfigChange({ ...hardware.config, cstFile }),
     setProject,
     ready,
     workTab,
@@ -128,7 +143,7 @@ function Studio({
   const sourceNav = useSourceNavigation({
     projectRef,
     setWorkTab,
-    setActiveFile: files.setActiveFile,
+    setActiveFile: files.selectFile,
     onError: setError,
   });
   const selection = useNetlistSelection(project.top, workTab);
@@ -181,11 +196,6 @@ function Studio({
     selectedModule: selection.selectedModule,
     selectedCell: selection.selectedCell,
   });
-  const imports = useProjectImport({
-    openProject: openProjectForwarded,
-    busyRef,
-    onError: setError,
-  });
   useStudioShortcuts({
     startBuild: synthesize,
     flushSave,
@@ -215,6 +225,7 @@ function Studio({
       setWorkTab(opened.files[0].name.endsWith('.ysch') ? 'design' : 'code');
       setPlannerSignal('');
       setTopDialog(null);
+      setError('');
     },
     [
       setActiveFile,
@@ -226,16 +237,21 @@ function Studio({
       setWorkTab,
     ],
   );
-  const { openProject, projectSession } = useProjectSwitch({
+  const { openProject, beginSelection, projectSession } = useProjectSwitch({
     busyRef,
+    projectRef,
     flushSave,
+    saveCopy: store.saveCopy,
     resetBuild,
     selectProject: store.selectProject,
-    invalidatePendingImports: imports.invalidatePendingImports,
     onOpened: resetSelectionFor,
-    onError: setError,
   });
   openProjectRef.current = openProject;
+  const imports = useProjectImport({ openProject, beginSelection, busyRef, onError: setError });
+  const openFromWorkspace = (next: Parameters<OpenProject>[0]) =>
+    void openProject(next).catch((cause: unknown) =>
+      setError(cause instanceof Error ? cause.message : t('Не удалось открыть проект.')),
+    );
 
   const exploreLearningWorkspace = (workspace: LearningWorkspace, guide: LearningGuide) => {
     setLearningGuide(guide);
@@ -259,22 +275,36 @@ function Studio({
     );
   };
   const openServer = () => (server.session ? setSyncOpen(true) : setLoginOpen(true));
+  const navigating = useRef(false);
+  async function leaveStudio(navigate: () => void) {
+    if (navigating.current) return;
+    navigating.current = true;
+    try {
+      // A second edit can arrive while IndexedDB is committing the first one.
+      let source: Project;
+      do {
+        source = projectRef.current;
+        await flushSave();
+      } while (source !== projectRef.current);
+      navigate();
+    } catch (cause) {
+      setProjectHubView(null);
+      setError(
+        cause instanceof Error ? cause.message : t('Не удалось сохранить проект в браузере.'),
+      );
+    } finally {
+      navigating.current = false;
+    }
+  }
   function openLearn(event: MouseEvent<HTMLAnchorElement>) {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
       return;
     event.preventDefault();
     const target = event.currentTarget.href;
-    void flushSave()
-      .then(() => {
-        rememberStudioPlace(location.search);
-        location.assign(target);
-      })
-      .catch((cause: unknown) => {
-        setProjectHubView(null);
-        setError(
-          cause instanceof Error ? cause.message : t('Не удалось сохранить проект в браузере.'),
-        );
-      });
+    void leaveStudio(() => {
+      rememberStudioPlace(location.search);
+      location.assign(target);
+    });
   }
   const chooseTop = (name: string) => {
     const current = projectRef.current;
@@ -338,12 +368,8 @@ function Studio({
           onPreview={setMissionPreview}
           onClose={() => setMissionOpen(false)}
           onNavigate={setWorkTab}
-          onLoad={(next) => void openProject(next)}
-          onRestore={(id) =>
-            void loadProject(id)
-              .then((next) => openProject(next))
-              .catch((cause) => setError(cause.message))
-          }
+          onLoad={openFromWorkspace}
+          onRestore={(id) => openFromWorkspace(() => loadProject(id))}
           onError={setError}
         />
       )}
@@ -366,6 +392,9 @@ function Studio({
         onCancel={() => void cancelBuild()}
         onSynthesize={synthesize}
         onToggleTheme={toggleTheme}
+        onSwitchLanguage={() =>
+          void leaveStudio(() => switchLanguage(language() === 'en' ? 'ru' : 'en'))
+        }
         onGuide={() => setShowGuide(true)}
       />
       <ProjectImportControls imports={imports} />
@@ -402,7 +431,7 @@ function Studio({
         onCloseInfo={() => setInfo('')}
         staleExample={staleExample}
         onOpenFreshExample={() => {
-          if (staleExample) void openProject(loadExample(staleExample.example, existingNames));
+          if (staleExample) openFromWorkspace(loadExample(staleExample.example, existingNames));
         }}
         onDismissStaleExample={dismissStaleExample}
         deletedFile={files.deletedFile}
@@ -455,6 +484,7 @@ function Studio({
             onSynthesize={synthesize}
           />
           <PersistentPanels
+            labSave={{ ensureProjectSaved: flushSourceSave, onBenchSaveState }}
             visited={visited}
             workTab={workTab}
             project={project}
@@ -469,7 +499,7 @@ function Studio({
               session: learningSession,
               lessonId,
               onLessonChange: setLessonId,
-              onLoadProject: (next) => void openProject(next),
+              onLoadProject: openFromWorkspace,
               onExplore: exploreLearningWorkspace,
               onStartMission: () => setMissionOpen(true),
             }}
@@ -499,6 +529,7 @@ function Studio({
         busy={busy}
         build={build}
         saveState={saveState}
+        benchSaveState={benchSave?.id === project.id ? benchSave?.state : undefined}
         top={project.top}
         board={project.board}
       />
@@ -517,8 +548,7 @@ function Studio({
       />
       {projectHubView && (
         <ProjectHubHost
-          store={store}
-          setProject={setProject}
+          store={{ ...store, flushSave }}
           busyRef={busyRef}
           build={build}
           buildFresh={!stale}

@@ -17,6 +17,8 @@ export interface LabProbe {
   period: number;
   lastRise: number;
   listener?: (level: 0 | 1, cycle: number) => void;
+  /** No valid sample while incompatible outputs drive this wire. */
+  conflict?: boolean;
   /** The level changed this cycle and the listener has not been told yet. */
   fire?: boolean;
 }
@@ -39,7 +41,6 @@ export class LabSim {
   private dffD: Int32Array;
   private dffQ: Int32Array;
   private clockPrev: Uint8Array;
-  private dPrev: Uint8Array;
   private next: Uint8Array;
   private clearNets: Int32Array;
   private setNets: Int32Array;
@@ -66,17 +67,25 @@ export class LabSim {
   private compiled: ((v: Uint8Array, x: Uint8Array) => void) | null = null;
   private padDrivers = new Map<number, Map<string, 0 | 1>>();
   private outputDrivers = new Map<number, Map<string, 0 | 1>>();
-  private triNets = new Set<number>();
+  private triNets = new Map<number, { value: number; enable: number }>();
+  private pulls = new Map<number, 0 | 1>();
+  private conflicts = new Set<number>();
+  private wireBridge: (() => void) | undefined;
 
   constructor(
     private design: LabDesign,
     private clockNet: number | null,
+    wireNets = 0,
   ) {
-    this.values = new Uint8Array(design.nets);
+    this.values = new Uint8Array(design.nets + wireNets);
     this.values[1] = 1;
     this.ext = new Uint8Array(design.nets).fill(1);
     for (let i = 0; i < design.gates.length; i += 5)
-      if (design.gates[i] === LAB_OP.TRI) this.triNets.add(design.gates[i + 4]);
+      if (design.gates[i] === LAB_OP.TRI)
+        this.triNets.set(design.gates[i + 4], {
+          value: design.gates[i + 1],
+          enable: design.gates[i + 2],
+        });
     this.gates = orderGates(design);
     this.compiled = compileGates(this.gates);
     const count = design.dffs.length / 4;
@@ -84,7 +93,6 @@ export class LabSim {
     this.dffD = new Int32Array(count);
     this.dffQ = new Int32Array(count);
     this.clockPrev = new Uint8Array(count);
-    this.dPrev = new Uint8Array(count);
     this.next = new Uint8Array(count);
     this.clearNets = new Int32Array(count);
     this.setNets = new Int32Array(count);
@@ -117,7 +125,7 @@ export class LabSim {
       this.dffC.every((net) => net === clockNet) &&
       !this.dffD.some((net) => net === clockNet);
     this.settle();
-    this.remember();
+    this.rememberClocks();
     if (resets.length) this.settleWithEdges();
   }
 
@@ -135,7 +143,8 @@ export class LabSim {
 
   /** Drive an input of the design. Nets that are not inputs are ignored. */
   setInput(net: number, level: 0 | 1) {
-    if (!this.inputNets.has(net) || net === this.clockNet) return;
+    const wire = net >= this.design.nets && net < this.values.length;
+    if ((!wire && !this.inputNets.has(net)) || net === this.clockNet) return;
     // A pad that the design can release shares the line with the plain input as one more driver.
     if (this.padDrivers.has(net) || this.triNets.has(net)) {
       this.drivePad(net, '', level);
@@ -144,6 +153,30 @@ export class LabSim {
     if (this.values[net] === level) return;
     this.values[net] = level;
     this.touch();
+  }
+  setPull(net: number, level: 0 | 1) {
+    this.pulls.set(net, level);
+    this.drivePad(net, '', null);
+  }
+  /** The FPGA's own drive, independent of the externally resolved pad level. */
+  padOutput(net: number): 0 | 1 | null {
+    const tri = this.triNets.get(net);
+    if (tri && !this.values[tri.enable]) return null;
+    return this.values[tri?.value ?? net] ? 1 : 0;
+  }
+  isOpenDrain(net: number) {
+    return this.triNets.get(net)?.value === 0;
+  }
+  connectWiring(resolve: () => void) {
+    this.wireBridge = resolve;
+    this.touch();
+  }
+  invalidateWiring() {
+    this.touch();
+  }
+  setWireConflict(net: number, conflict: boolean) {
+    if (conflict) this.conflicts.add(net);
+    else this.conflicts.delete(net);
   }
   /**
    * Pull a pad of the design low or push it high from outside; null lets go. The line is the
@@ -156,8 +189,10 @@ export class LabSim {
     if (!drivers) this.padDrivers.set(net, (drivers = new Map()));
     if (level === null) drivers.delete(driver);
     else drivers.set(driver, level);
-    let resolved: 0 | 1 = 1;
+    let resolved: 0 | 1 = drivers.size ? 1 : (this.pulls.get(net) ?? 1);
     for (const value of drivers.values()) if (!value) resolved = 0;
+    if (this.ext[net] === resolved && (this.triNets.has(net) || this.values[net] === resolved))
+      return;
     this.ext[net] = resolved;
     if (this.triNets.has(net)) this.touch();
     else if (this.values[net] !== resolved) {
@@ -177,6 +212,10 @@ export class LabSim {
   setInputAt(cycle: number, net: number, level: 0 | 1) {
     this.queue(cycle, () => this.setInput(net, level));
   }
+  changeAt(cycle: number | undefined, apply: () => void) {
+    if (cycle !== undefined && cycle > this.cycle) this.queue(cycle, apply);
+    else apply();
+  }
   /** Device outputs share an input with high winning, then feed the pad like a plain input. */
   driveOutput(net: number, driver: string, level: 0 | 1, cycle?: number) {
     const apply = () => {
@@ -187,8 +226,7 @@ export class LabSim {
       for (const value of drivers.values()) if (value) resolved = 1;
       this.setInput(net, resolved);
     };
-    if (cycle !== undefined && cycle > this.cycle) this.queue(cycle, apply);
-    else apply();
+    this.changeAt(cycle, apply);
   }
   /** Run a device timer after earlier input changes have reached its probes. */
   after(cycle: number, apply: () => void) {
@@ -246,57 +284,50 @@ export class LabSim {
    * input comes, so there only time passes.
    */
   run(cycles: number, budgetMs = Infinity): number {
+    cycles = Math.floor(cycles);
     const start = performance.now();
     let done = 0;
+    this.resting = false;
     while (done < cycles) {
+      if (this.resting) {
+        const jump = this.beforeNextEvent(cycles - done);
+        this.cycle += jump;
+        done += jump;
+        if (done === cycles) break;
+      }
       const burst = this.burst(Math.min(65536, cycles - done));
       if (burst) {
         done += burst.cycles;
-        if (burst.rested) {
-          const left = cycles - done;
-          const wake = this.timed.length ? Math.max(0, this.timed[0].cycle - this.cycle) : left;
-          const jump = Math.min(wake, left);
-          this.cycle += jump;
-          done += jump;
-        }
         if (performance.now() - start >= budgetMs) break;
         continue;
       }
       const chunk = Math.min(256, cycles - done);
-      let still = false;
       for (let i = 0; i < chunk; i++) {
-        if (!this.tick()) return done + i;
-        if (this.resting) {
-          done += i + 1;
-          still = true;
-          break;
-        }
-      }
-      if (!still) done += chunk;
-      else {
-        const left = cycles - done;
-        const wake = this.timed.length ? Math.max(0, this.timed[0].cycle - this.cycle) : left;
-        const jump = Math.min(wake, left);
-        this.cycle += jump;
-        done += jump;
+        if (!this.tick()) return done;
+        done++;
+        if (this.resting) break;
       }
       if (performance.now() - start >= budgetMs) break;
     }
     return done;
   }
 
+  private beforeNextEvent(limit: number) {
+    const next = this.timed[0];
+    return next ? Math.min(limit, Math.max(0, Math.floor(next.cycle - this.cycle))) : limit;
+  }
+
   /**
    * Runs up to `limit` cycles at once; it stops after a cycle in which a watched net changed, so
    * a listener still sees the change in its own cycle, or after one in which nothing moved.
    */
-  private burst(limit: number): { cycles: number; rested: boolean } | null {
-    if (!this.simple || this.dirty || this.unstable || limit < 2) return null;
+  private burst(limit: number): { cycles: number } | null {
+    if (!this.simple || this.dirty || this.unstable || this.wireBridge || limit < 2) return null;
     if (this.slow > 0) {
       this.slow -= limit;
       return null;
     }
-    let count = limit;
-    if (this.timed.length) count = Math.min(count, this.timed[0].cycle - this.cycle);
+    const count = this.beforeNextEvent(limit);
     if (count < 2) return null;
     if (this.runner?.key !== this.probesChanged) {
       const nets = this.probes.map((probe) => probe.net);
@@ -310,36 +341,63 @@ export class LabSim {
     const fn = this.runner.fn;
     if (!fn) return null;
     const result = fn(this.values, this.ext, count);
-    this.cycle += result >> 2;
+    const cycles = result >> 2;
+    const end = this.cycle + cycles;
     // Outputs that change every few cycles are cheaper to follow tick by tick.
-    if (result >> 2 < 16 && !(result & 1)) this.slow = 256;
+    if (cycles < 16 && !(result & 1)) this.slow = 256;
     // A register changes at the rising edge, half a cycle into the one just run.
-    if (result & 2) this.watch(this.cycle - 0.5);
-    return { cycles: result >> 2, rested: (result & 1) === 1 };
+    if (result & 2) {
+      this.cycle = end - 0.5;
+      this.watch();
+      this.refresh();
+      this.applyEventsBefore(end);
+    }
+    this.cycle = end;
+    this.resting = !!(result & 1) && !(result & 2);
+    return { cycles };
   }
 
   /** Settle after input changes without advancing time (used while paused). */
   refresh() {
-    if (!this.dirty) return;
-    if (this.settleWithEdges()) this.watch();
+    let fired = false;
+    for (let round = 0; this.dirty && round < 64; round++) {
+      if (this.simple) this.settle();
+      else if (!this.settleWithEdges()) break;
+      if (this.unstable) break;
+      fired = this.watch() || fired;
+    }
+    if (this.dirty) this.unstable = 'budget';
+    return fired;
+  }
+
+  private applyEventsBefore(end: number) {
+    let arrived = false;
+    while (this.timed.length && this.timed[0].cycle < end) {
+      arrived = true;
+      this.cycle = Math.max(this.cycle, this.timed[0].cycle);
+      while (this.timed.length && this.timed[0].cycle <= this.cycle) this.timed.shift()!.apply();
+      this.refresh();
+      if (this.unstable) break;
+    }
+    return arrived;
   }
 
   private tick() {
-    // A tick that stops halfway leaves the design in no known state.
+    // Outside changes coinciding with the rising edge are applied after that edge.
+    const start = this.cycle;
+    const edge = start + 0.5;
+    const end = start + 1;
     this.resting = false;
     this.moved = 0;
-    let arrived = false;
-    while (this.timed.length && this.timed[0].cycle <= this.cycle) {
-      arrived = true;
-      this.timed.shift()!.apply();
+    const before = this.applyEventsBefore(edge);
+    let seen = this.refresh();
+    if (this.unstable) {
+      this.cycle = start;
+      return false;
     }
-    if (this.unstable && !this.dirty) return false;
-    let fired = false;
+    this.cycle = edge;
+    if (this.clockNet !== null) this.values[this.clockNet] = 1;
     if (this.simple) {
-      if (this.dirty) {
-        this.settle();
-        fired = this.watch();
-      }
       const { values, dffD, dffQ, next } = this;
       const count = dffQ.length;
       for (let i = 0; i < count; i++) next[i] = values[dffD[i]];
@@ -348,69 +406,73 @@ export class LabSim {
         values[dffQ[i]] = next[i];
       }
       this.settle();
-      if (this.clockNet !== null && this.probes.length) {
-        this.values[this.clockNet] = 1;
-        fired = this.watch(this.cycle + 0.5) || fired;
-        this.values[this.clockNet] = 0;
-      }
-    } else {
-      if (this.dirty && !this.settleWithEdges()) return false;
-      if (this.clockNet !== null) {
-        this.values[this.clockNet] = 1;
-        const settled = this.settleWithEdges();
-        if (settled) fired = this.watch(this.cycle + 0.5);
-        this.values[this.clockNet] = 0;
-        if (!settled) return false;
-      }
-      if (!this.settleWithEdges()) return false;
+    } else if (this.clockNet !== null && !this.settleWithEdges()) {
+      this.values[this.clockNet] = 0;
+      this.cycle = start;
+      return false;
     }
-    this.cycle++;
-    const seen = this.watch();
+    if (this.clockNet !== null) {
+      seen = this.watch() || seen;
+      seen = this.refresh() || seen;
+    }
+    const after = this.applyEventsBefore(end);
+    if (this.clockNet !== null) {
+      this.values[this.clockNet] = 0;
+      if (!this.simple) this.settleWithEdges();
+    }
+    if (this.unstable) {
+      this.cycle = start;
+      return false;
+    }
+    this.cycle = end;
+    seen = this.watch() || seen;
+    seen = this.refresh() || seen;
     // Nothing arrived, moved or was seen to change: the design stands still.
-    this.resting = !arrived && !this.moved && !fired && !seen;
+    this.resting = !before && !after && !this.moved && !seen && !this.dirty;
     return true;
   }
 
-  private remember() {
-    const { values, dffC, dffD, clockPrev, dPrev } = this;
-    for (let i = 0; i < dffC.length; i++) {
-      clockPrev[i] = values[dffC[i]];
-      dPrev[i] = values[dffD[i]];
-    }
+  private rememberClocks() {
+    const { values, dffC, clockPrev } = this;
+    for (let i = 0; i < dffC.length; i++) clockPrev[i] = values[dffC[i]];
   }
 
-  /** Settle the async controls and sample the previous D on rising clock edges. */
+  /** Settle the async controls and sample D on rising clock edges. */
   private settleWithEdges() {
-    const { values, dffC, dffQ, clockPrev, dPrev, clearNets, setNets } = this;
+    const { values, dffC, dffD, dffQ, clockPrev, clearNets, setNets } = this;
     const limit = Math.max(64, dffQ.length * 4 + 1);
     // Each delta can propagate an async control or a derived clock to the next register.
     let repeats: ReturnType<typeof settlingCycle> | undefined;
     for (let round = 0; round < limit; round++) {
       this.settle();
+      if (this.unstable === 'budget' && this.dirty) return false;
       const { next } = this;
       let changed = 0;
-      // 2 keeps the previous output; the new outputs are applied only after the settled state is
-      // remembered, so a register clocked by another register sees that one's change.
+      // 2 keeps the previous output. All receivers sample the settled nets before any of this
+      // round's register outputs change. A register clocked by another register sees the new clock.
       for (let i = 0; i < dffC.length; i++) {
         const rose = !clockPrev[i] && values[dffC[i]];
-        next[i] = values[clearNets[i]] ? 0 : values[setNets[i]] ? 1 : rose ? dPrev[i] : 2;
+        next[i] = values[clearNets[i]] ? 0 : values[setNets[i]] ? 1 : rose ? values[dffD[i]] : 2;
         if (next[i] !== 2 && next[i] !== values[dffQ[i]]) changed++;
       }
       this.moved += changed;
       if (!changed) {
-        this.remember();
+        this.rememberClocks();
         this.unstable = undefined;
         return true;
       }
       if (round > 1) {
         repeats ??= settlingCycle();
-        const key = dffQ.map((net) => values[net]).join('') + clockPrev.join('') + dPrev.join('');
+        const key =
+          dffQ.map((net) => values[net]).join('') +
+          clockPrev.join('') +
+          dffD.map((net) => values[net]).join('');
         if (repeats(key)) {
           this.unstable = 'cycle';
           return false;
         }
       }
-      this.remember();
+      this.rememberClocks();
       for (let i = 0; i < dffC.length; i++) if (next[i] !== 2) values[dffQ[i]] = next[i];
     }
     this.unstable = 'budget';
@@ -418,6 +480,21 @@ export class LabSim {
   }
 
   private settle() {
+    this.computeGates();
+    if (!this.wireBridge) return;
+    for (let round = 0; round < 64; round++) {
+      this.wireBridge();
+      if (!this.dirty) {
+        if (this.simple) this.unstable = undefined;
+        return;
+      }
+      this.computeGates();
+    }
+    this.dirty = true;
+    this.unstable = 'budget';
+  }
+
+  private computeGates() {
     const v = this.values;
     if (this.compiled) {
       this.compiled(v, this.ext);
@@ -477,6 +554,8 @@ export class LabSim {
     // several of its pins from one callback sees one consistent instant whatever the order.
     for (let i = 0; i < probes.length; i++) {
       const probe = probes[i];
+      probe.conflict = this.conflicts.has(probe.net);
+      if (probe.conflict) continue;
       const level = values[probe.net] as 0 | 1;
       if (level === probe.level) continue;
       if (level) {

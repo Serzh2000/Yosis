@@ -8,9 +8,10 @@ import {
   type SaylinxResource,
 } from '../../../shared/saylinx-board';
 import type { Project, SourceFile } from '../../../shared/types';
+import { validateProject } from '../../../shared/project-validation';
 import { t } from '../../lib/i18n';
 import { saylinxSchematic } from '../../lib/saylinx';
-import { readSaylinxConstraints, saylinxSignalName } from '../../lib/saylinx-constraints';
+import { readSaylinxConstraints, saylinxSignalName } from '../../../shared/saylinx-constraints';
 import {
   assignSaylinxPin,
   checkSaylinxPins,
@@ -60,7 +61,7 @@ export function SaylinxPins({
 }) {
   const [selected, setSelected] = useState<string>();
   const [port, setPort] = useState<string>();
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const [manual, setManual] = useState('');
   const [manualError, setManualError] = useState(false);
   const { pins, issues: syntax } = readSaylinxConstraints(project.files);
@@ -74,21 +75,32 @@ export function SaylinxPins({
     if (item.pin && states.get(item.pin) !== 'error')
       states.set(item.pin, item.level === 'error' ? 'error' : 'warning');
   const resource = saylinxResources.find((item) => item.id === selected);
+  const assignedPort = resource ? assigned.get(resource.pin) : undefined;
+  const resourcePorts = resource
+    ? (ports?.filter((item) => directionFits(item.direction, resource.direction)) ?? [])
+    : [];
   const rows: { name: string; direction?: PinDirection }[] =
     ports ?? pins.map(({ signal }) => ({ name: signal }));
 
   function place(signal: string, pin: string) {
-    const result = pin
-      ? assignSaylinxPin(project.files, signal, pin)
-      : { files: releaseSaylinxPin(project.files, signal), displaced: undefined };
-    setProject({ ...project, files: result.files });
-    setNotice(
-      result.displaced
-        ? t('Порт {signal} снят с вывода {pin}.', { signal: result.displaced, pin })
-        : pin
-          ? t('{signal} → {pin}.', { signal, pin })
-          : t('Порт {signal} снят с вывода.', { signal }),
-    );
+    try {
+      const result = pin
+        ? assignSaylinxPin(project.files, signal, pin)
+        : { files: releaseSaylinxPin(project.files, signal), displaced: undefined };
+      setProject(validateProject({ ...project, files: result.files }));
+      setNotice({
+        text: result.displaced
+          ? t('Порт {signal} снят с вывода {pin}.', { signal: result.displaced, pin })
+          : pin
+            ? t('{signal} → {pin}.', { signal, pin })
+            : t('Порт {signal} снят с вывода.', { signal }),
+      });
+    } catch (cause) {
+      setNotice({
+        text: cause instanceof Error ? cause.message : t('Не удалось сохранить назначение.'),
+        error: true,
+      });
+    }
   }
 
   const compatible = (direction: PinDirection | undefined) =>
@@ -114,8 +126,8 @@ export function SaylinxPins({
             </li>
           ))}
         </ul>
-        <p className="saylinx-notice" role="status">
-          {notice}
+        <p className="saylinx-notice" role={notice?.error ? 'alert' : 'status'}>
+          {notice?.text}
         </p>
         {tooMany && (
           <p className="saylinx-muted" role="status">
@@ -156,7 +168,7 @@ export function SaylinxPins({
                         onChange={(event) => place(name, event.target.value)}
                       >
                         <option value="">{t('— не назначен —')}</option>
-                        {pin && !saylinxResources.some((item) => item.pin === pin) && (
+                        {pin && !list.some((item) => item.pin === pin) && (
                           <option value={pin}>{pin}</option>
                         )}
                         {groupsOf(list).map((group) => (
@@ -240,32 +252,33 @@ export function SaylinxPins({
                 {resource.alias ? ` · ${resource.alias}` : ''}
               </p>
               <p>
-                {assigned.has(resource.pin)
-                  ? t('Назначен порту {signal}.', { signal: assigned.get(resource.pin)! })
+                {assignedPort
+                  ? t('Назначен порту {signal}.', { signal: assignedPort })
                   : t('Свободен.')}
               </p>
               {ports && (
                 <label>
                   {t('Порт')}{' '}
                   <select
-                    value={assigned.get(resource.pin) ?? ''}
+                    value={assignedPort ?? ''}
                     onChange={(event) => {
                       const next = event.target.value;
                       if (next) place(next, resource.pin);
-                      else if (assigned.has(resource.pin)) place(assigned.get(resource.pin)!, '');
+                      else if (assignedPort) place(assignedPort, '');
                     }}
                   >
                     <option value="">{t('— свободен —')}</option>
-                    {ports
-                      .filter((item) => directionFits(item.direction, resource.direction))
-                      .map((item) => (
-                        <option key={item.name} value={item.name}>
-                          {item.name}
-                          {pinOf.has(item.name) && pinOf.get(item.name) !== resource.pin
-                            ? ` · ${pinOf.get(item.name)}`
-                            : ''}
-                        </option>
-                      ))}
+                    {assignedPort && !resourcePorts.some((item) => item.name === assignedPort) && (
+                      <option value={assignedPort}>{assignedPort}</option>
+                    )}
+                    {resourcePorts.map((item) => (
+                      <option key={item.name} value={item.name}>
+                        {item.name}
+                        {pinOf.has(item.name) && pinOf.get(item.name) !== resource.pin
+                          ? ` · ${pinOf.get(item.name)}`
+                          : ''}
+                      </option>
+                    ))}
                   </select>
                 </label>
               )}

@@ -6,7 +6,7 @@ import { PanelBoundary } from '../PanelBoundary';
 import { ProjectSourceEditor, type EditorBindings } from './ProjectSourceEditor';
 import { t } from '../../lib/i18n';
 
-const HDL_FILE = /\.(v|sv|vh|svh)$/;
+import { isCodeFile } from '../../lib/file-templates';
 
 /** The Verilog that the designer's schematic turns into, or why it cannot be made yet. */
 function generatedVerilog(project: Project): { name: string; text: string } | { message: string } {
@@ -37,20 +37,18 @@ export function CodeWorkspace({
   editor: EditorBindings;
   onOpenDesigner: () => void;
 }) {
+  const codeSource = isCodeFile(activeSource.name) ? activeSource : hdlSource;
   const generated = useMemo(
-    () => (hdlSource ? null : generatedVerilog(project)),
-    [hdlSource, project],
+    () => (codeSource ? null : generatedVerilog(project)),
+    [codeSource, project],
   );
   const [copied, setCopied] = useState(false);
   return (
     <div id="panel-code" role="tabpanel" aria-labelledby="tab-code" className="code-workspace">
       <div className="code-main">
         <PanelBoundary name="редактор" resetKey={project.id}>
-          {hdlSource ? (
-            <ProjectSourceEditor
-              source={HDL_FILE.test(activeSource.name) ? activeSource : hdlSource}
-              {...editor}
-            />
+          {codeSource ? (
+            <ProjectSourceEditor source={codeSource} {...editor} />
           ) : (
             <div className="generated-verilog">
               <div className="generated-verilog-head">

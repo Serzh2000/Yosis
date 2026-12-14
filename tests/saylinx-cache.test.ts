@@ -68,6 +68,14 @@ test('the shipped demo needs no Quartus and matches the current demo sources', a
     const bytes = await readFile(await manager.artifact(job.id));
     assert.equal(bytes.length, SAYLINX_RBF_BYTES);
     assert.equal(sha(bytes), job.sha256);
+    const artifact = await manager.artifact(job.id);
+    bytes[0] ^= 1;
+    await writeFile(artifact, bytes);
+    assert.equal((await manager.get(job.id)).status, 'error');
+    await assert.rejects(manager.artifact(job.id), { status: 404 });
+    bytes[0] ^= 1;
+    await writeFile(artifact, bytes);
+    assert.equal((await manager.get(job.id)).status, 'success');
 
     const changed = structuredClone(saylinxDemo);
     changed.files[0].content += '\n// changed\n';

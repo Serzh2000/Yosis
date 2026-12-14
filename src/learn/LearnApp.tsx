@@ -423,7 +423,7 @@ function Lesson({ owner }: { owner: string | null }) {
             achievements,
             onInsert: insertTarget
               ? (code) => {
-                  const saved = exerciseDraft('draft', insertTarget.id, owner).load();
+                  const saved = exerciseDraft('draft', insertTarget.id, owner).open();
                   if (
                     saved !== null &&
                     saved !== code &&

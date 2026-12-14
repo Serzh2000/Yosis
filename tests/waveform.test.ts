@@ -100,6 +100,23 @@ test('dense transitions report a rendering limit rather than displaying a sample
   assert.deepEqual(limited.segments, []);
 });
 
+test('a transition at the right edge does not exhaust the visible transition limit', () => {
+  const dense = {
+    ...signal,
+    width: 1,
+    changes: Array.from({ length: 2002 }, (_, time) => ({ time, value: String(time % 2) })),
+  };
+  const window = { start: 0, end: 2001 };
+  const drawn = visibleSegments(dense, window);
+  assert.equal(drawn.truncated, false);
+  assert.equal(drawn.segments.length, 2001);
+  assert.deepEqual(drawn.segments.at(-1), { start: 2000, end: 2001, value: '0' });
+  assert.equal(exceedsTransitionLimit(dense, window), false);
+  assert.equal(valueAt(dense, window.end), '1');
+  assert.equal(visibleSegments(dense, { ...window, end: 2001.1 }).truncated, true);
+  assert.equal(exceedsTransitionLimit(dense, { ...window, end: 2001.1 }), true);
+});
+
 test('the density check reads only timestamps and agrees with the rendered window limits', () => {
   const changes = Array.from({ length: 1001 }, (_, time) => ({
     time,
@@ -109,7 +126,8 @@ test('the density check reads only timestamps and agrees with the rendered windo
   }));
   const trace = { ...signal, changes };
   assert.equal(exceedsTransitionLimit(trace, { start: 0, end: 1000 }, 1000), false);
-  assert.equal(exceedsTransitionLimit(trace, { start: -1, end: 1000 }, 1000), true);
+  assert.equal(exceedsTransitionLimit(trace, { start: -1, end: 1000 }, 1000), false);
+  assert.equal(exceedsTransitionLimit(trace, { start: -1, end: 1000.1 }, 1000), true);
   assert.equal(exceedsTransitionLimit(trace, { start: 10, end: 10 }, 0), false);
 });
 

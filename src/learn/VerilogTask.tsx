@@ -1,10 +1,20 @@
 import { t } from '../lib/i18n';
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Play } from 'lucide-react';
 import type { Project } from '../../shared/types';
 import { useTheme } from '../hooks/useTheme';
 import { guidedLessons } from '../lib/learning-course';
-import { exerciseDraft } from './drafts';
+import { useExerciseDraft } from './useExerciseDraft';
+import { DraftNotice } from './DraftNotice';
 import { useExerciseRun, type RunResult } from './useExerciseRun';
 import type { Exercise } from './content/schema';
 import { RestoreDraftButton } from './RestoreDraftButton';
@@ -49,16 +59,15 @@ export function VerilogTask({
   );
   const { theme } = useTheme();
   const [code, setCode] = useState('');
-  const draft = useMemo(() => exerciseDraft('draft', pageId, owner), [pageId, owner]);
-  const [draftError, setDraftError] = useState('');
+  const { draft, save, revision, notice } = useExerciseDraft('draft', pageId, owner);
   const run = useExerciseRun(onResult);
   const { reset } = run;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     reset();
-    const saved = draft.load();
+    const saved = draft.open();
     setCode(saved !== null ? saved : (exercise?.project.files[0]?.content ?? ''));
-  }, [draft, exercise, reset]);
+  }, [draft, exercise, reset, revision]);
 
   const project = useMemo<Project | null>(
     () =>
@@ -77,16 +86,9 @@ export function VerilogTask({
     (value: string) => {
       reset();
       setCode(value);
-      const result = draft.save(value);
-      setDraftError(
-        result === 'saved'
-          ? ''
-          : result === 'too-large'
-            ? t('Черновик слишком большой. Новая версия не сохранена.')
-            : t('Не удалось сохранить черновик в браузере.'),
-      );
+      save(value);
     },
-    [draft, reset],
+    [save, reset],
   );
   const applied = useRef<typeof insert>(null);
   useEffect(() => {
@@ -113,7 +115,7 @@ export function VerilogTask({
             synthesisBusy={false}
             projectId={project.id!}
             theme={theme}
-            saveState={draftError ? 'error' : 'saved'}
+            saveState={notice.issue ? 'error' : 'saved'}
             diagnostics={[]}
             onChange={edit}
             onMount={() => undefined}
@@ -143,11 +145,7 @@ export function VerilogTask({
           <span className="learn-ok">{t('Задание уже выполнено')}</span>
         ) : null}
       </div>
-      {draftError ? (
-        <p role="alert" className="learn-note">
-          {draftError}
-        </p>
-      ) : null}
+      <DraftNotice {...notice} disabled={run.busy} />
       <Verdicts verdicts={run.verdicts} error={run.error} />
     </div>
   );

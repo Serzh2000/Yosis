@@ -140,7 +140,13 @@ export function useMedalNotices(
     first.current = false;
   }, [check, progress]);
   // Progress that came from the server was earned elsewhere: seen, not announced.
-  useEffect(() => sync.onApplied(() => check(true)), [sync, check]);
+  useEffect(
+    () =>
+      sync.onApplied((_, appliedOwner) => {
+        if (appliedOwner === owner) check(true);
+      }),
+    [sync, check, owner],
+  );
   // With an account, its checks and medals count too (they come from other devices as well).
   useEffect(() => {
     server.current = { attempts: [], medals: [], best: 0 };

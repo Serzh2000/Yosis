@@ -3,10 +3,10 @@ import { RequestError } from './errors';
 import { parseCircuit } from './schematic';
 import { validIdentifier } from './verilog-identifiers';
 import { isBoardId } from './boards';
+import { MAX_SOURCE_BYTES } from './project-limits';
 
 const MAX_FILES = 40;
 const MAX_FILE_BYTES = 512 * 1024;
-const MAX_PROJECT_BYTES = 2 * 1024 * 1024;
 const RESERVED_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 
 export function validateProject(value: unknown): Project {
@@ -61,7 +61,7 @@ export function validateProject(value: unknown): Project {
     if (file.name.endsWith('.ysch')) parseCircuit(file.content as string);
     return { name: file.name, content: file.content };
   });
-  if (bytes > MAX_PROJECT_BYTES) throw new RequestError('Размер исходников превышает 2 МБ.', 413);
+  if (bytes > MAX_SOURCE_BYTES) throw new RequestError('Размер исходников превышает 2 МБ.', 413);
   if (!hasSource) throw new RequestError('Добавьте хотя бы один исходный файл .v, .sv или .ysch.');
   if (files.filter((file) => file.name.endsWith('.ysch')).length > 1)
     throw new RequestError('В первой версии допустим один файл .ysch на проект.');

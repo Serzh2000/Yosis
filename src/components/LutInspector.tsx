@@ -6,7 +6,7 @@ import { friendlyCellName } from '../lib/schematic-labels';
 import {
   getLutInputCount,
   getLutTruthTable,
-  getSourceLocations,
+  getCellSourceLocations,
   type TruthValue,
 } from '../lib/netlist';
 import { HelpTrigger } from './HelpCard';
@@ -18,8 +18,7 @@ import { bitsLabel, countLabel, t } from '../lib/i18n';
 export interface LutInspectorProps {
   cell: YosysCell | null;
   cellName?: string | null;
-  /** Имена цепей модуля: по ним порты описываются словами ученика, а не номерами Yosys. */
-  netnames?: YosysModule['netnames'];
+  module?: YosysModule;
   onSourceNavigate?: (file: string, line: number) => void;
   canNavigateSource?: (file: string) => boolean;
 }
@@ -51,14 +50,15 @@ function connectionLabels(bits: YosysCell['connections'][string]): string[] {
 export function LutInspector({
   cell,
   cellName,
-  netnames,
+  module,
   onSourceNavigate,
   canNavigateSource,
 }: LutInspectorProps) {
   const [address, setAddress] = useState(0);
   const rows = useMemo(() => (cell ? getLutTruthTable(cell) : null), [cell]);
   const inputCount = cell ? getLutInputCount(cell) : null;
-  const source = getSourceLocations(cell?.attributes);
+  const netnames = module?.netnames;
+  const source = getCellSourceLocations(module, cellName, cell);
   useEffect(() => {
     setAddress(0);
   }, [cell]);
@@ -275,7 +275,8 @@ ${t('Внутренние номера: {numbers}', { numbers: labels.join(', ')
         </>
       )}
       <div className="inspector-section-title">
-        <Code2 size={13} /> {t('Исходный код')}
+        <Code2 size={13} />{' '}
+        {source[0]?.viaRegister ? t('Код управляемого регистра') : t('Исходный код')}
       </div>
       {source.length > 0 ? (
         <>

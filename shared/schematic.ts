@@ -224,19 +224,26 @@ export const nextWireId = (doc: CircuitDocument) =>
     doc.wires.map((wire) => wire.id),
     'w',
   )}`;
+export const nextNodeId = (nodes: CircuitNode[]) =>
+  `n${freeIndex(
+    nodes.map((node) => node.id),
+    'n',
+  )}`;
 
 /** Источник сигнала с учётом меток: метка «принять» берёт сигнал у одноимённой метки «передать». */
-export function resolveSource(
-  doc: CircuitDocument,
-  endpoint: Endpoint,
-  depth = 0,
-): Endpoint | null {
-  const node = doc.nodes.find((value) => value.id === endpoint.node);
-  if (!node) return null;
-  if (node.kind !== 'tag_in') return endpoint;
-  const out = doc.nodes.find((value) => value.kind === 'tag_out' && value.name === node.name);
-  const wire = out && doc.wires.find((value) => value.to.node === out.id && value.to.pin === 'A');
-  return wire && depth < 32 ? resolveSource(doc, wire.from, depth + 1) : null;
+export function resolveSource(doc: CircuitDocument, endpoint: Endpoint): Endpoint | null {
+  const visited = new Set<string>();
+  let source: Endpoint | undefined = endpoint;
+  while (source) {
+    const id: string = source.node;
+    const node = doc.nodes.find((value) => value.id === id);
+    if (!node || visited.has(node.id)) return null;
+    if (node.kind !== 'tag_in') return source;
+    visited.add(node.id);
+    const out = doc.nodes.find((value) => value.kind === 'tag_out' && value.name === node.name);
+    source = out && doc.wires.find((wire) => wire.to.node === out.id && wire.to.pin === 'A')?.from;
+  }
+  return null;
 }
 
 /** Имя цепи Verilog для вывода (или внутренней цепи, если pin начинается с «_»). */
@@ -573,12 +580,10 @@ export function newCircuitNode(
 ): CircuitNode {
   if (doc.nodes.length >= MAX_NODES)
     return fail(tn(t('достигнут предел {MAX_NODES} элементов.'), { MAX_NODES }));
-  const index = freeIndex(
-    doc.nodes.map((node) => node.id),
-    'n',
-  );
+  const id = nextNodeId(doc.nodes),
+    index = Number(id.slice(1));
   return {
-    id: `n${index}`,
+    id,
     kind,
     name: uniqueName(doc, base),
     x: 80 + ((index - 1) % 5) * 170,

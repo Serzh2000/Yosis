@@ -116,7 +116,24 @@ export function BlockView({
       return (
         <div className="learn-quiz" data-state={solved ? 'solved' : view.wait ? 'paused' : 'open'}>
           <p className="learn-quiz-q">{block.question}</p>
-          <div className="learn-quiz-options" role="radiogroup" aria-label={block.question}>
+          <div
+            className="learn-quiz-options"
+            role="radiogroup"
+            aria-label={block.question}
+            onKeyDown={(event) => {
+              const previous = event.key === 'ArrowUp' || event.key === 'ArrowLeft';
+              const next = event.key === 'ArrowDown' || event.key === 'ArrowRight';
+              if (!previous && !next) return;
+              event.preventDefault();
+              const options = Array.from(
+                event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled'),
+              );
+              const index = options.findIndex((option) => option === event.target);
+              if (index === -1) return;
+              const offset = previous ? -1 : 1;
+              options[(index + offset + options.length) % options.length]?.focus();
+            }}
+          >
             {block.options.map((option, index) => {
               const state = solved
                 ? index === block.answer

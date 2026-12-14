@@ -199,7 +199,13 @@ test('the pin planner and CST editor update the same assignments in both directi
   await filter.fill('led_n[0]');
   await expect(row).toBeVisible();
   await expect(ports.getByRole('button', { name: 'led', exact: true })).toHaveCount(0);
+  await expect(panel.getByLabel('Файл назначений')).toHaveValue('board.cst');
+  await expect(row.getByRole('button', { name: 'led_n[0]', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
   await oldPin.click();
+  await expect(panel.getByLabel('Файл назначений')).toHaveValue('lights.cst');
   const picker = page.getByRole('dialog', { name: 'Выберите вывод для led_n[0]' });
   await expect(picker.getByRole('button', { name: /^15\s/ })).toContainText('Текущий вывод');
   await picker.getByRole('textbox', { name: 'Поиск вывода' }).fill('17');

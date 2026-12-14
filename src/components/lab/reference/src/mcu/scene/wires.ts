@@ -7,7 +7,7 @@ export const WIRE_RADIUS = 0.72;
 
 export interface WireModel {
   group: THREE.Group;
-  setSelected: (selected: boolean) => void;
+  setSelected: (selected: boolean, conflict?: boolean) => void;
   /** See-through cable, so the part it runs to can be seen behind it. */
   setGhost: (ghost: boolean) => void;
   dispose: () => void;
@@ -51,9 +51,18 @@ export function buildWire(
   const from = setPick(housing(a, color), { type: 'wire-end', id, end: 'from' }),
     to = setPick(housing(b, color), { type: 'wire-end', id, end: 'to' });
   group.add(tube, from, to);
+  let highlighted = false;
+  let conflicted = false;
   return {
     group,
-    setSelected: (selected) => (material.emissiveIntensity = selected ? 0.55 : 0),
+    setSelected: (selected, conflict = false) => {
+      if (selected === highlighted && conflict === conflicted) return;
+      highlighted = selected;
+      conflicted = conflict;
+      material.color.set(conflict ? '#ff4a54' : color);
+      material.emissive.set(conflict ? '#e21529' : '#1aa3a1');
+      material.emissiveIntensity = conflict ? 0.65 : selected ? 0.55 : 0;
+    },
     setGhost: (ghost) => {
       if (material.transparent === ghost) return;
       material.transparent = ghost;

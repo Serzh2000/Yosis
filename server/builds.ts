@@ -1,5 +1,6 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
+import { readStoredNetlist } from './stored-netlist';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BuildResult, Project, ToolchainStatus } from '../shared/types';
@@ -7,7 +8,6 @@ import type { YosysRequest, YosysWorkerMessage } from '../shared/worker-protocol
 import { materializeCircuitProject } from '../shared/schematic';
 import { findPrimitiveModules } from '../shared/gowin-primitives';
 import { JobManager, type JobRecord } from './job-manager';
-import { TERMINAL } from './job-constants';
 import { parseDiagnostics, projectHash, RequestError } from './validation';
 
 const RUNNER = fileURLToPath(new URL('./yosys-runner.mjs', import.meta.url));
@@ -59,6 +59,10 @@ export class BuildManager extends JobManager<BuildResult, BuildRecord> {
 
   constructor(root: string, timeoutMs = 120_000) {
     super(root, { capacity: 8, executor: 'build', timeoutMs });
+  }
+
+  protected createWorker(): ChildProcess {
+    return forkRunner();
   }
 
   health(): Promise<ToolchainStatus> {
@@ -123,6 +127,7 @@ export class BuildManager extends JobManager<BuildResult, BuildRecord> {
       if (this.scheduler.stopping) throw new RequestError('Сервис завершает работу.', 503);
       const result: BuildResult = {
         id,
+        board: project.board,
         status: 'queued',
         stage: 'В очереди',
         startedAt: new Date().toISOString(),
@@ -131,7 +136,10 @@ export class BuildManager extends JobManager<BuildResult, BuildRecord> {
         top: project.top,
         projectHash: sourceHash,
       };
-      return await this.enqueue({ project, result, directory, persistence: Promise.resolve() });
+      return await this.enqueue(
+        { project, result, directory, persistence: Promise.resolve() },
+        release,
+      );
     } finally {
       release();
     }
@@ -148,13 +156,41 @@ export class BuildManager extends JobManager<BuildResult, BuildRecord> {
     result.finishedAt = new Date().toISOString();
     result.diagnostics.push({ severity: 'error', message: result.stage });
   }
+  protected readonly incompleteStage = 'Сохранённая сборка неполна. Запустите синтез заново.';
+  protected override incomplete(result: BuildResult) {
+    if (result.status !== 'success') return;
+    super.incomplete(result);
+    result.diagnostics = [
+      ...(result.diagnostics ?? []),
+      { severity: 'error', message: result.stage },
+    ];
+  }
+
+  protected override async restoreMetadata(result: BuildResult, directory: string) {
+    // До появления board в metadata.json плата хранилась только в снимке проекта.
+    if (!result.board) {
+      try {
+        result.board = JSON.parse(
+          await readFile(path.join(directory, 'project.json'), 'utf8'),
+        )?.board;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT' && !(error instanceof SyntaxError))
+          throw error;
+      }
+    }
+  }
+
+  protected requiredArtifacts(result: BuildResult) {
+    return result.board === 'saylinx'
+      ? [{ name: 'rtl.json' }]
+      : [{ name: 'rtl.json' }, { name: 'technology.json' }];
+  }
+
   protected async attachStored(result: BuildResult, directory: string) {
     for (const name of ['rtl', 'technology'] as const) {
-      try {
-        result[name] = JSON.parse(await readFile(path.join(directory, `${name}.json`), 'utf8'));
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      }
+      const netlist = await readStoredNetlist(path.join(directory, `${name}.json`));
+      if (netlist) result[name] = netlist;
+      else if (name === 'rtl' || result.board !== 'saylinx') this.incomplete(result);
     }
   }
 
@@ -178,8 +214,7 @@ export class BuildManager extends JobManager<BuildResult, BuildRecord> {
   protected async stop(record: BuildRecord) {
     if (record.child && !record.child.killed) record.child.kill();
   }
-  protected finalize(record: BuildRecord) {
-    const { result } = record;
+  protected finalize(record: BuildRecord, result: BuildResult) {
     result.diagnostics = parseDiagnostics(result.logs, record.project.files);
     if (result.status === 'error' && !result.diagnostics.some((item) => item.severity === 'error'))
       result.diagnostics.push({ severity: 'error', message: result.error ?? result.stage });
@@ -249,10 +284,6 @@ export class BuildManager extends JobManager<BuildResult, BuildRecord> {
   }
 
   protected start(record: BuildRecord) {
-    if (TERMINAL.has(record.result.status)) {
-      this.scheduler.complete(record);
-      return;
-    }
     record.elapsedStart = Date.now();
     record.result.status = 'running';
     record.result.stage = 'Запуск Yosys';
@@ -260,7 +291,7 @@ export class BuildManager extends JobManager<BuildResult, BuildRecord> {
     void this.save(record);
     let child: ChildProcess;
     try {
-      child = this.takeSpare() ?? forkRunner();
+      child = this.takeSpare() ?? this.createWorker();
     } catch (error) {
       void this.finish(
         record,
@@ -273,7 +304,7 @@ export class BuildManager extends JobManager<BuildResult, BuildRecord> {
     record.child = child;
     let succeeded = false;
     child.on('message', (value) => {
-      if (TERMINAL.has(record.result.status)) return;
+      if (this.isFinishing(record)) return;
       const message = value as YosysWorkerMessage;
       if (message.type === 'log') this.appendLog(record, message.text ?? '');
       else if (message.type === 'stage') {
@@ -301,7 +332,7 @@ export class BuildManager extends JobManager<BuildResult, BuildRecord> {
       if (record.child === child) record.child = undefined;
       // The job is over and the CPU is free: get the next worker ready.
       this.prepareSpare();
-      if (TERMINAL.has(record.result.status)) return;
+      if (this.isFinishing(record)) return;
       if (
         code === 0 &&
         succeeded &&

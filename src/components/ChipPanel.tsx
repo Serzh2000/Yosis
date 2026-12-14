@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Upload, Download, Play, Square, Layers, Map, ChevronRight } from 'lucide-react';
 import type { Project, YosysNetlist } from '../../shared/types';
-import type { PhysicalResult, PhysicalToolStatus } from '../../shared/physical';
+import type { PhysicalConfig, PhysicalResult, PhysicalToolStatus } from '../../shared/physical';
+import { samePhysicalConfig } from '../lib/physical-config';
 import { parsePlacement } from '../lib/physical';
 import { getResources } from '../lib/netlist';
 import { request, requestVoid } from '../lib/api';
 import { sessionStore, STORAGE_KEYS } from '../lib/storage';
-import { pollJob } from '../lib/job-client';
+import { jobUnavailable, pollJob, pollRetryDelay } from '../lib/job-client';
 import { getProjectSnapshot } from '../lib/projects';
 import { HelpTrigger } from './HelpCard';
 import { ChipMap } from './ChipMap';
@@ -17,6 +18,8 @@ import { t } from '../lib/i18n';
 
 interface Props {
   project: Project;
+  config: PhysicalConfig;
+  onConfigChange: (config: PhysicalConfig) => void;
   technology?: YosysNetlist;
   buildId?: string;
   synthesisBusy?: boolean;
@@ -40,6 +43,8 @@ function timingRows(report: unknown): { name: string; achieved: number; requeste
 
 export function ChipPanel({
   project,
+  config,
+  onConfigChange,
   technology,
   buildId,
   onSynthesize,
@@ -57,10 +62,7 @@ export function ChipPanel({
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [showLogs, setShowLogs] = useState(false);
-  const [frequency, setFrequency] = useState(27);
-  const [cstFile, setCstFile] = useState(
-    project.files.find((file) => /\.cst$/.test(file.name))?.name ?? '',
-  );
+  const { frequencyMHz: frequency, cstFile } = config;
   const uploadRef = useRef<HTMLInputElement | null>(null);
   const generation = useRef(0);
   const initialSnapshot = useRef(getProjectSnapshot(project)).current;
@@ -72,9 +74,16 @@ export function ChipPanel({
     () => project.files.filter((file) => /\.cst$/.test(file.name)),
     [project.files],
   );
-  useEffect(() => {
-    if (!cstFiles.some((file) => file.name === cstFile)) setCstFile(cstFiles[0]?.name ?? '');
-  }, [cstFiles, cstFile]);
+  const releaseMissingJob = useCallback(() => {
+    generation.current++;
+    sessionStore.removeItem(STORAGE_KEYS.physicalJob);
+    setJob(null);
+    setPlacement(null);
+    setSnapshot('');
+    setSelected(null);
+    setArtifactName('');
+    setError(t('Размещение больше недоступно. Запустите размещение заново.'));
+  }, []);
   useEffect(() => {
     const abort = new AbortController();
     const currentGeneration = generation.current;
@@ -101,15 +110,20 @@ export function ChipPanel({
             if (!abort.signal.aborted && generation.current === currentGeneration) {
               setJob(result);
               setSnapshot(saved.project);
-              setFrequency(result.config.frequencyMHz);
-              setCstFile(result.config.cstFile);
               if (result.placed) {
                 setPlacement(result.placed);
                 setArtifactName('placement.json');
               }
             }
           })
-          .catch(() => {});
+          .catch((cause) => {
+            if (
+              !abort.signal.aborted &&
+              generation.current === currentGeneration &&
+              jobUnavailable(cause)
+            )
+              releaseMissingJob();
+          });
       }
     }
     const dispose = () => {
@@ -121,7 +135,7 @@ export function ChipPanel({
       }
     };
     return dispose;
-  }, [initialSnapshot]);
+  }, [initialSnapshot, releaseMissingJob]);
   const jobId = job?.id,
     jobStatus = job?.status;
   useEffect(() => {
@@ -132,11 +146,14 @@ export function ChipPanel({
     const currentGeneration = generation.current;
     let timer: ReturnType<typeof setTimeout>;
     let current = initialJob;
+    let failures = 0;
     const poll = async () => {
       try {
         const result = await pollJob(`/api/physical/${current.id}`, current, abort.signal);
         if (abort.signal.aborted || generation.current !== currentGeneration) return;
         current = result;
+        if (failures) setError('');
+        failures = 0;
         setJob(result);
         if (result.placed) {
           setPlacement(result.placed);
@@ -145,8 +162,12 @@ export function ChipPanel({
         if (['queued', 'running'].includes(result.status)) timer = setTimeout(poll, 300);
       } catch (cause) {
         if (!abort.signal.aborted && generation.current === currentGeneration) {
+          if (jobUnavailable(cause)) {
+            releaseMissingJob();
+            return;
+          }
           setError(cause instanceof Error ? cause.message : String(cause));
-          timer = setTimeout(poll, 2500);
+          timer = setTimeout(poll, pollRetryDelay(++failures));
         }
       }
     };
@@ -155,7 +176,7 @@ export function ChipPanel({
       abort.abort();
       clearTimeout(timer);
     };
-  }, [jobId, jobStatus]);
+  }, [jobId, jobStatus, releaseMissingJob]);
   async function start() {
     if (!buildId || busy) return;
     const source = getProjectSnapshot(project),
@@ -166,7 +187,7 @@ export function ChipPanel({
       const result = await request<PhysicalResult>('/api/physical', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ project, buildId, config: { cstFile, frequencyMHz: frequency } }),
+        body: JSON.stringify({ project, buildId, config }),
       });
       if (generation.current !== currentGeneration) {
         void requestVoid(`/api/physical/${result.id}/cancel`, { method: 'POST' }).catch(() => {});
@@ -194,6 +215,10 @@ export function ChipPanel({
       });
       if (generation.current === currentGeneration) setJob(result);
     } catch (cause) {
+      if (generation.current === currentGeneration && jobUnavailable(cause)) {
+        releaseMissingJob();
+        return;
+      }
       if (generation.current === currentGeneration)
         setError(cause instanceof Error ? cause.message : String(cause));
     }
@@ -234,6 +259,7 @@ export function ChipPanel({
   const selectedTile = map?.tiles.find((tile) => `${tile.x},${tile.y}` === selected);
   const timings = timingRows(job?.report);
   const stale = snapshot && snapshot !== getProjectSnapshot(project);
+  const configChanged = job && !samePhysicalConfig(job.config, config);
   return (
     <section className="physical-workspace chip-workspace">
       <section className="physical-card physical-build-card">
@@ -259,7 +285,7 @@ export function ChipPanel({
             <select
               aria-label={t('Файл ограничений для размещения')}
               value={cstFile}
-              onChange={(event) => setCstFile(event.target.value)}
+              onChange={(event) => onConfigChange({ ...config, cstFile: event.target.value })}
               disabled={busy}
             >
               {!cstFiles.length && <option value="">{t('Добавьте .cst в проект')}</option>}
@@ -280,7 +306,9 @@ export function ChipPanel({
               step="any"
               value={frequency}
               disabled={busy}
-              onChange={(event) => setFrequency(Number(event.target.value))}
+              onChange={(event) =>
+                onConfigChange({ ...config, frequencyMHz: Number(event.target.value) })
+              }
             />
           </label>
           {busy ? (
@@ -344,6 +372,14 @@ export function ChipPanel({
         {job && (
           <div className={`physical-job-status status-${job.status}`} role="status">
             <span>{job.stage}</span>
+            {job.status === 'success' && (
+              <small>
+                {t('Собрано с {file} · {frequency} МГц', {
+                  file: job.config.cstFile,
+                  frequency: job.config.frequencyMHz,
+                })}
+              </small>
+            )}
             {job.elapsedMs && (
               <small>
                 {(job.elapsedMs / 1000).toFixed(1)} {t('с')}
@@ -361,7 +397,7 @@ export function ChipPanel({
                 <Download size={13} /> JSON
               </a>
             )}
-            {job.bitstreamAvailable && (
+            {job.bitstreamAvailable && !stale && !configChanged && (
               <a
                 className="physical-text-button"
                 href={`/api/physical/${job.id}/artifacts/design.fs`}
@@ -377,6 +413,11 @@ export function ChipPanel({
           <div className="physical-error" role="alert">
             {error || job?.error || parsed.error}
           </div>
+        )}
+        {configChanged && !stale && (
+          <p className="physical-note" role="status">
+            {t('Файл ограничений или частота изменились. Повторите размещение.')}
+          </p>
         )}
         {stale && (
           <p className="physical-note">

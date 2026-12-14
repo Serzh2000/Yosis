@@ -138,7 +138,9 @@ export function generateTestbench(
     ...expectations.flatMap((event, index) => [
       '  initial begin',
       `    #${((simulationTimePs(event.timeNs) + 1) / 1000).toFixed(3)};`,
-      `    $fdisplay(checks_file, "${index} %b", ${allSignals[event.signal].signal});`,
+      // Sample in the postponed region. A clock edge, stimulus or nonblocking
+      // assignment can still change the value in this same picosecond.
+      `    $fstrobe(checks_file, "${index} %b", ${allSignals[event.signal].signal});`,
       '  end',
     ]),
     'endmodule',

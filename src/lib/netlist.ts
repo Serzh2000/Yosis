@@ -5,6 +5,8 @@ export interface SourceLocation {
   file: string;
   line: number;
   endLine?: number;
+  /** The source is the controlled register's process, not a synthetic gate's declaration. */
+  viaRegister?: true;
 }
 export interface ResourceCounts {
   LUT: number;
@@ -70,6 +72,44 @@ export function getSourceLocations(
     }
   }
   return locations;
+}
+
+// opt_dff may extract an enable condition with no src attribute of its own.
+// Index the actual EN connections once per immutable module. There is no
+// unambiguous jump when the same enable controls several registers.
+const enableRegisters = new WeakMap<YosysModule, Map<number, YosysCell | null>>();
+
+export function getCellSourceLocations(
+  module: YosysModule | undefined,
+  name: string | null | undefined,
+  cell: YosysCell | null,
+): SourceLocation[] {
+  const own = getSourceLocations(cell?.attributes);
+  if (own.length || !module || !cell || !name?.startsWith('$auto$')) return own;
+  const output = cell.connections.Y;
+  if (cell.port_directions?.Y !== 'output' || output?.length !== 1 || typeof output[0] !== 'number')
+    return [];
+  let registers = enableRegisters.get(module);
+  if (!registers) {
+    registers = new Map();
+    for (const target of Object.values(module.cells)) {
+      const enable = target.connections.EN;
+      if (
+        enable?.length !== 1 ||
+        typeof enable[0] !== 'number' ||
+        target.port_directions?.EN !== 'input' ||
+        resourceCategory(target.type) !== 'FF'
+      )
+        continue;
+      registers.set(enable[0], registers.has(enable[0]) ? null : target);
+    }
+    enableRegisters.set(module, registers);
+  }
+  const register = registers.get(output[0]);
+  return getSourceLocations(register?.attributes).map((location) => ({
+    ...location,
+    viaRegister: true,
+  }));
 }
 
 export function resourceCategory(type: string): Exclude<keyof ResourceCounts, 'total'> {
@@ -392,7 +432,7 @@ export function buildGraph(
         cellName: name,
         ...(isExpandableModule(childModule) ? { moduleName: cell.type } : {}),
         ports,
-        source: getSourceLocations(cell.attributes),
+        source: getCellSourceLocations(module, name, cell),
       });
   }
 

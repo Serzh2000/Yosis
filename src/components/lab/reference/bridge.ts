@@ -58,6 +58,8 @@ export interface Connections {
   netWires: Map<string, string[]>;
   /** Terminals grouped by electrical net, including connections away from the FPGA. */
   nets: ReadonlyMap<string, readonly string[]>;
+  terminalNets: ReadonlyMap<string, readonly string[]>;
+  wireNets: ReadonlyMap<string, readonly string[]>;
 }
 
 export function resolveConnections(layout: LabLayout): Connections {
@@ -90,32 +92,38 @@ export function resolveConnections(layout: LabLayout): Connections {
     else members.set(root, [node]);
   }
   const wiresOf = new Map<string, string[]>();
+  const wireNets = new Map<string, readonly string[]>();
   for (const wire of layout.wires) {
     const root = find(wire.from);
-    wiresOf.set(root, [...(wiresOf.get(root) ?? []), wire.id]);
+    const ids = wiresOf.get(root) ?? [];
+    ids.push(wire.id);
+    wiresOf.set(root, ids);
+    wireNets.set(wire.id, members.get(root)!);
   }
   const wires: ResolvedWire[] = [];
   const shorts: Connections['shorts'] = [];
   const netWires = new Map<string, string[]>();
+  const terminalNets = new Map<string, readonly string[]>();
   const owners = new Set(
     layout.parts.filter((part) => part.def !== 'breadboard').map((part) => part.uid),
   );
   for (const [root, nodes] of members) {
     const board = nodes.filter((node) => node.startsWith(`${BOARD_TERMINAL}:`));
-    const signals = board.filter((node) => /^board:\d+$/.test(node));
+    const signals = board.filter((node) => /^board:\d+$/.test(node)).sort();
     if (board.length > 1) shorts.push({ nets: wiresOf.get(root) ?? [], terminals: board });
-    const chosen = terminalPad(signals[0] ?? board[0] ?? '');
+    const chosen = terminalPad(signals[0] ?? board.sort()[0] ?? '');
     for (const node of nodes) {
+      netWires.set(node, wiresOf.get(root) ?? []);
+      terminalNets.set(node, nodes);
       const at = node.indexOf(':');
       const owner = node.slice(0, at);
       if (!owners.has(owner)) continue;
       const pin = node.slice(at + 1);
       const id = `${owner}:${pin}`;
       if (chosen) wires.push({ id, part: owner, pin, fpga: chosen.fpga });
-      netWires.set(id, wiresOf.get(root) ?? []);
     }
   }
-  return { wires, shorts, netWires, nets: members };
+  return { wires, shorts, netWires, nets: members, terminalNets, wireNets };
 }
 
 export { padTerminal };

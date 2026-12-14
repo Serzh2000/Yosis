@@ -31,7 +31,7 @@ test.beforeEach(async ({ page }) => {
   }, project);
   await page.goto('/?tab=design&lang=ru');
   await expect(gate(page, 'either')).toBeVisible();
-  await page.getByRole('button', { name: 'Показать всю схему (F)' }).click();
+  await canvas(page).press('f');
 });
 
 // Measure the same off-centre point through the browser's SVG transform, independently

@@ -11,8 +11,10 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import {
+  ArrowLeft,
   Code2,
   Copy,
+  Ellipsis,
   FlipHorizontal2,
   Hand,
   HelpCircle,
@@ -64,9 +66,10 @@ import {
   type AlignMode,
 } from '../../shared/circuit-edit';
 import {
+  previewChangeSpeed,
   previewClockSources,
+  previewDriveInput,
   previewInit,
-  previewSetInput,
   previewSettle,
   previewStep,
   type PreviewState,
@@ -84,7 +87,7 @@ import {
   type Point,
 } from '../lib/circuit-geometry';
 import { fullCheck, quickCheck, type ConnectCheck } from '../lib/circuit-connect';
-import { syncBoardConstraints } from '../lib/circuit-board';
+import { syncBoardConstraints, type BoardSync } from '../lib/circuit-board';
 import { canvasPoint, zoomCanvas, type CanvasView, type CanvasBounds } from '../lib/canvas-view';
 import {
   centerOf,
@@ -347,7 +350,11 @@ const WireView = memo(function WireView(props: WireViewProps) {
   );
 });
 
-type HistoryEntry = { content: string; selection: Selection };
+type HistoryEntry = {
+  content: string;
+  selection: Selection;
+  constraints?: BoardSync['constraints'];
+};
 type Gesture = {
   pointer: number;
   owner: Element;
@@ -406,12 +413,14 @@ interface PanelState {
 export function CircuitEditor({
   project,
   source,
+  constraintsFile,
   busy,
   onChange,
   onPins,
 }: {
   project: Project;
   source: SourceFile;
+  constraintsFile?: string;
   busy: boolean;
   onChange: (project: Project) => void;
   onPins: (signal: string) => void;
@@ -435,6 +444,7 @@ export function CircuitEditor({
     [code, setCode] = useState(false),
     [help, setHelp] = useState(false),
     [gallery, setGallery] = useState(false),
+    [moreTools, setMoreTools] = useState(false),
     [menu, setMenu] = useState<MenuState | null>(null),
     [tool, setTool] = useState<'pointer' | 'select' | 'hand'>('pointer'),
     desktopPanels = useState<PanelState>({ palette: true, inspector: 'auto' }),
@@ -448,6 +458,9 @@ export function CircuitEditor({
   // A narrow window can show only one sheet. Keep the desktop layout for when it expands.
   const [panels, setPanels] = mobile ? mobileSheets : desktopPanels;
   const inspectorId = useId();
+  const toolbarToolsId = useId();
+  const toolbarLayout =
+    mobile || size.width < 700 ? 'narrow' : size.width < 1200 ? 'compact' : 'wide';
   const inspectorOpen = panels.inspector === 'open';
   function toggleInspector() {
     setPanels((previous) => ({
@@ -481,8 +494,13 @@ export function CircuitEditor({
     running: boolean;
     cycles: number;
   }>({ on: false, state: {}, fast: true, running: false, cycles: 0 });
+  const [selectedClock, setSelectedClock] = useState('');
   const svgRef = useRef<SVGSVGElement>(null),
     wrapRef = useRef<HTMLDivElement>(null),
+    toolbarMoreRef = useRef<HTMLDivElement>(null),
+    moreButtonRef = useRef<HTMLButtonElement>(null),
+    findRef = useRef<HTMLInputElement>(null),
+    focusFind = useRef(false),
     gesture = useRef<Gesture | null>(null),
     spaceDown = useRef(false),
     suppressClick = useRef(false),
@@ -490,6 +508,21 @@ export function CircuitEditor({
     clipboardText = useRef(''),
     findIndex = useRef(0),
     fitted = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!focusFind.current || !findRef.current) return;
+    focusFind.current = false;
+    findRef.current.focus();
+  }, [moreTools, toolbarLayout]);
+
+  useEffect(() => {
+    if (!moreTools || code || toolbarLayout === 'wide') return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!toolbarMoreRef.current?.contains(event.target as Node)) setMoreTools(false);
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, [moreTools, toolbarLayout, code]);
 
   // Only the exposed part of the drawing is usable. Keep the SVG origin fixed when
   // panels open, even when a pointer is down or the designer is embedded in a lesson.
@@ -725,17 +758,19 @@ export function CircuitEditor({
 
   // ——— сохранение и история ———
   const save = useCallback(
-    (next: CircuitDocument, track = true) => {
+    (next: CircuitDocument) => {
       if (busy) return false;
       const clean = parseCircuit(JSON.stringify(next)),
         content = JSON.stringify(clean, null, 2);
       if (content === source.content) return false;
-      if (track)
-        setHistory((previous) => ({
-          undo: [...previous.undo.slice(-99), { content: source.content, selection }],
-          redo: [],
-        }));
-      const synced = syncBoardConstraints(project, doc, clean);
+      const synced = syncBoardConstraints(project, doc, clean, constraintsFile);
+      setHistory((previous) => ({
+        undo: [
+          ...previous.undo.slice(-99),
+          { content: source.content, selection, constraints: synced.constraints },
+        ],
+        redo: [],
+      }));
       onChange({
         ...synced.project,
         files: synced.project.files.map((file) =>
@@ -746,7 +781,7 @@ export function CircuitEditor({
       setMessage('');
       return true;
     },
-    [busy, doc, onChange, project, selection, source.content, source.name],
+    [busy, constraintsFile, doc, onChange, project, selection, source.content, source.name],
   );
   const clipboardDocument = useRef<{ doc: CircuitDocument; save: typeof save; busy: boolean }>(
     null,
@@ -776,8 +811,26 @@ export function CircuitEditor({
       const stack = redo ? history.redo : history.undo,
         entry = stack.at(-1);
       if (!entry) return;
-      const current = { content: source.content, selection };
-      save(parseCircuit(entry.content), false);
+      const { constraints } = entry;
+      const current = { content: source.content, selection, constraints };
+      let files = project.files.map((file) =>
+        file.name === source.name ? { ...file, content: entry.content } : file,
+      );
+      if (constraints) {
+        const existing = files.find((file) => file.name === constraints.name);
+        if (existing?.content !== (redo ? constraints.before : constraints.after)) {
+          setMessage(t('Файл назначений изменился. Не удалось восстановить правку схемы.'));
+          return;
+        }
+        const content = redo ? constraints.after : constraints.before;
+        if (content === undefined) files = files.filter((file) => file !== existing);
+        else if (existing)
+          files = files.map((file) => (file === existing ? { ...file, content } : file));
+        else files.push({ name: constraints.name, content });
+      }
+      onChange({ ...project, files });
+      setNotice('');
+      setMessage('');
       setPending(null);
       setSelection(entry.selection);
       setHistory(
@@ -786,7 +839,7 @@ export function CircuitEditor({
           : { undo: history.undo.slice(0, -1), redo: [...history.redo, current] },
       );
     },
-    [busy, history, save, selection, source.content],
+    [busy, history, onChange, project, selection, source.content, source.name],
   );
 
   // ——— предпросмотр значений ———
@@ -817,34 +870,28 @@ export function CircuitEditor({
   const live = settled?.values ?? null;
   const previewError = settled?.error;
   const clocks = useMemo(() => previewClockSources(doc), [doc]);
-  function stepClock(count = 1) {
-    if (previewError) return;
+  const activeClock = clocks.includes(selectedClock) ? selectedClock : clocks[0];
+  function stepClock(clock = activeClock, count = 1) {
+    if (previewError || !clock) return;
     setPreview((previous) => {
       let state = previous.state;
       for (let index = 0; index < count; index++)
-        state = previewStep(
-          doc,
-          state,
-          clocks.length === 1 ? clocks[0] : undefined,
-          previewOptions,
-        );
+        state = previewStep(doc, state, clock, { fast: previous.fast });
       return { ...previous, state, cycles: previous.cycles + count };
     });
   }
   useEffect(() => {
-    if (!preview.on || !preview.running || previewError) return;
-    const timer = window.setInterval(() => stepClock(1), 120);
+    if (!preview.on || !preview.running || previewError || !activeClock) return;
+    const timer = window.setInterval(() => stepClock(), 120);
     return () => window.clearInterval(timer);
   });
   function setInputValue(node: CircuitNode, value: bigint) {
     const width = circuitPins(node)[0].width;
     setPreview((previous) => ({
       ...previous,
-      state: previewSettle(
-        doc,
-        previewSetInput(previous.state, node.id, value, width),
-        previewOptions,
-      ).state,
+      state: previewDriveInput(doc, previous.state, node.id, value, width, {
+        fast: previous.fast,
+      }),
     }));
   }
   function inputValue(node: CircuitNode): bigint {
@@ -1177,7 +1224,7 @@ export function CircuitEditor({
         if (node.kind === 'button') {
           setInputValue(node, 1n);
           release = () => setInputValue(node, 0n);
-        } else if (node.kind === 'clock27') click = () => stepClock(1);
+        } else if (node.kind === 'clock27') click = () => stepClock(node.id);
         else if (circuitPins(node)[0].width === 1)
           click = () => setInputValue(node, inputValue(node) ^ 1n);
       }
@@ -1198,8 +1245,9 @@ export function CircuitEditor({
       if (event.target !== event.currentTarget) return;
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        if (preview.on && node.kind === 'button') {
-          setInputValue(node, inputValue(node) ^ 1n);
+        if (preview.on && (node.kind === 'button' || node.kind === 'clock27')) {
+          if (node.kind === 'clock27') stepClock(node.id);
+          else setInputValue(node, inputValue(node) ^ 1n);
           return;
         }
         setSelection((previous) =>
@@ -1528,8 +1576,12 @@ export function CircuitEditor({
       event.preventDefault();
       duplicate();
     } else if (mod && key === 'f') {
+      if (code) return;
       event.preventDefault();
-      document.getElementById('circuit-find')?.focus();
+      if (toolbarLayout === 'narrow' && !moreTools) {
+        focusFind.current = true;
+        setMoreTools(true);
+      } else findRef.current?.focus();
     } else if (mod) return;
     else if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
@@ -1671,6 +1723,192 @@ export function CircuitEditor({
     </button>
   );
 
+  const clipboardTools = (
+    <div
+      className="circuit-tool-group circuit-tool-separator"
+      role="group"
+      aria-label={t('Буфер обмена')}
+    >
+      {toolbarButton(
+        t('Вырезать (Ctrl+X)'),
+        <Scissors size={16} />,
+        () => void copy(true),
+        !selection.nodes.length || busy,
+      )}
+      {toolbarButton(
+        t('Копировать (Ctrl+C)'),
+        <Copy size={16} />,
+        () => void copy(),
+        !selection.nodes.length,
+      )}
+      {toolbarButton(
+        t('Вставить (Ctrl+V)'),
+        <ClipboardPaste size={16} />,
+        () => void paste(),
+        busy,
+      )}
+    </div>
+  );
+  const transformTools = (
+    <div
+      className="circuit-tool-group circuit-tool-separator"
+      role="group"
+      aria-label={t('Изменить выделение')}
+    >
+      {toolbarButton(
+        t('Повернуть на 90° (R)'),
+        <RotateCw size={16} />,
+        () => transform((ids) => rotateNodes(doc, ids)),
+        !selection.nodes.length || busy,
+      )}
+      {toolbarButton(
+        t('Отразить (Shift+M)'),
+        <FlipHorizontal2 size={16} />,
+        () => transform((ids) => rotateNodes(doc, ids, true)),
+        !selection.nodes.length || busy,
+      )}
+      {toolbarButton(
+        t('Удалить (Delete)'),
+        <Trash2 size={16} />,
+        deleteSelection,
+        (!selection.nodes.length && !selection.wires.length) || busy,
+      )}
+    </div>
+  );
+  const canvasTools = (
+    <>
+      <form
+        className="circuit-find"
+        role="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          findNext();
+        }}
+      >
+        <Search size={14} aria-hidden="true" />
+        <input
+          ref={findRef}
+          type="search"
+          aria-label={t('Найти элемент по имени')}
+          placeholder={t('Имя')}
+          value={find}
+          onChange={(event) => {
+            setFind(event.target.value);
+            findIndex.current = -1;
+          }}
+        />
+      </form>
+
+      <div className="circuit-tool-group" role="group" aria-label={t('Навигация по схеме')}>
+        {toolbarButton(
+          t('Выделить рамкой (Shift + мышь)'),
+          <SquareDashedMousePointer size={16} />,
+          () => setTool(tool === 'select' ? 'pointer' : 'select'),
+          false,
+          tool === 'select',
+        )}
+        {toolbarButton(
+          t('Рука: двигать полотно'),
+          <Hand size={16} />,
+          () => setTool(tool === 'hand' ? 'pointer' : 'hand'),
+          false,
+          tool === 'hand',
+        )}
+      </div>
+      <div
+        className="circuit-tool-group circuit-tool-separator"
+        role="group"
+        aria-label={t('Масштаб схемы')}
+      >
+        {toolbarButton(t('Уменьшить масштаб (−)'), <Minus size={16} />, () =>
+          zoomAtCenter(1 / 1.25),
+        )}
+        <output aria-label={t('Текущий масштаб')}>{Math.round(view.scale * 100)}%</output>
+        {toolbarButton(t('Увеличить масштаб (+)'), <Plus size={16} />, () => zoomAtCenter(1.25))}
+        {toolbarButton(t('Показать всю схему (F)'), <Maximize size={16} />, () => fitAll())}
+      </div>
+    </>
+  );
+  const symbolStyleTools = (
+    <div className="symbol-style-toggle" role="group" aria-label={t('Стиль обозначений элементов')}>
+      {(
+        [
+          ['ansi', 'ANSI', t('Вентили привычной формы: И, ИЛИ, НЕ')],
+          [
+            'gost',
+            t('ЕСКД'),
+            t('Прямоугольники с обозначениями &, ≥1, =1 по ГОСТ 2.743 и IEC 60617'),
+          ],
+        ] as const
+      ).map(([value, label, hint]) => (
+        <button
+          key={value}
+          type="button"
+          className="button subtle"
+          aria-pressed={symbolStyle === value}
+          title={hint}
+          onClick={() => {
+            setSymbolStyle(value);
+            localStore.setItem(STORAGE_KEYS.symbolStyle, value);
+          }}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+  const previewTools = (
+    <div
+      className="circuit-tool-group circuit-preview-tools circuit-tool-separator"
+      role="group"
+      aria-label={t('Предпросмотр и примеры')}
+    >
+      <button
+        type="button"
+        className="button subtle"
+        aria-label={t('Предпросмотр')}
+        title={t('Предпросмотр')}
+        aria-pressed={preview.on}
+        onClick={() => {
+          if (toolbarLayout === 'narrow') {
+            setMoreTools(false);
+            svgRef.current?.focus({ preventScroll: true });
+          }
+          setPreview((previous) =>
+            previous.on
+              ? { ...previous, on: false, running: false }
+              : {
+                  ...previous,
+                  on: true,
+                  state: previewSettle(doc, previewInit(doc, previewOptions), previewOptions).state,
+                  cycles: 0,
+                },
+          );
+        }}
+      >
+        <Zap size={14} />
+        <span>{t('Предпросмотр')}</span>
+      </button>
+      <button
+        type="button"
+        className="button subtle"
+        aria-label={t('Примеры')}
+        title={t('Примеры')}
+        onClick={() => {
+          setMoreTools(false);
+          setGallery(true);
+        }}
+      >
+        <LayoutTemplate size={14} />
+        <span>{t('Примеры')}</span>
+      </button>
+    </div>
+  );
+  const helpTool = toolbarButton(t('Горячие клавиши (?)'), <HelpCircle size={16} />, () => {
+    setMoreTools(false);
+    setHelp(true);
+  });
+
   return (
     <section
       className="circuit-workspace"
@@ -1717,184 +1955,144 @@ export function CircuitEditor({
         else setMessage(t('В буфере нет схемы Logra.'));
       }}
     >
-      <header className="circuit-toolbar" role="toolbar" aria-label={t('Инструменты конструктора')}>
-        {toolbarButton(
-          t('Отменить (Ctrl+Z)'),
-          <Undo2 size={16} />,
-          () => undo(),
-          !history.undo.length || busy,
+      <header
+        className="circuit-toolbar"
+        data-layout={toolbarLayout}
+        data-icon-previews={size.width < (toolbarLayout === 'wide' ? 1260 : 910) || undefined}
+        data-code={code || undefined}
+        role="toolbar"
+        aria-label={t('Инструменты конструктора')}
+      >
+        {!code && (
+          <div className="circuit-tool-group" role="group" aria-label={t('Панели конструктора')}>
+            {toolbarButton(
+              t('Библиотека элементов'),
+              <PanelLeft size={16} />,
+              () =>
+                setPanels((value) => ({
+                  ...value,
+                  palette: !value.palette,
+                  inspector: mobile && value.inspector === 'open' ? 'closed' : value.inspector,
+                })),
+              false,
+              panels.palette,
+            )}
+            {toolbarButton(
+              t('Свойства и проблемы'),
+              <PanelRight size={16} />,
+              toggleInspector,
+              false,
+              inspectorOpen,
+            )}
+          </div>
         )}
-        {toolbarButton(
-          t('Повторить (Ctrl+Y)'),
-          <Redo2 size={16} />,
-          () => undo(true),
-          !history.redo.length || busy,
+        <div
+          className="circuit-tool-group circuit-history"
+          role="group"
+          aria-label={t('История редактирования')}
+        >
+          {toolbarButton(
+            t('Отменить (Ctrl+Z)'),
+            <Undo2 size={16} />,
+            () => undo(),
+            !history.undo.length || busy,
+          )}
+          {toolbarButton(
+            t('Повторить (Ctrl+Y)'),
+            <Redo2 size={16} />,
+            () => undo(true),
+            !history.redo.length || busy,
+          )}
+        </div>
+        {!code && toolbarLayout === 'wide' && (
+          <>
+            {clipboardTools}
+            {transformTools}
+          </>
         )}
-        <span className="toolbar-sep" aria-hidden="true" />
-        {toolbarButton(
-          t('Вырезать (Ctrl+X)'),
-          <Scissors size={16} />,
-          () => void copy(true),
-          !selection.nodes.length || busy,
-        )}
-        {toolbarButton(
-          t('Копировать (Ctrl+C)'),
-          <Copy size={16} />,
-          () => void copy(),
-          !selection.nodes.length,
-        )}
-        {toolbarButton(
-          t('Вставить (Ctrl+V)'),
-          <ClipboardPaste size={16} />,
-          () => void paste(),
-          busy,
-        )}
-        {toolbarButton(
-          t('Повернуть на 90° (R)'),
-          <RotateCw size={16} />,
-          () => transform((ids) => rotateNodes(doc, ids)),
-          !selection.nodes.length || busy,
-        )}
-        {toolbarButton(
-          t('Отразить (Shift+M)'),
-          <FlipHorizontal2 size={16} />,
-          () => transform((ids) => rotateNodes(doc, ids, true)),
-          !selection.nodes.length || busy,
-        )}
-        {toolbarButton(
-          t('Удалить (Delete)'),
-          <Trash2 size={16} />,
-          deleteSelection,
-          (!selection.nodes.length && !selection.wires.length) || busy,
-        )}
-        <span className="toolbar-sep" aria-hidden="true" />
-        <form
-          className="circuit-find"
-          role="search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            findNext();
+        {!code && toolbarLayout !== 'narrow' && canvasTools}
+        {!code && toolbarLayout === 'wide' && symbolStyleTools}
+        {!code && toolbarLayout !== 'narrow' && previewTools}
+        <button
+          type="button"
+          className="button subtle circuit-code-toggle"
+          aria-label={code ? t('Вернуться к схеме') : 'Verilog'}
+          aria-pressed={code}
+          title={code ? t('Вернуться к схеме') : 'Verilog'}
+          onClick={() => {
+            setMoreTools(false);
+            setCode(!code);
           }}
         >
-          <Search size={14} aria-hidden="true" />
-          <input
-            id="circuit-find"
-            type="search"
-            aria-label={t('Найти элемент по имени')}
-            placeholder={t('Найти по имени')}
-            value={find}
-            onChange={(event) => {
-              setFind(event.target.value);
-              findIndex.current = -1;
-            }}
-          />
-        </form>
-        {toolbarButton(
-          t('Выделить рамкой (Shift + мышь)'),
-          <SquareDashedMousePointer size={16} />,
-          () => setTool(tool === 'select' ? 'pointer' : 'select'),
-          false,
-          tool === 'select',
-        )}
-        {toolbarButton(
-          t('Рука: двигать полотно'),
-          <Hand size={16} />,
-          () => setTool(tool === 'hand' ? 'pointer' : 'hand'),
-          false,
-          tool === 'hand',
-        )}
-        {toolbarButton(t('Уменьшить масштаб (−)'), <Minus size={16} />, () =>
-          zoomAtCenter(1 / 1.25),
-        )}
-        <output aria-label={t('Текущий масштаб')}>{Math.round(view.scale * 100)}%</output>
-        {toolbarButton(t('Увеличить масштаб (+)'), <Plus size={16} />, () => zoomAtCenter(1.25))}
-        {toolbarButton(t('Показать всю схему (F)'), <Maximize size={16} />, () => fitAll())}
-        <span className="toolbar-sep" aria-hidden="true" />
-        <div
-          className="symbol-style-toggle"
-          role="group"
-          aria-label={t('Стиль обозначений элементов')}
-        >
-          {(
-            [
-              ['ansi', 'ANSI', t('Вентили привычной формы: И, ИЛИ, НЕ')],
-              [
-                'gost',
-                t('ЕСКД'),
-                t('Прямоугольники с обозначениями &, ≥1, =1 по ГОСТ 2.743 и IEC 60617'),
-              ],
-            ] as const
-          ).map(([value, label, hint]) => (
-            <button
-              key={value}
-              type="button"
-              className="button subtle"
-              aria-pressed={symbolStyle === value}
-              title={hint}
-              onClick={() => {
-                setSymbolStyle(value);
-                localStore.setItem(STORAGE_KEYS.symbolStyle, value);
+          {code ? <ArrowLeft size={16} /> : <Code2 size={16} />}
+          <span>{code ? t('Вернуться к схеме') : 'Verilog'}</span>
+        </button>
+        {!code &&
+          (toolbarLayout === 'wide' ? (
+            helpTool
+          ) : (
+            <div
+              className="circuit-toolbar-more"
+              ref={toolbarMoreRef}
+              onBlur={(event) => {
+                if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))
+                  setMoreTools(false);
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape' || !moreTools) return;
+                event.stopPropagation();
+                setMoreTools(false);
+                moreButtonRef.current?.focus({ preventScroll: true });
               }}
             >
-              {label}
-            </button>
+              <button
+                type="button"
+                className="icon-button"
+                ref={moreButtonRef}
+                aria-label={t('Ещё инструменты')}
+                aria-expanded={moreTools}
+                aria-controls={toolbarToolsId}
+                title={t('Ещё инструменты')}
+                onClick={() => setMoreTools(!moreTools)}
+              >
+                <Ellipsis size={18} />
+              </button>
+              <div className="circuit-tool-flyout" id={toolbarToolsId} hidden={!moreTools}>
+                <div className="circuit-tool-section">
+                  <span>{t('Редактирование схемы')}</span>
+                  <div className="circuit-tool-row">
+                    {clipboardTools}
+                    {transformTools}
+                  </div>
+                </div>
+                {toolbarLayout === 'narrow' && (
+                  <div className="circuit-tool-section">
+                    <span>{t('Навигация по схеме')}</span>
+                    <div className="circuit-tool-row">{canvasTools}</div>
+                  </div>
+                )}
+                <div className="circuit-tool-section">
+                  <span>{t('Стиль обозначений элементов')}</span>
+                  <div className="circuit-tool-row">{symbolStyleTools}</div>
+                </div>
+                {toolbarLayout === 'narrow' && (
+                  <div className="circuit-tool-row">{previewTools}</div>
+                )}
+                <button
+                  type="button"
+                  className="button subtle circuit-tool-help"
+                  aria-label={t('Горячие клавиши (?)')}
+                  onClick={() => {
+                    setMoreTools(false);
+                    setHelp(true);
+                  }}
+                >
+                  <HelpCircle size={16} />
+                  {t('Горячие клавиши')}
+                </button>
+              </div>
+            </div>
           ))}
-        </div>
-        <span className="toolbar-sep" aria-hidden="true" />
-        <button
-          type="button"
-          className="button subtle"
-          aria-pressed={preview.on}
-          onClick={() =>
-            setPreview((previous) =>
-              previous.on
-                ? { ...previous, on: false, running: false }
-                : {
-                    ...previous,
-                    on: true,
-                    state: previewSettle(doc, previewInit(doc, previewOptions), previewOptions)
-                      .state,
-                    cycles: 0,
-                  },
-            )
-          }
-        >
-          <Zap size={14} />
-          {t('Предпросмотр')}
-        </button>
-        <button type="button" className="button subtle" onClick={() => setGallery(true)}>
-          <LayoutTemplate size={14} />
-          {t('Примеры')}
-        </button>
-        <button
-          type="button"
-          className="button subtle"
-          aria-pressed={code}
-          onClick={() => setCode(!code)}
-        >
-          <Code2 size={14} />
-          {code ? t('Вернуться к схеме') : 'Verilog'}
-        </button>
-        {toolbarButton(
-          t('Библиотека элементов'),
-          <PanelLeft size={16} />,
-          () =>
-            setPanels((value) => ({
-              ...value,
-              palette: !value.palette,
-              inspector: mobile && value.inspector === 'open' ? 'closed' : value.inspector,
-            })),
-          false,
-          panels.palette,
-        )}
-        {toolbarButton(
-          t('Свойства и проблемы'),
-          <PanelRight size={16} />,
-          toggleInspector,
-          false,
-          inspectorOpen,
-        )}
-        {toolbarButton(t('Горячие клавиши (?)'), <HelpCircle size={16} />, () => setHelp(true))}
       </header>
       <div className="circuit-instruction">
         <span role="status">{status}</span>
@@ -2249,17 +2447,43 @@ export function CircuitEditor({
                       ),
                     )}
                   </p>
+                  {clocks.length > 1 && (
+                    <label className="prop-field">
+                      <span>{t('Источник тактов')}</span>
+                      <select
+                        value={activeClock}
+                        onChange={(event) => setSelectedClock(event.target.value)}
+                      >
+                        {clocks.map((id) => (
+                          <option key={id} value={id}>
+                            {nodesById.get(id)?.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <div className="preview-actions">
-                    <button type="button" className="button subtle" onClick={() => stepClock(1)}>
+                    <button
+                      type="button"
+                      className="button subtle"
+                      disabled={!activeClock}
+                      onClick={() => stepClock()}
+                    >
                       <StepForward size={14} />
                       {t('Такт')}
                     </button>
-                    <button type="button" className="button subtle" onClick={() => stepClock(10)}>
+                    <button
+                      type="button"
+                      className="button subtle"
+                      disabled={!activeClock}
+                      onClick={() => stepClock(activeClock, 10)}
+                    >
                       ×10
                     </button>
                     <button
                       type="button"
                       className="button subtle"
+                      disabled={!activeClock}
                       aria-pressed={preview.running}
                       onClick={() => setPreview({ ...preview, running: !preview.running })}
                     >
@@ -2289,7 +2513,14 @@ export function CircuitEditor({
                     <input
                       type="checkbox"
                       checked={preview.fast}
-                      onChange={(event) => setPreview({ ...preview, fast: event.target.checked })}
+                      onChange={(event) => {
+                        const fast = event.target.checked;
+                        setPreview((previous) => ({
+                          ...previous,
+                          fast,
+                          state: previewChangeSpeed(doc, previous.state, { fast }),
+                        }));
+                      }}
                     />
                     <span>{t('Ускорить делители частоты (период — несколько тактов)')}</span>
                   </label>
@@ -2314,16 +2545,13 @@ export function CircuitEditor({
                             {node.name} ({bitsLabel(width)})
                           </span>
                           <input
-                            type="number"
-                            min={0}
-                            max={Number(2n ** BigInt(Math.min(width, 52)) - 1n)}
-                            value={Number(inputValue(node))}
-                            onChange={(event) =>
-                              setInputValue(
-                                node,
-                                BigInt(Math.max(0, Math.floor(Number(event.target.value) || 0))),
-                              )
-                            }
+                            type="text"
+                            inputMode="numeric"
+                            value={inputValue(node).toString()}
+                            onChange={(event) => {
+                              const value = event.target.value;
+                              if (/^\d*$/.test(value)) setInputValue(node, BigInt(value));
+                            }}
                           />
                         </label>
                       );

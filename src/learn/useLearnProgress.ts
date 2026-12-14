@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ProgressSync } from './account/sync';
+import { books } from './content/books';
 import type { BookDef } from './content/schema';
 import { learnerStorageKey, markDone, markSkipped, progressKey, recordQuiz } from './progress';
 import type { BookProgress } from './progress';
@@ -37,12 +38,14 @@ export function useLearnProgress(book: BookDef, owner: string | null, sync: Prog
       current.current = { owner, bookId: book.id, progress: read() };
       setState(current.current);
     };
-    const unsubscribe = sync.onApplied((changed) => {
-      if (changed.includes(book.id)) refresh();
+    const unsubscribe = sync.onApplied((_, appliedOwner) => {
+      if (appliedOwner === owner) refresh();
     });
-    const key = learnerStorageKey(owner, progressKey(book.id));
+    const keys = books.map((item) => learnerStorageKey(owner, progressKey(item.id)));
     const onStorage = (event: StorageEvent) => {
-      if (!event.key || event.key === key || event.key.startsWith(key + '.pending.')) refresh();
+      const changed = event.key;
+      if (!changed || keys.some((key) => changed === key || changed.startsWith(key + '.pending.')))
+        refresh();
     };
     window.addEventListener('storage', onStorage);
     return () => {

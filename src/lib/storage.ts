@@ -20,6 +20,7 @@ export const STORAGE_KEYS = {
   lastBulkStudents: (teacherId: string) => `yosis.bulk-students.last.v1.${teacherId}`,
   /** sessionStorage: последнее размещение на кристалле, `{id, project}`. */
   physicalJob: 'yosis.physical.v1',
+  physicalConfig: (projectId: string) => `yosis.physical-config.v1.${projectId}`,
   /** localStorage: пройденные уроки (`LessonsPanel`), массив идентификаторов. */
   lessons: 'yosis.lessons.v1',
   /** localStorage: прогресс курса «Обучение». */
@@ -50,8 +51,8 @@ export const STORAGE_KEYS = {
 
 /** Базы IndexedDB (не `Storage`, но тоже часть реестра: имя и версия схемы). */
 export const DATABASES = {
-  /** Проекты ученика: хранилища `projects`, `summaries`, `meta`. */
-  projects: { name: 'yosis.projects.v2', version: 2 },
+  /** Проекты ученика: хранилища `projects`, `summaries`, `meta`, `benches`. */
+  projects: { name: 'yosis.projects.v2', version: 4 },
   /** Резервные копии прошивки отладчика. */
   debuggerBackups: { name: 'yosis.debugger-backups', version: 1 },
   learnProgress: { name: 'yosis.learn-progress', version: 1 },

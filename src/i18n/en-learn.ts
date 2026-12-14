@@ -6,6 +6,13 @@ export const learn: Record<string, string> = {
   'Черновик слишком большой. Новая версия не сохранена.':
     'Draft is too large. The new version was not saved.',
   'Не удалось сохранить черновик в браузере.': 'Could not save the draft in this browser.',
+  'В другой вкладке черновик изменился. Ваши правки остались в этой вкладке.':
+    'This draft changed in another tab. Your edits are still in this tab.',
+  'Скачать мои правки': 'Download my edits',
+  'Повторить сохранение': 'Retry saving',
+  'Отбросить местные правки и открыть сохранённый черновик?':
+    'Discard your local edits and open the saved draft?',
+  'Открыть сохранённую версию': 'Open saved version',
   'Сохранённый черновик схемы повреждён.': 'The saved schematic draft is damaged.',
   'На столе уже стоит плата. Поставьте модуль со светодиодом и подключите VCC к 3V3 или 5V, GND к GND, а управляющий вход A к сигнальному выводу платы.':
     'The board is already on the bench. Add an LED module and connect VCC to 3V3 or 5V, GND to GND, and the A control input to a signal pin on the board.',

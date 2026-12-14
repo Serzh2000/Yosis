@@ -9,6 +9,7 @@ import { partById } from '../src/lib/lab/catalog';
 import { LabSim } from '../src/lib/lab/engine';
 import { LabRuntime, type LabPart } from '../src/lib/lab/runtime';
 import { withSupply } from '../src/lib/lab/supply';
+import { liveOf } from '../src/components/lab/reference/live';
 
 const port = (name: string, direction: LabPort['direction'], bit: number): LabPort => ({
   name,
@@ -31,6 +32,218 @@ const part = (def: string, opts: LabPart['opts'] = {}): LabPart => ({
   x: 700,
   y: 400,
   turn: 0,
+});
+
+test('timed input on the board edge is sampled on the next edge regardless of batch size', () => {
+  for (const batch of [1, 2, 5, 10]) {
+    const sim = new LabSim(
+      { ...empty, nets: 5, ports: [port('d', 'input', 3)], dffs: [2, 3, 4, 0] },
+      2,
+    );
+    const edges: number[] = [];
+    const d = sim.probe(3, (_level, cycle) => edges.push(cycle));
+    const q = sim.probe(4, (_level, cycle) => edges.push(cycle));
+    sim.setInputAt(9.5, 3, 1);
+    for (let i = 0; i < 10; i += batch) assert.equal(sim.run(batch), batch);
+    assert.equal(sim.cycle, 10);
+    assert.equal(d.level, 1);
+    assert.equal(q.level, 0);
+    sim.run(1);
+    assert.deepEqual(edges, [9.5, 10.5]);
+    assert.equal(sim.highUntilNow(d), 1.5);
+    assert.equal(sim.highUntilNow(q), 0.5);
+  }
+});
+
+test('the powered HC-SR04 preserves fractional echo timing across runtime batches', () => {
+  const trigger = port('trig', 'output', 4);
+  const echo = port('echo', 'input', 5);
+  const design: LabDesign = {
+    ...empty,
+    nets: 7,
+    ports: [port('clk', 'input', 2), port('pulse', 'input', 3), trigger, echo],
+    dffs: [2, 3, 4, 1, 2, 5, 6, 0],
+  };
+  for (const batch of [1, 7, 5700]) {
+    const layout = withSupply({
+      parts: [part('hc-sr04', { distance: 2.125 })],
+      wires: [
+        { id: 'trig', from: 'hc-sr04:TRIG', to: 'board:75' },
+        { id: 'echo', from: 'hc-sr04:ECHO', to: 'board:80' },
+      ],
+    });
+    const lab = new LabRuntime(
+      design,
+      project('IO_LOC "clk" 4; IO_LOC "trig" 75; IO_LOC "echo" 80;'),
+      layout,
+    );
+    lab.sim.setInput(3, 1);
+    lab.sim.setInputAt(300, 3, 0);
+    const edges: [number, number][] = [];
+    const measured = lab.sim.probe(5, (level, cycle) => edges.push([level, cycle]));
+    for (let done = 0; done < 5700; done += batch)
+      lab.advance(Math.min(batch, 5700 - done), Infinity);
+    assert.equal(lab.sim.cycle, 5700);
+    assert.equal(lab.sim.values[5], 0);
+    assert.deepEqual(edges, []);
+    lab.advance(1, Infinity);
+    assert.equal(lab.sim.values[5], 1);
+    assert.equal(lab.sim.values[6], 0);
+    lab.advance(4300, Infinity);
+    assert.equal(lab.sim.cycle, 10001);
+    assert.deepEqual(edges, [
+      [1, 5700.5],
+      [0, 9028.5],
+    ]);
+    assert.equal(measured.pulse, 3328);
+    assert.equal(lab.devices.get('hc-sr04')!.view.measurements, 1);
+  }
+});
+
+test('with both 74HC595 clocks tied together, the latch stays one shift behind', () => {
+  const design: LabDesign = {
+    ...empty,
+    nets: 4,
+    ports: [port('test_clock', 'input', 2), port('clk', 'output', 3), port('bit_in', 'output', 1)],
+    gates: [LAB_OP.BUF, 2, 0, 0, 3],
+  };
+  const wires = [
+    { id: 'data', from: 'board:75', to: 'sr595:DS' },
+    { id: 'shift', from: 'board:80', to: 'sr595:SHCP' },
+    { id: 'latch', from: 'board:80', to: 'sr595:STCP' },
+  ];
+  for (const order of [wires, [...wires].reverse()]) {
+    const lab = new LabRuntime(
+      design,
+      project('IO_LOC "bit_in" 75; IO_LOC "clk" 80;'),
+      withSupply({ parts: [part('sr595')], wires: order }),
+    );
+    const device = lab.devices.get('sr595')!;
+    const samples: [unknown, unknown][] = [];
+    for (let step = 0; step < 3; step++) {
+      lab.sim.setInput(2, 1);
+      lab.advance(1, Infinity);
+      samples.push([device.view.register, device.view.latch]);
+      lab.sim.setInput(2, 0);
+      lab.advance(1, Infinity);
+    }
+    assert.deepEqual(samples, [
+      [1, 0],
+      [3, 1],
+      [7, 3],
+    ]);
+  }
+});
+
+test('conflicting FPGA outputs mark every wire and expose no logic level in either order', () => {
+  const wires = [
+    { id: 'a', from: 'board:75', to: 'led:A' },
+    { id: 'b', from: 'board:80', to: 'led:A' },
+    { id: 'c', from: 'board:79', to: 'led:A' },
+  ];
+  const constraints = project('IO_LOC "a" 75; IO_LOC "b" 80; IO_LOC "c" 79;');
+  for (const order of [wires, [...wires].reverse()]) {
+    const layout = withSupply({ parts: [part('led', { activeLow: true })], wires: order });
+    const design: LabDesign = {
+      ...empty,
+      ports: [port('a', 'output', 0), port('b', 'output', 1), port('c', 'input', 2)],
+    };
+    const lab = new LabRuntime(design, constraints, layout);
+    lab.advance(100, Infinity);
+    assert.equal(lab.wiringConflict, true);
+    assert.deepEqual(
+      wires.map(({ id }) => lab.wireState(id)),
+      ['conflict', 'conflict', 'conflict'],
+    );
+    assert.equal(lab.terminalLevel('led:A'), null);
+    assert.deepEqual(lab.devices.get('led')!.view.b, [0], 'even an active-low LED stays dark');
+    const { solution } = liveOf(lab, layout);
+    assert.equal(solution.values.get('led:A')?.voltage, null);
+    assert.deepEqual([...solution.conflictedWires!].sort(), ['a', 'b', 'c']);
+
+    const same = new LabRuntime(
+      { ...design, ports: [port('a', 'output', 1), ...design.ports.slice(1)] },
+      constraints,
+      layout,
+    );
+    assert.equal(same.wiringConflict, false);
+    assert.equal(same.terminalLevel('led:A'), 1);
+    assert.equal(same.sim.values[2], 1, 'an FPGA input on the same wire receives the level');
+  }
+});
+
+test('a released inout pad feeds its own pull and takes an outside drive; an active pad can conflict', () => {
+  for (const [pull, expected] of [
+    ['UP', 1],
+    ['DOWN', 0],
+    ['NONE', 0],
+  ] as const) {
+    const design: LabDesign = {
+      ...empty,
+      nets: 5,
+      ports: [port('a', 'input', 2), port('b', 'inout', 3), port('enable', 'input', 4)],
+      gates: [LAB_OP.TRI, 1, 4, 0, 3],
+    };
+    const cst = project(
+      `IO_PORT "a[0]" PULL_MODE = ${pull}; IO_LOC "a" 79; IO_LOC "b" 80; IO_PORT "b" PULL_MODE=${pull};`,
+    );
+    const floating = new LabRuntime(design, cst, { parts: [], wires: [] });
+    assert.equal(floating.sim.values[2], expected);
+    assert.equal(floating.sim.values[3], expected);
+    const lab = new LabRuntime(
+      design,
+      cst,
+      withSupply({
+        parts: [part('button')],
+        wires: [{ id: 'drive', from: 'button:OUT', to: 'board:80' }],
+      }),
+    );
+    assert.equal(lab.sim.values[3], 0);
+    lab.sim.setInput(4, 1);
+    lab.advance(0, 0);
+    assert.equal(lab.wireState('drive'), 'conflict');
+    lab.devices.get('button')!.act('set', { pin: 0, on: true });
+    lab.advance(0, 0);
+    assert.equal(lab.wireState('drive'), 'ok');
+    assert.equal(lab.sim.values[3], 1);
+  }
+});
+
+test('a powered pushbutton drives an LED directly and an incorrect supply wire is diagnosed', () => {
+  const layout = withSupply({
+    parts: [part('button'), part('led')],
+    wires: [{ id: 'direct', from: 'button:OUT', to: 'led:A' }],
+  });
+  const lab = new LabRuntime(empty, project(''), layout);
+  const led = lab.devices.get('led')!;
+  const button = lab.devices.get('button')!;
+  assert.equal(lab.wireState('direct'), 'ok');
+  assert.deepEqual(led.view.b, [0]);
+  button.act('set', { pin: 0, on: true });
+  lab.advance(0, 0);
+  assert.deepEqual(led.view.b, [1]);
+  assert.equal(liveOf(lab, layout).solution.values.get('led:A')?.level, 1);
+  button.act('set', { pin: 0, on: false });
+  lab.advance(0, 0);
+  assert.deepEqual(led.view.b, [0]);
+
+  const unfed = new LabRuntime(empty, project(''), {
+    ...layout,
+    wires: layout.wires.map((wire) =>
+      wire.from === 'button:VCC' ? { ...wire, to: 'board:GND' } : wire,
+    ),
+  });
+  assert.equal(unfed.unpowered.has('button'), true);
+  assert.equal(unfed.wireState('button-VCC'), 'power');
+
+  const shorted = new LabRuntime(empty, project(''), {
+    ...layout,
+    wires: [...layout.wires, { id: 'short', from: 'board:3V3', to: 'board:GND' }],
+  });
+  assert.equal(shorted.wiringConflict, true);
+  assert.equal(shorted.wireState('short'), 'conflict');
+  assert.equal(shorted.wireState('button-VCC'), 'conflict');
+  assert.equal(shorted.unpowered.has('led'), true);
 });
 
 test('encoder steps drive an FPGA pad while its internal output is released', () => {

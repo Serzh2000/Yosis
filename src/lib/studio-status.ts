@@ -17,11 +17,14 @@ export function synthesisStatus(
 
 /** Значок на вкладке «Кристалл»: размещение относится к текущему проекту или устарело. */
 export function physicalStatus(
-  physical: { result: PhysicalResult | null; snapshot: string },
+  physical: { result: PhysicalResult | null; snapshot: string; configMatches?: boolean },
   projectSnapshot: string,
 ): WorkspaceStatus | undefined {
   const status = physical.result?.status;
-  if (status === 'success') return physical.snapshot === projectSnapshot ? 'success' : 'stale';
+  if (status === 'success')
+    return physical.snapshot === projectSnapshot && physical.configMatches !== false
+      ? 'success'
+      : 'stale';
   if (status === 'error') return 'error';
   if (status === 'running' || status === 'queued') return 'busy';
   return undefined;

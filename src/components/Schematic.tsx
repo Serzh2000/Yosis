@@ -3,13 +3,8 @@ import { Focus, Fullscreen, Maximize2, Minimize, Minus, Plus } from 'lucide-reac
 import ELK, { type ELK as ElkEngine, type ElkNode, type ElkPort } from 'elkjs/lib/elk-api.js';
 import elkWorkerUrl from 'elkjs/lib/elk-worker.min.js?url';
 import type { YosysCell, YosysNetlist } from '../../shared/types';
-import {
-  buildGraph,
-  resourceCategory,
-  type GraphNode,
-  type GraphPort,
-  type SourceLocation,
-} from '../lib/netlist';
+import { buildGraph, resourceCategory, type GraphNode, type GraphPort } from '../lib/netlist';
+import { matchesSource } from '../hooks/useSourceNavigation';
 import {
   friendlyCellName,
   getBusTapAnnotation,
@@ -31,6 +26,7 @@ export interface SchematicProps {
   onSourceNavigate?: (file: string, line: number) => void;
   canNavigateSource?: (file: string) => boolean;
   highlightedSource?: { file: string; line: number } | null;
+  sourceFiles?: readonly { name: string }[];
   highlightedBits?: number[];
   onSelectModule?: (moduleName: string) => void;
 }
@@ -148,23 +144,6 @@ function blockWidth(node: GraphNode) {
   );
 }
 
-function matchesSource(
-  source: SourceLocation[],
-  highlighted?: SchematicProps['highlightedSource'],
-): boolean {
-  if (!highlighted) return false;
-  const normalize = (file: string) => file.replace(/\\/g, '/').toLowerCase();
-  return source.some((item) => {
-    const file = normalize(item.file);
-    const selected = normalize(highlighted.file);
-    return (
-      (file === selected || file.endsWith(`/${selected}`)) &&
-      highlighted.line >= item.line &&
-      highlighted.line <= (item.endLine ?? item.line)
-    );
-  });
-}
-
 function makeElkNode(node: GraphNode, yosysCell?: YosysCell): ElkNode {
   if (node.kind === 'bus') {
     const labels = node.ports.slice(1).map((port) => laneLabel(node, port));
@@ -245,6 +224,7 @@ export function Schematic({
   onSourceNavigate,
   canNavigateSource,
   highlightedSource,
+  sourceFiles,
   highlightedBits,
   onSelectModule,
 }: SchematicProps) {
@@ -649,7 +629,8 @@ export function Schematic({
               if (!node) return null;
               const selected = !!node.cellName && node.cellName === selectedCell;
               const sourceHighlighted =
-                matchesSource(node.source, highlightedSource) || highlighted.nodes.has(node.id);
+                matchesSource(node.source, highlightedSource, sourceFiles) ||
+                highlighted.nodes.has(node.id);
               const navigableSource = node.source.find(
                 (item) => !canNavigateSource || canNavigateSource(item.file),
               );
@@ -732,7 +713,11 @@ export function Schematic({
                     {[
                       node.name,
                       node.type,
-                      ...node.source.map((item) => `${item.file}:${item.line}`),
+                      ...node.source.map((item) =>
+                        item.viaRegister
+                          ? `${t('Код управляемого регистра')} · ${item.file}:${item.line}`
+                          : `${item.file}:${item.line}`,
+                      ),
                       ...(node.moduleName
                         ? [t('Двойной щелчок: открыть модуль')]
                         : navigableSource

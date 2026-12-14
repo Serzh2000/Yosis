@@ -1,9 +1,5 @@
 // Проверка стадии «RTL»: Verilog → Yosys (proc, opt) → rtl.json → граф для схемы.
 // Всё идёт через настоящий серверный конвейер (BuildManager), а не через заготовленные нетлисты.
-//
-// Тесты со свойством `todo` описывают найденные дефекты: они выполняются и показываются в отчёте,
-// но не ломают сборку, пока дефект не исправлен. Когда дефект устранят, тест надо перевести
-// в обычный (убрать `todo`).
 import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
 import type { Bit, YosysNetlist } from '../shared/types';
@@ -116,24 +112,59 @@ test('RTL: каждый элемент проекта указывает на с
   assert.deepEqual(missing, []);
 });
 
-test(
-  'RTL: вспомогательные ячейки Yosys ($auto$…) тоже ведут к строке исходника',
-  { todo: '$ne из разбора case в fsm-3state создаётся без атрибута src' },
-  async () => {
-    const missing: string[] = [];
-    for (const design of corpus) {
-      const result = await buildOk(design);
-      for (const [name, cell] of Object.entries(result.rtl.modules[design.top].cells))
-        if (
-          cell.type.startsWith('$') &&
-          name.startsWith('$auto$') &&
-          !getSourceLocations(cell.attributes).length
-        )
-          missing.push(`${design.id}: ${cell.type}`);
+test('RTL: у вспомогательных ячеек Yosys есть переход к исходнику или к управляемому регистру', async () => {
+  const missing: string[] = [];
+  for (const design of corpus) {
+    const result = await buildOk(design);
+    const module = result.rtl.modules[design.top];
+    const graph = buildGraph(result.rtl, design.top, { maxCells: 1_000_000 });
+    const links = new Map(graph.nodes.map((node) => [node.cellName, node.source]));
+    for (const [name, cell] of Object.entries(module.cells)) {
+      if (!cell.type.startsWith('$') || !name.startsWith('$auto$')) continue;
+      const source = links.get(name);
+      if (!source?.length) missing.push(`${design.id}: ${cell.type}`);
+      else if (getSourceLocations(cell.attributes).length)
+        assert.deepEqual(source, getSourceLocations(cell.attributes));
+      else {
+        assert.equal(design.id, 'fsm-3state');
+        assert.equal(cell.type, '$ne');
+        assert.deepEqual(source, [{ file: 'top.v', line: 4, endLine: 11, viaRegister: true }]);
+        const controlled = Object.values(module.cells).filter(
+          (c) => c.connections.EN?.[0] === cell.connections.Y[0],
+        );
+        assert.equal(controlled.length, 1);
+        assert.equal(controlled[0].type, '$sdffe');
+      }
     }
-    assert.deepEqual(missing, []);
-  },
-);
+  }
+  assert.deepEqual(missing, []);
+});
+
+test('RTL: общий сигнал разрешения двух регистров не получает произвольную ссылку', async () => {
+  const { rtl } = await buildOk(byId('fsm-3state'));
+  const cells = rtl.modules.top.cells;
+  const [name, gate] = Object.entries(cells).find(
+    ([key, item]) => key.startsWith('$auto$') && item.type === '$ne',
+  )!;
+  const destination = Object.values(cells).find(
+    (cell) => cell.connections.EN?.[0] === gate.connections.Y[0],
+  )!;
+  const ambiguous = {
+    ...rtl,
+    modules: {
+      ...rtl.modules,
+      top: {
+        ...rtl.modules.top,
+        cells: { ...cells, second: { ...destination, attributes: { src: 'other.v:8.1-10.2' } } },
+      },
+    },
+  };
+  assert.deepEqual(
+    buildGraph(ambiguous, 'top').nodes.find((node) => node.cellName === name)?.source,
+    [],
+  );
+  assert.equal(gate.attributes.src, undefined);
+});
 
 test('RTL: иерархия сохраняется — подмодули остаются отдельными модулями и видны в дереве', async () => {
   const { rtl } = await buildOk(byId('hierarchy-two-levels'));

@@ -78,10 +78,19 @@ function said(error: unknown): string {
     .join(' | ');
 }
 
-async function check(label: string, items: { id: string; starter: Exercise; solved: Exercise }[]) {
+async function check(
+  label: string,
+  items: { id: string; starter: Exercise; solved: Exercise }[],
+  signal?: AbortSignal,
+) {
   const directory = await mkdtemp(path.join(tmpdir(), `yosis-learn-${label}-`));
   const manager = new SimulationManager(directory, 60_000);
+  let closing: Promise<void> | undefined;
+  const close = () => (closing ??= manager.close());
+  const abort = () => void close().catch(() => {});
+  signal?.addEventListener('abort', abort, { once: true });
   try {
+    signal?.throwIfAborted();
     assert.equal(
       (await manager.health()).available,
       true,
@@ -89,6 +98,7 @@ async function check(label: string, items: { id: string; starter: Exercise; solv
     );
     const problems: string[] = [];
     for (const item of items) {
+      signal?.throwIfAborted();
       try {
         const start = await verdicts(manager, item.starter, item.starter.project);
         if (start.every((entry) => entry.passed))
@@ -96,6 +106,7 @@ async function check(label: string, items: { id: string; starter: Exercise; solv
       } catch (error) {
         problems.push(`${item.id}: the starter does not run: ${said(error)}`);
       }
+      signal?.throwIfAborted();
       try {
         const solved = await verdicts(manager, item.solved, item.solved.project);
         if (!solved.every((entry) => entry.passed))
@@ -104,31 +115,49 @@ async function check(label: string, items: { id: string; starter: Exercise; solv
         problems.push(`${item.id}: the solution does not run: ${said(error)}`);
       }
     }
+    signal?.throwIfAborted();
     assert.deepEqual(problems, []);
   } finally {
-    await manager.close();
+    signal?.removeEventListener('abort', abort);
+    await close();
     await rm(directory, { recursive: true, force: true, maxRetries: 10 }).catch(() => {});
   }
 }
 
-test(
-  'every authored lesson in SystemVerilog rejects its starter and accepts its worked answer',
-  { timeout: 1_800_000 },
-  async () => {
-    const items = practicePages.flatMap(({ page }) => {
-      // The guided course has no page of review; its lessons are checked below.
-      const answer = pages.find(({ page: own }) => own.id === `${lessonId(page.id)}-review`);
-      if (!answer) return [];
-      const code = answer.page.blocks.find((block) => block.kind === 'code');
-      assert.ok(code && code.kind === 'code', `${page.id}: the review shows the answer`);
-      const exercise = practiceOf({ page });
-      assert.match(exercise.project.files[0].name, /\.sv$/, `${page.id}: a file .sv`);
-      return [{ id: page.id, starter: exercise, solved: withSource(exercise, code.code) }];
-    });
-    assert.ok(items.length >= 90, `practices with a worked answer: ${items.length}`);
-    await check('systemverilog', items);
-  },
-);
+const authored = practicePages.flatMap(({ page }) => {
+  // The guided course has no page of review; its lessons are checked below.
+  const review = pages.find(({ page: own }) => own.id === `${lessonId(page.id)}-review`);
+  return review ? [{ page, review: review.page }] : [];
+});
+
+test('authored SystemVerilog practices include at least 90 worked answers', () => {
+  assert.ok(authored.length >= 90, `practices with a worked answer: ${authored.length}`);
+});
+
+// Top-level tests in this file run sequentially. Keep the batches balanced in book order.
+const batchCount = Math.ceil(authored.length / 12);
+for (let index = 0; index < batchCount; index++) {
+  const start = Math.floor((index * authored.length) / batchCount);
+  const end = Math.floor(((index + 1) * authored.length) / batchCount);
+  const batch = authored.slice(start, end);
+  const number = String(index + 1).padStart(2, '0');
+  const first = batch[0].page.id;
+  const last = batch[batch.length - 1].page.id;
+  test(
+    `authored SystemVerilog practices batch ${number} (${first} to ${last})`,
+    { timeout: 600_000 },
+    async ({ signal }) => {
+      const items = batch.map(({ page, review }) => {
+        const code = review.blocks.find((block) => block.kind === 'code');
+        assert.ok(code && code.kind === 'code', `${page.id}: the review shows the answer`);
+        const exercise = practiceOf({ page });
+        assert.match(exercise.project.files[0].name, /\.sv$/, `${page.id}: a file .sv`);
+        return { id: page.id, starter: exercise, solved: withSource(exercise, code.code) };
+      });
+      await check(`systemverilog-${number}`, items, signal);
+    },
+  );
+}
 
 test(
   'every lesson of the guided course in SystemVerilog rejects its starter and accepts a reference answer',

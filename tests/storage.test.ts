@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DATABASES, localStore, sessionStore, STORAGE_KEYS } from '../src/lib/storage';
-import { uploadCourse } from '../src/lib/server-sync';
+import { currentCourseBackup, restoreCourse, uploadCourse } from '../src/lib/server-sync';
 
 class MemoryStorage {
   entries = new Map<string, string>();
@@ -49,7 +49,7 @@ test('the registry keeps the key names and versions of data already stored in br
   );
   assert.equal(STORAGE_KEYS.labLayout('abc'), 'yosis.lab.v1.abc');
   assert.deepEqual(DATABASES, {
-    projects: { name: 'yosis.projects.v2', version: 2 },
+    projects: { name: 'yosis.projects.v2', version: 4 },
     debuggerBackups: { name: 'yosis.debugger-backups', version: 1 },
     learnProgress: { name: 'yosis.learn-progress', version: 1 },
   });
@@ -71,6 +71,34 @@ test('values round-trip through the chosen storage area only', (context) => {
   assert.equal(sessionStore.getItem('s'), 'text');
   localStore.removeItem('k');
   assert.equal(local.getItem('k'), null);
+});
+
+test('course restore aborts before writing on read failure and rolls back only completed writes', (context) => {
+  const store = new MemoryStorage();
+  context.after(install('localStorage', store));
+  const incoming = currentCourseBackup();
+  const { learningCourse, learningDrafts } = STORAGE_KEYS;
+  const original = new Map([
+    [learningCourse, 'prior course'],
+    [learningDrafts, 'prior drafts'],
+  ]);
+  store.entries = new Map(original);
+  const put = context.mock.method(store, 'setItem', (key: string, value: string) => {
+    if (key === learningCourse) throw new Error('quota');
+    store.entries.set(key, value);
+  });
+  for (const blocked of [learningDrafts, learningCourse]) {
+    const read = context.mock.method(store, 'getItem', (key: string) => {
+      if (key === blocked) throw new Error('denied');
+      return store.entries.get(key) ?? null;
+    });
+    assert.throws(() => restoreCourse(incoming), /denied/);
+    assert.equal(put.mock.callCount(), 0);
+    assert.deepEqual(store.entries, original);
+    read.mock.restore();
+  }
+  assert.throws(() => restoreCourse(incoming), /quota/);
+  assert.deepEqual(store.entries, original);
 });
 
 test('a course backup sends no PUT if either localStorage read fails', async (context) => {

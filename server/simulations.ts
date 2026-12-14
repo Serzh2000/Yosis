@@ -6,7 +6,6 @@ import type { Project, SimulationConfig, SimulationResult, YosysPort } from '../
 import type { YosysRequest, YosysWorkerMessage } from '../shared/worker-protocol';
 import { generateTestbench, TESTBENCH_TOP } from './simulation-testbench';
 import { parseDiagnostics, projectHash } from './validation';
-import { TERMINAL } from './job-constants';
 import { JobManager, type JobRecord } from './job-manager';
 import { captureTool, stopProcess } from './process-limits';
 import { workspace } from './paths';
@@ -92,13 +91,16 @@ export class SimulationManager extends JobManager<SimulationResult, SimulationRe
         config,
         engine: 'Icarus Verilog',
       };
-      return await this.enqueue({
-        result,
-        project,
-        directory,
-        persistence: Promise.resolve(),
-        aborted: false,
-      });
+      return await this.enqueue(
+        {
+          result,
+          project,
+          directory,
+          persistence: Promise.resolve(),
+          aborted: false,
+        },
+        release,
+      );
     } finally {
       release();
     }
@@ -114,9 +116,16 @@ export class SimulationManager extends JobManager<SimulationResult, SimulationRe
     result.stage = result.error;
     delete result.failureKind;
   }
+  protected readonly incompleteStage =
+    'Сохранённая диаграмма повреждена или отсутствует. Запустите симуляцию заново.';
+  protected requiredArtifacts() {
+    return [{ name: 'wave.vcd', min: '$enddefinitions'.length, max: MAX_VCD }];
+  }
   protected async attachStored(result: SimulationResult, directory: string) {
-    if (result.status === 'success')
-      result.vcd = await readFile(path.join(directory, 'wave.vcd'), 'utf8');
+    if (result.status !== 'success') return;
+    const vcd = await readFile(path.join(directory, 'wave.vcd'), 'utf8');
+    if (!vcd.includes('$enddefinitions')) return this.incomplete(result);
+    result.vcd = vcd;
   }
   protected async cancelRecord(record: SimulationRecord) {
     await this.finish(record, 'cancelled', 'Симуляция отменена');
@@ -130,29 +139,21 @@ export class SimulationManager extends JobManager<SimulationResult, SimulationRe
     );
   }
   protected stop(record: SimulationRecord) {
+    record.aborted = true;
     // Icarus launches ivl/ivlpp children; the whole tree is terminated.
     return stopProcess(record.child);
   }
-  protected acceptsLog(record: SimulationRecord) {
-    return !record.aborted;
-  }
-  protected finalize(record: SimulationRecord) {
-    const { result } = record;
-    record.aborted = true;
+  protected finalize(_record: SimulationRecord, result: SimulationResult) {
     result.diagnostics = parseDiagnostics(result.logs);
     if (result.status === 'error' && !result.diagnostics.some((item) => item.severity === 'error'))
       result.diagnostics.push({ severity: 'error', message: result.error ?? result.stage });
   }
 
   protected start(record: SimulationRecord) {
-    if (TERMINAL.has(record.result.status)) {
-      this.scheduler.complete(record);
-      return;
-    }
     record.result.status = 'running';
     record.result.startedAt = new Date().toISOString();
     void this.perform(record).catch((error) => {
-      if (!TERMINAL.has(record.result.status)) {
+      if (!this.isFinishing(record)) {
         if (error instanceof CompileError || error instanceof RequestError)
           record.result.failureKind = 'compile';
         void this.finish(

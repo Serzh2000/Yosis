@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 import type { Project } from '../../shared/types';
 import {
   deleteProject,
@@ -12,14 +20,19 @@ import {
   renameProject,
   saveProject,
   selectSavedProject,
+  subscribeProjectLibrary,
+  validateProject,
 } from '../lib/projects';
 import type { ProjectSummary } from '../lib/projects';
+import { flushProjectBench, getProjectBenchSession } from '../lib/project-bench';
 import { starterProject } from '../lib/starter-project';
 import { t } from '../../shared/i18n';
 
 export function useProjectStore(initialId?: string) {
   const initialProjectId = useRef(initialId).current;
-  const [project, setProject] = useState<Project>(() => identifyProject(starterProject(), true));
+  const [project, setProjectState] = useState<Project>(() =>
+    identifyProject(starterProject(), true),
+  );
   const [savedProjects, setSavedProjects] = useState<ProjectSummary[]>([]);
   const [ready, setReady] = useState(false);
   const [restored, setRestored] = useState(false);
@@ -28,9 +41,16 @@ export function useProjectStore(initialId?: string) {
   const projectRef = useRef(project);
   const writeQueue = useRef(Promise.resolve());
   const saved = useRef<Project | null>(null);
+  const untouched = useRef(project);
+  const libraryRequest = useRef(0);
   const pendingWrites = useRef(0);
   const offlineProject = useRef<string | undefined>(undefined);
-  projectRef.current = project;
+  const offlineBench = useRef<string | undefined>(undefined);
+  const setProject = useCallback<Dispatch<SetStateAction<Project>>>((update) => {
+    const next = typeof update === 'function' ? update(projectRef.current) : update;
+    projectRef.current = next;
+    setProjectState(next);
+  }, []);
   // The same snapshot is used by synthesis, missions and physical build freshness.
   const projectSnapshot = useMemo(() => getProjectSnapshot(project), [project]);
   const initialSnapshot = useRef(projectSnapshot).current;
@@ -50,14 +70,16 @@ export function useProjectStore(initialId?: string) {
           listProjects(),
         ]);
         if (disposed) return;
-        if (getProjectSnapshot(projectRef.current) === initialSnapshot) {
+        const active = projectRef.current;
+        const benchDraft = active.id && getProjectBenchSession(active.id)?.draftLayout();
+        if (getProjectSnapshot(active) === initialSnapshot && !benchDraft) {
           saved.current = getProjectRevision(current) === undefined ? null : current;
-          projectRef.current = current;
+          untouched.current = current;
           setProject(current);
         } else {
           // Keep the recovered selection current while saving offline edits.
-          if (getProjectRevision(current) !== undefined)
-            offlineProject.current = projectRef.current.id;
+          if (getProjectRevision(current) !== undefined) offlineProject.current = active.id;
+          if (benchDraft) offlineBench.current = active.id;
         }
         setSavedProjects(library);
         setStorageError(missing?.message ?? '');
@@ -79,13 +101,28 @@ export function useProjectStore(initialId?: string) {
       disposed = true;
       clearTimeout(retry);
     };
-  }, [initialProjectId, initialSnapshot]);
+  }, [initialProjectId, initialSnapshot, setProject]);
+
+  const refreshProjects = useCallback(async () => {
+    const request = ++libraryRequest.current;
+    const library = await listProjects();
+    if (request === libraryRequest.current) setSavedProjects(library);
+  }, []);
+
+  useEffect(() => {
+    if (!restored) return;
+    const refresh = () => void refreshProjects().catch(() => {});
+    const unsubscribe = subscribeProjectLibrary(refresh);
+    refresh();
+    return unsubscribe;
+  }, [refreshProjects, restored]);
 
   const flushSave = useCallback(
     (value = projectRef.current): Promise<Project> => {
       if (!restored) return Promise.reject(new Error(t('Не удалось открыть сохранённые проекты.')));
       pendingWrites.current++;
       const write = writeQueue.current.then(async () => {
+        if (projectRef.current.id !== value.id) return value;
         const base = saved.current?.id === value.id ? saved.current : null;
         if (base && getProjectSnapshot(base) === getProjectSnapshot(value)) return base;
         if (projectRef.current === value) setSaveState('saving');
@@ -95,17 +132,11 @@ export function useProjectStore(initialId?: string) {
           (base && getProjectRevision(base)) ?? null,
         );
         saved.current = result;
-        setSavedProjects((previous) => [
-          {
-            id: result.id!,
-            name: result.name,
-            top: result.top,
-            fileCount: result.files.length,
-            updatedAt: Date.now(),
-            revision: getProjectRevision(result)!,
-          },
-          ...previous.filter((item) => item.id !== result.id),
-        ]);
+        if (offlineBench.current && offlineBench.current === result.id) {
+          offlineBench.current = undefined;
+          void flushProjectBench(result.id).catch(() => {});
+        }
+        void refreshProjects().catch(() => {});
         return result;
       });
       writeQueue.current = write.then(
@@ -131,7 +162,7 @@ export function useProjectStore(initialId?: string) {
           throw cause;
         });
     },
-    [restored],
+    [refreshProjects, restored],
   );
 
   useEffect(() => {
@@ -167,49 +198,91 @@ export function useProjectStore(initialId?: string) {
     };
   }, [restored, flushSave]);
 
-  const selectProject = useCallback((next: Project) => {
-    offlineProject.current = undefined;
-    const revision = getProjectRevision(next);
-    saved.current = revision === undefined ? null : next;
-    projectRef.current = next;
-    setProject(next);
-    setSaveState(revision === undefined ? 'saving' : 'saved');
-    setStorageError('');
-    if (revision !== undefined && next.id) {
-      const id = next.id;
-      const select = writeQueue.current.then(() => selectSavedProject(id));
-      writeQueue.current = select.catch(() => {});
-      void select.catch((cause: unknown) => {
-        setSaveState('error');
-        setStorageError(cause instanceof Error ? cause.message : t('Не удалось сохранить проект.'));
-      });
-    }
-  }, []);
-  const remove = useCallback(async (id: string, revision: string) => {
-    await writeQueue.current;
-    try {
-      await deleteProject(id, revision);
-    } catch (cause) {
-      await listProjects().then(setSavedProjects, () => {});
-      throw cause;
-    }
-    setSavedProjects((previous) => previous.filter((item) => item.id !== id));
-  }, []);
-  const duplicate = useCallback(async (id: string, name: string) => {
-    await writeQueue.current;
-    const copy = await duplicateProject(id, name);
-    setSavedProjects(await listProjects());
-    return copy;
-  }, []);
-  const rename = useCallback(async (id: string, name: string) => {
-    await writeQueue.current;
-    await renameProject(id, name);
-    setSavedProjects(await listProjects());
-  }, []);
+  useEffect(() => {
+    const hasUnsavedSource = () =>
+      getProjectSnapshot(projectRef.current) !==
+      getProjectSnapshot(saved.current ?? untouched.current);
+    if (!ready || !hasUnsavedSource()) return;
+    const warnIfUnsaved = (event: BeforeUnloadEvent) => {
+      if (!hasUnsavedSource()) return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warnIfUnsaved);
+    return () => window.removeEventListener('beforeunload', warnIfUnsaved);
+  }, [project, ready, saveState]);
+
+  const saveCopy = useCallback(
+    async (next: Project) => {
+      const copy = await saveProject(next, false);
+      void refreshProjects().catch(() => {});
+      return copy;
+    },
+    [refreshProjects],
+  );
+  const selectProject = useCallback(
+    (next: Project) => {
+      offlineProject.current = undefined;
+      const revision = getProjectRevision(next);
+      saved.current = revision === undefined ? null : next;
+      setProject(next);
+      setSaveState(revision === undefined ? 'saving' : 'saved');
+      setStorageError('');
+      if (revision !== undefined && next.id) {
+        const id = next.id;
+        const select = writeQueue.current.then(() => selectSavedProject(id));
+        writeQueue.current = select.catch(() => {});
+        void select.catch((cause: unknown) => {
+          if (projectRef.current.id !== id) return;
+          setSaveState('error');
+          setStorageError(
+            cause instanceof Error ? cause.message : t('Не удалось сохранить проект.'),
+          );
+        });
+      }
+    },
+    [setProject],
+  );
+  const remove = useCallback(
+    async ({ id, revision, benchRevision }: ProjectSummary) => {
+      await writeQueue.current;
+      try {
+        await deleteProject(id, revision, benchRevision);
+      } finally {
+        await refreshProjects().catch(() => {});
+      }
+    },
+    [refreshProjects],
+  );
+  const duplicate = useCallback(
+    async (id: string, name: string) => {
+      await writeQueue.current;
+      const copy = await duplicateProject(id, name);
+      void refreshProjects().catch(() => {});
+      return copy;
+    },
+    [refreshProjects],
+  );
+  const rename = useCallback(
+    async (id: string, name: string) => {
+      const active = projectRef.current;
+      if (active.id === id) {
+        const renamed = await flushSave(validateProject({ ...active, name }));
+        if (projectRef.current.id === id)
+          setProject((latest) => (latest === active ? renamed : { ...latest, name: renamed.name }));
+        return;
+      }
+      await writeQueue.current;
+      await renameProject(id, name);
+      await refreshProjects().catch(() => {});
+    },
+    [flushSave, refreshProjects, setProject],
+  );
   return {
     project,
     setProject,
     selectProject,
+    saveCopy,
     projectRef,
     projectSnapshot,
     savedProjects,

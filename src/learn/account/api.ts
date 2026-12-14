@@ -124,7 +124,8 @@ export interface CreatedStudent {
 }
 
 export const api = {
-  me: () => request<{ user: PublicUser | null }>('GET', '/api/auth/me'),
+  // This read discovers the cookie's current owner, even if this tab last showed another user.
+  me: () => request<{ user: PublicUser | null }>('GET', '/api/auth/me', undefined, { userId: '' }),
   login: (login: string, password: string) =>
     request<{ user: PublicUser }>('POST', '/api/auth/login', { login, password }),
   register: (login: string, displayName: string, password: string) =>

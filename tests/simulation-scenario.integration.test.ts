@@ -130,6 +130,146 @@ async function finish(manager: SimulationManager, result: SimulationResult) {
   return result;
 }
 
+test('simulation accepts full-width binary, hex and decimal values but rejects overflow', () => {
+  for (const width of [1024, 2048, 4096]) {
+    const maximum = (1n << BigInt(width)) - 1n;
+    const bits = Array.from({ length: width }, (_, i) => i + 2);
+    const wide = { a: { ...ports.a, bits }, y: { ...ports.y, bits } };
+    for (const value of [
+      maximum.toString(),
+      '0x' + maximum.toString(16),
+      '0b' + maximum.toString(2),
+    ]) {
+      const config = validateSimulationConfig({
+        ...base,
+        inputs: { a: value },
+        timedStimuli: [{ timeNs: 1, inputs: { a: value } }],
+        expectations: [{ timeNs: 2, signal: 'y', value }],
+      });
+      assert.doesNotThrow(() => generateTestbench('top', wide, config));
+      assert.throws(() =>
+        generateTestbench('top', wide, { ...config, inputs: { a: (maximum + 1n).toString() } }),
+      );
+    }
+  }
+  assert.throws(() =>
+    validateSimulationConfig({ ...base, inputs: { a: '0b' + '1'.repeat(4097) } }),
+  );
+});
+
+test('Icarus samples settled signals at T+1ps including coincident edges and nonblocking assignments', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'yosis-vcd-check-'));
+  const manager = new SimulationManager(root);
+  t.after(async () => {
+    await manager.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  const project: Project = {
+    name: 'checks',
+    board: 'tangnano20k',
+    top: 'top',
+    files: [
+      {
+        name: 'top.v',
+        content:
+          'module top(input clk,rst,a,output y,output reg q); assign y=a; always @(posedge clk) if(rst) q<=0; else q<=a; endmodule',
+      },
+    ],
+  };
+  const times = [
+    0, 4.999, 5, 5.001, 9.999, 10, 10.001, 10.002, 14.999, 15, 15.001, 19.999, 20, 20.001, 20.002,
+    24.999, 25, 25.001, 39.999, 40,
+  ];
+  for (const stimulus of [
+    {
+      stimuli: [
+        { cycle: 1, inputs: { a: '1' } },
+        { cycle: 2, inputs: { a: '0' } },
+      ],
+    },
+    {
+      timedStimuli: [
+        { timeNs: 10, inputs: { a: '1' } },
+        { timeNs: 20, inputs: { a: '0' } },
+      ],
+    },
+  ]) {
+    const config = validateSimulationConfig({
+      ...base,
+      clock: 'clk',
+      reset: 'rst',
+      resetCycles: 1,
+      cycles: 4,
+      inputs: { a: '0' },
+      ...stimulus,
+      expectations: times.flatMap((timeNs) =>
+        ['clk', 'rst', 'a', 'y', 'q'].map((signal) => ({ timeNs, signal, value: '0' })),
+      ),
+    });
+    const result = await finish(manager, await manager.create(project, config));
+    const trace = parseVcd(result.vcd!);
+    assert.equal(result.checks?.length, 100);
+    for (const check of result.checks!) {
+      const signal = trace.signals.find((s) => s.name === check.signal && s.scope.at(-1) === 'dut');
+      assert.ok(signal);
+      const fs = (simulationTimePs(check.timeNs) + 1) * 1000;
+      const expected = signal.changes
+        .filter((c) => c.time * trace.timescaleFs <= fs)
+        .at(-1)
+        ?.value.toLowerCase();
+      assert.equal(check.actual, expected, check.signal + ' @ ' + check.timeNs);
+      assert.equal(check.passed, expected === '0');
+    }
+  }
+});
+
+test('flattened SystemVerilog child registers keep their initial values through port aliases', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'yosis-initial-alias-'));
+  const manager = new SimulationManager(root);
+  t.after(async () => {
+    await manager.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  const project: Project = {
+    name: 'power-on',
+    top: 'top',
+    board: 'tangnano20k',
+    // The export must not overwrite a source directory named design.v.
+    files: [
+      {
+        name: 'design.v/top.sv',
+        content: `
+module child(input logic clk, output logic direct = 1'b1, output logic indirect);
+  logic temp = 1'b1;
+  always_ff @(posedge clk) begin
+    direct <= ~direct;
+    temp <= ~temp;
+  end
+  assign indirect = temp;
+endmodule
+module top(input logic clk, output logic a, b);
+  child u(clk, a, b);
+endmodule`,
+      },
+    ],
+  };
+  const config = validateSimulationConfig({
+    ...base,
+    clock: 'clk',
+    cycles: 2,
+    inputs: {},
+    expectations: [0, 5, 15].flatMap((timeNs) =>
+      ['a', 'b'].map((signal) => ({ timeNs, signal, value: timeNs === 5 ? '0' : '1' })),
+    ),
+  });
+  const result = await finish(manager, await manager.create(project, config));
+  assert.deepEqual(
+    result.checks?.map((c) => c.actual),
+    ['1', '1', '0', '0', '1', '1'],
+  );
+  assert.ok(result.checks!.every((c) => c.passed));
+});
+
 test('real Icarus applies sparse events at fractional ns, settles checks and persists mismatch evidence', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'yosis-timed-'));
   const manager = new SimulationManager(root);

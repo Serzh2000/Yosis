@@ -14,12 +14,17 @@ export interface WaveSegment {
 
 const TRANSITION_LIMIT = 2000;
 
-function upperBound(changes: VcdSignal['changes'], time: number): number {
+function changeBound(
+  changes: VcdSignal['changes'],
+  time: number,
+  boundary: 'before' | 'through',
+): number {
   let low = 0;
   let high = changes.length;
   while (low < high) {
     const middle = (low + high) >>> 1;
-    if (changes[middle].time <= time) low = middle + 1;
+    const changeTime = changes[middle].time;
+    if (changeTime < time || (changeTime === time && boundary === 'through')) low = middle + 1;
     else high = middle;
   }
   return low;
@@ -27,7 +32,7 @@ function upperBound(changes: VcdSignal['changes'], time: number): number {
 
 /** The final assignment at a timestamp is the value visible at that timestamp. */
 export function valueAt(signal: VcdSignal, time: number): string {
-  const index = upperBound(signal.changes, time) - 1;
+  const index = changeBound(signal.changes, time, 'through') - 1;
   return index >= 0 ? signal.changes[index].value : 'x'.repeat(signal.width);
 }
 
@@ -37,8 +42,9 @@ export function visibleSegments(
   limit = TRANSITION_LIMIT,
 ): { segments: WaveSegment[]; truncated: boolean } {
   if (window.end <= window.start) return { segments: [], truncated: false };
-  const begin = upperBound(signal.changes, window.start);
-  const finish = upperBound(signal.changes, window.end);
+  const begin = changeBound(signal.changes, window.start, 'through');
+  // A transition at the right edge has no visible duration inside the window.
+  const finish = changeBound(signal.changes, window.end, 'before');
   if (finish - begin > limit) return { segments: [], truncated: true };
   const segments: WaveSegment[] = [];
   let position = window.start;
@@ -62,7 +68,9 @@ export function exceedsTransitionLimit(
 ): boolean {
   return (
     window.end > window.start &&
-    upperBound(signal.changes, window.end) - upperBound(signal.changes, window.start) > limit
+    changeBound(signal.changes, window.end, 'before') -
+      changeBound(signal.changes, window.start, 'through') >
+      limit
   );
 }
 

@@ -114,6 +114,7 @@ export function LogicWorkspace({
                   onSelectCell={selection.onSelectCell}
                   onSourceNavigate={links.navigateSource}
                   canNavigateSource={links.canNavigateSource}
+                  sourceFiles={project.files}
                   highlightedSource={highlightedSource}
                   highlightedBits={
                     !stale && view === 'rtl' && highlightedSignal?.module === moduleName
@@ -188,7 +189,7 @@ export function LogicWorkspace({
                 <LutInspector
                   cell={currentCell}
                   cellName={selectedCell}
-                  netnames={netlist?.modules[moduleName]?.netnames}
+                  module={netlist?.modules[moduleName]}
                   onSourceNavigate={links.navigateSource}
                   canNavigateSource={links.canNavigateSource}
                 />

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Project, YosysNetlist } from '../shared/types';
+import { quickSuggestions } from '../src/lib/pin-hints';
 import {
   applyCstPinEdit,
   applyPinEdit,
@@ -136,6 +137,53 @@ test('saved single-bit assignments match the source and synthesized names', () =
   assert.deepEqual(sourceSignals, plannerSignals(singleBitProject, singleBitRtl));
   assert.deepEqual(plannerIssues(singleBitProject, sourceSignals), []);
 });
+
+test('scalar aliases share electrical attributes, occupancy and clock assignments', () => {
+  const original: Project = {
+    ...project,
+    files: [
+      { name: 'top.v', content: 'module top(input clk, output led); endmodule' },
+      {
+        name: 'pins.cst',
+        content: [
+          'IO_LOC "led[0]" 16;',
+          'IO_PORT "led" IO_TYPE=LVCMOS18 DRIVE=4;',
+          'CLOCK_LOC "clk[0]" BUFG;',
+          '',
+        ].join('\r\n'),
+      },
+    ],
+  };
+  const ports = plannerSourceSignals(original)!;
+  const edit = { signal: 'led', pin: 18, file: 'pins.cst', pull: 'UP' as const };
+  const declarations = readCst(original);
+  assert.equal(readPinProperties(declarations, 'led[0]', ports[1]).IO_TYPE, 'LVCMOS18');
+  assert.ok(!quickSuggestions(ports, declarations).some(({ signal }) => signal === 'led'));
+  assert.throws(() => applyPinEdit(original, ports, edit), /LVCMOS33/);
+
+  const standard = {
+    ...original,
+    files: original.files.map((file) => ({
+      ...file,
+      content: file.content.replace('LVCMOS18', 'LVCMOS33'),
+    })),
+  };
+  const renamed = applyPinEdit(standard, ports, edit);
+  const clocked = applyPinEdit(renamed, ports, { ...edit, signal: 'clk', pin: 4 });
+  const commands = readCst(clocked);
+  assert.equal(commands.filter(({ kind }) => kind === 'CLOCK_LOC').length, 1);
+  assert.equal(
+    commands.filter(({ kind, signal }) => kind === 'IO_LOC' && signal === 'led[0]').length,
+    0,
+  );
+  assert.deepEqual(readPinProperties(commands, 'led'), {
+    IO_TYPE: 'LVCMOS33',
+    DRIVE: '4',
+    PULL_MODE: 'UP',
+  });
+  assert.doesNotMatch(clocked.files[1].content, /(?<!\r)\n/);
+});
+
 test('pin changes preserve other files, comments and unrelated electrical properties', () => {
   const next = applyPinEdit(project, signals, {
     signal: 'leds[1]',

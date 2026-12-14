@@ -1,5 +1,5 @@
 import { t } from '../lib/i18n';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { Project } from '../../shared/types';
 import type { LessonVerdict } from '../lib/lessons';
 import { checkExercise, failureDetail, type ExerciseChecks } from './check';
@@ -35,7 +35,7 @@ export function useExerciseRun(onResult: (result: RunResult | null) => void) {
     setError('');
     report.current(null);
   }, []);
-  useEffect(() => () => abort.current?.abort(), []);
+  useLayoutEffect(() => () => abort.current?.abort(), []);
 
   const check = useCallback(async (project: Project, exercise: ExerciseChecks, code: string) => {
     const mine = ++run.current;

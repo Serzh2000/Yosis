@@ -4,13 +4,14 @@ import {
   blocks,
   circuitPins,
   fail,
+  nextNodeId,
   nextWireId,
   parseCircuit,
   type CircuitDocument,
   type CircuitNode,
-  type CircuitWire,
   type Params,
 } from './schematic';
+import { MAX_VERILOG_IDENTIFIER_LENGTH } from './verilog-identifiers';
 import { t } from './i18n';
 import { tn } from './circuit-util';
 
@@ -199,7 +200,7 @@ export function pasteSelection(
   } catch {
     return fail(t('в буфере обмена нет схемы.'));
   }
-  if (clip.format !== CLIPBOARD_FORMAT || clip.version !== 2)
+  if (clip?.format !== CLIPBOARD_FORMAT || clip.version !== 2)
     return fail(t('в буфере обмена нет схемы Logra.'));
   // Проверяем фрагмент теми же правилами, что и документ.
   const parsed = parseCircuit(
@@ -209,43 +210,54 @@ export function pasteSelection(
     return fail(tn(t('достигнут предел {MAX_NODES} элементов.'), { MAX_NODES }));
   if (doc.wires.length + parsed.wires.length > MAX_WIRES)
     return fail(t('достигнут предел соединений.'));
-  const idMap = new Map<string, string>(),
-    used = new Set(doc.nodes.map((node) => node.id)),
-    names = new Set(doc.nodes.map((node) => node.name));
-  let counter = Math.max(0, ...doc.nodes.map((node) => Number(node.id.slice(1))));
-  const delta = limitedTranslation(parsed.nodes, dx, dy);
-  const nodes: CircuitNode[] = parsed.nodes.map((node) => {
-    do counter++;
-    while (used.has(`n${counter}`));
-    const id = `n${counter}`;
-    used.add(id);
-    idMap.set(node.id, id);
+  const names = new Set(doc.nodes.map((node) => node.name));
+  const originalNames = new Set(parsed.nodes.map((node) => node.name));
+  const copiedNames = new Map<string, string>();
+  const tagNames = new Map<string, string>();
+  for (const node of parsed.nodes) {
+    if (node.kind === 'tag_in') continue;
     let name = node.name;
-    if (node.kind !== 'tag_in' && names.has(name)) {
-      const stem = name.replace(/_copy\d*$/, '');
-      let index = 1;
-      while (names.has(`${stem}_copy${index}`)) index++;
-      name = `${stem}_copy${index}`;
+    if (names.has(name)) {
+      const stem = name.replace(/_copy\d*$/, '') || name;
+      for (let index = 1; ; index++) {
+        const suffix = `_copy${index}`;
+        name = stem.slice(0, MAX_VERILOG_IDENTIFIER_LENGTH - suffix.length) + suffix;
+        if (!names.has(name) && !originalNames.has(name)) break;
+      }
     }
     names.add(name);
-    return {
+    copiedNames.set(node.id, name);
+    if (node.kind === 'tag_out') tagNames.set(node.name, name);
+  }
+
+  const idMap = new Map<string, string>(),
+    nodes = [...doc.nodes],
+    ids: string[] = [];
+  const delta = limitedTranslation(parsed.nodes, dx, dy);
+  for (const node of parsed.nodes) {
+    const id = nextNodeId(nodes);
+    ids.push(id);
+    idMap.set(node.id, id);
+    const name =
+      (node.kind === 'tag_in' ? tagNames.get(node.name) : copiedNames.get(node.id)) ?? node.name;
+    nodes.push({
       ...node,
       id,
       name,
       x: node.x + delta.x,
       y: node.y + delta.y,
-    };
-  });
-  let next: CircuitDocument = { ...doc, nodes: [...doc.nodes, ...nodes] };
-  const wires: CircuitWire[] = [];
-  for (const wire of parsed.wires) {
-    const id = nextWireId({ ...next, wires: [...next.wires, ...wires] });
-    wires.push({
-      id,
-      from: { node: idMap.get(wire.from.node)!, pin: wire.from.pin },
-      to: { node: idMap.get(wire.to.node)!, pin: wire.to.pin },
     });
   }
-  next = { ...next, wires: [...next.wires, ...wires] };
-  return { doc: next, ids: nodes.map((node) => node.id) };
+  const next = { ...doc, nodes, wires: [...doc.wires] };
+  for (const wire of parsed.wires) {
+    const from = idMap.get(wire.from.node),
+      to = idMap.get(wire.to.node);
+    if (!from || !to) return fail(t('в буфере обмена нет схемы Logra.'));
+    next.wires.push({
+      id: nextWireId(next),
+      from: { node: from, pin: wire.from.pin },
+      to: { node: to, pin: wire.to.pin },
+    });
+  }
+  return { doc: next, ids };
 }

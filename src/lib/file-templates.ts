@@ -2,6 +2,14 @@ import { emptyCircuit } from '../../shared/schematic';
 import { isConstraintsFile, type BoardId } from '../../shared/boards';
 import type { WorkTab } from './studio-tabs';
 
+export function isMemoryFile(name: string): boolean {
+  return /\.(hex|mem)$/.test(name);
+}
+
+export function isCodeFile(name: string): boolean {
+  return /\.(v|sv|vh|svh)$/.test(name) || isMemoryFile(name);
+}
+
 /** Вкладка, в которой открывается файл: выводы, конструктор схем или код. */
 export function workTabForFile(name: string, board: BoardId = 'tangnano20k'): WorkTab {
   return isConstraintsFile(name, board)
@@ -22,6 +30,7 @@ export function moduleNameForFile(name: string): string {
 
 /** Содержимое нового файла по расширению. */
 export function newFileContent(name: string): string {
+  if (isMemoryFile(name)) return '';
   if (name.endsWith('.ysch')) return JSON.stringify(emptyCircuit(), null, 2);
   if (name.endsWith('.cst'))
     return '// IO_LOC "port_name" номер_вывода_FPGA;\n// IO_PORT "port_name" IO_TYPE=LVCMOS33;\n';

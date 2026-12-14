@@ -1493,7 +1493,8 @@ export class Stage {
   private syncSelection() {
     const input = this.input;
     if (!input) return;
-    for (const [id, { model }] of this.wires) model.setSelected(id === input.selected);
+    for (const [id, { model }] of this.wires)
+      model.setSelected(id === input.selected, input.solution.conflictedWires?.has(id));
     // Jumpers that end on the selected part turn see-through, so its face and pins stay in view.
     const mine = `${input.selected}:`;
     for (const wire of input.project.wires) {
@@ -2814,8 +2815,9 @@ export class Stage {
     const value = input.solution.values.get(terminal),
       screen = this.project(spot),
       part = input.project.parts.find((item) => terminal.startsWith(`${item.id}:`)),
-      state =
-        value?.voltage == null
+      state = value?.conflict
+        ? t('конфликт уровней')
+        : value?.voltage == null
           ? t('не подключено')
           : `${t('{n} В', { n: value.voltage.toFixed(2) })}${value.level === null ? '' : value.level ? ' · HIGH' : ' · LOW'}`;
     // A hole of the breadboard in the strip of a pin of the docked board is that pin.

@@ -65,7 +65,7 @@ export function CircuitPalette({
         <input
           type="search"
           aria-label={t('Поиск элемента')}
-          placeholder={t('Найти: счётчик, И, кнопка…')}
+          placeholder={t('Найти элемент')}
           value={query}
           onChange={(event) => {
             setHover(null);

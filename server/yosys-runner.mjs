@@ -10,7 +10,7 @@ import {
   usesSystemVerilog,
 } from './verilog-compat.mjs';
 import { slangThreads } from './slang-threads.mjs';
-import { createWorkerChannel, loadYosys } from './worker-ipc.mjs';
+import { createWorkerChannel, isYosysDiagnostic, loadYosys } from './worker-ipc.mjs';
 
 /**
  * @typedef {import('../shared/worker-protocol').YosysRequest} YosysRequest
@@ -126,6 +126,7 @@ const LAB_OPS = {
 };
 // A tri-state buffer on a top-level pad: Y = E ? A : whatever the outside world drives.
 const LAB_TRI = 11;
+class LabDiagnostic extends Error {}
 function labDesign(/** @type {YosysNetlist} */ netlist, /** @type {string} */ top) {
   const module = netlist.modules?.[top];
   if (!module) throw new Error(`Модуль ${top} не найден после подготовки.`);
@@ -164,26 +165,28 @@ function labDesign(/** @type {YosysNetlist} */ netlist, /** @type {string} */ to
     } else if (cell.type in LAB_OPS)
       gates.push(LAB_OPS[cell.type], pin('A'), pin('B'), pin('S'), pin('Y'));
     else if (/DLATCH|\$_SR_|\$dlatch/.test(cell.type))
-      throw new Error(
+      throw new LabDiagnostic(
         'В схеме есть защёлка (latch). Лаборатория работает только с регистрами по фронту: допишите else или значение по умолчанию в always.',
       );
     else if (cell.type === '$_TBUF_') {
       const pad = pin('Y');
       if (!padBits.has(pad))
-        throw new Error(
+        throw new LabDiagnostic(
           'Третье состояние (z) в лаборатории работает только на выводах верхнего модуля (inout). Внутренние шины с z замените мультиплексором.',
         );
       gates.push(LAB_TRI, pin('A'), pin('E'), 0, pad);
     } else if (/tribuf|TBUF/.test(cell.type))
-      throw new Error('Выводы с третьим состоянием (z) в лаборатории пока не поддерживаются.');
+      throw new LabDiagnostic(
+        'Выводы с третьим состоянием (z) в лаборатории пока не поддерживаются.',
+      );
     else if (!cell.type.startsWith('$'))
-      throw new Error(
+      throw new LabDiagnostic(
         `В схеме есть готовый блок кристалла Gowin (${cell.type}). Лаборатория моделирует только обычную логику и триггеры: такой проект проверяйте синтезом и на плате.`,
       );
-    else throw new Error(`Элемент ${cell.type} не поддерживается лабораторией.`);
+    else throw new LabDiagnostic(`Элемент ${cell.type} не поддерживается лабораторией.`);
   }
   if (gates.length / 5 > 250000)
-    throw new Error('Схема слишком велика для лаборатории: больше 250 000 вентилей.');
+    throw new LabDiagnostic('Схема слишком велика для лаборатории: больше 250 000 вентилей.');
   const ports = Object.entries(module.ports ?? {}).map(([name, port]) => ({
     name,
     direction: port.direction,
@@ -233,7 +236,7 @@ async function handle(/** @type {YosysRequest} */ request) {
     // an unknown directive: say what the matter is.
     const sealed = project.files.find(hasProtectedVerilog);
     if (sealed)
-      throw new Error(
+      throw new LabDiagnostic(
         `Файл ${sealed.name} зашифрован производителем (pragma protect). Это закрытый IP-блок Gowin: открытые инструменты его прочитать не могут, такой проект собирается только в Gowin EDA.`,
       );
     const files = virtualSources(project);
@@ -277,15 +280,33 @@ async function handle(/** @type {YosysRequest} */ request) {
       'techmap -map +/techmap.v t:$bmux t:$bwmux t:$demux',
       'opt',
       'write_json rtl.json',
+      // Export from the live design. Reopening JSON can pick a port alias
+      // without the register's init attribute after SystemVerilog flattening.
+      ...(request.prepareSimulation ? ['write_verilog -noattr .simulation.v'] : []),
     ].join('\n');
     send({ type: 'stage', stage: 'Синтез RTL' });
     compiling = true;
     const rtlFiles = await runYosys(['-T', '-s', 'rtl.ys'], files, options);
     compiling = false;
     const rtl = textFile(rtlFiles, 'rtl.json');
+    if (request.prepareSimulation) {
+      const data = rtlFiles['.simulation.v'];
+      if (!(typeof data === 'string' || data instanceof Uint8Array))
+        throw new Error('Не удалось экспортировать RTL для симуляции.');
+      flush();
+      send({
+        type: 'simulation-design',
+        ports: rtl.modules[project.top].ports,
+        modules: Object.keys(rtl.modules),
+        design: typeof data === 'string' ? data : new TextDecoder().decode(data),
+      });
+      send({ type: 'success' });
+      await disconnect();
+      return;
+    }
     // The schematic shows bitwise operators on a vector as one gate per bit, like a gate-level
     // schematic. Wide vectors stay word-level so the diagram does not become a forest. The
-    // simulation and technology mapping below keep using the untouched rtl.json.
+    // technology mapping below keeps using the untouched rtl.json.
     const fineFiles = await runYosys(
       [
         '-T',
@@ -307,26 +328,6 @@ async function handle(/** @type {YosysRequest} */ request) {
     );
     flush();
     send({ type: 'netlist', name: 'rtl', netlist: textFile(fineFiles, 'rtl-fine.json') });
-    if (request.prepareSimulation) {
-      const exported = await runYosys(
-        ['-T', '-p', 'read_json rtl.json; write_verilog -noattr design.v'],
-        { 'rtl.json': rtlFiles['rtl.json'] },
-        options,
-      );
-      const data = exported['design.v'];
-      if (!(typeof data === 'string' || data instanceof Uint8Array))
-        throw new Error('Не удалось экспортировать RTL для симуляции.');
-      flush();
-      send({
-        type: 'simulation-design',
-        ports: rtl.modules[project.top].ports,
-        modules: Object.keys(rtl.modules),
-        design: typeof data === 'string' ? data : new TextDecoder().decode(data),
-      });
-      send({ type: 'success' });
-      await disconnect();
-      return;
-    }
     if (project.board === 'saylinx') {
       send({ type: 'success' });
       await disconnect();
@@ -366,9 +367,12 @@ async function handle(/** @type {YosysRequest} */ request) {
       reportRealParameters(request.project, (text) => send({ type: 'log', text }));
     const failure = /** @type {Error | undefined} */ (error);
     const crashed = /Maximum call stack size exceeded/.test(failure?.message ?? '');
+    const diagnostic =
+      request.lab && (error instanceof LabDiagnostic || (await isYosysDiagnostic(error)));
     send({
       type: 'failure',
       ...(compiling ? { phase: 'compile' } : {}),
+      ...(diagnostic ? { diagnostic: true } : {}),
       error: crashed
         ? 'Yosys аварийно остановился на этой схеме. Частая причина — вещественные числа в выражениях (например, 0.85): синтез их не поддерживает. Если нужен целый результат, укажите в исходном коде правило преобразования.'
         : failure?.message || String(error),

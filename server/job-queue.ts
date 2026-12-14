@@ -35,8 +35,9 @@ export class JobQueue<T> {
       }
     };
   }
-  enqueue(record: T) {
+  enqueue(record: T, release: () => void) {
     if (this.stopping) throw new RequestError('Сервис завершает работу.', 503);
+    release();
     this.queued.push(record);
     setImmediate(() => this.drain());
   }

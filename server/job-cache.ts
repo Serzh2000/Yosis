@@ -9,15 +9,14 @@ export function sourceKey(project: Project): string {
 
 export interface Produced<T> {
   result: T;
-  /** The result is the tool's own answer, the same for the same sources; false after a cancel or a timeout. */
+  /** The tool produced a deterministic answer for these sources. */
   final: boolean;
 }
 
 /**
  * Results by sources. Many pupils open the same example, so the same project arrives from
  * many people at once or one after another: it is run once, the others wait for that run or
- * take its result. A run that ended by a cancel or a timeout is not an answer, and whoever
- * waited for it starts again.
+ * take its result. Waiters start again after cancellation, timeout or worker failure.
  */
 export class JobCache<T> {
   private done = new Map<string, T>();
@@ -42,15 +41,16 @@ export class JobCache<T> {
       let run = this.running.get(key);
       if (!run) {
         own = true;
-        run = produce().finally(() => this.running.delete(key));
+        run = produce()
+          .then((outcome) => {
+            if (outcome.final) this.remember(key, outcome.result);
+            return outcome;
+          })
+          .finally(() => this.running.delete(key));
         this.running.set(key, run);
       }
       const outcome = await run;
-      if (outcome.final) {
-        if (own) this.remember(key, outcome.result);
-        return outcome.result;
-      }
-      if (own) return outcome.result;
+      if (outcome.final || own) return outcome.result;
     }
   }
 

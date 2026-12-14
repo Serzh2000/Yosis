@@ -7,7 +7,7 @@ import {
   usesSystemVerilog,
 } from './verilog-compat.mjs';
 import { slangThreads } from './slang-threads.mjs';
-import { createWorkerChannel, loadYosys } from './worker-ipc.mjs';
+import { createWorkerChannel, isYosysDiagnostic, loadYosys } from './worker-ipc.mjs';
 
 const { send, disconnect } =
   /** @type {ReturnType<typeof createWorkerChannel<import('../shared/worker-protocol').SyntaxWorkerMessage>>} */ (
@@ -17,7 +17,7 @@ async function check(
   /** @type {import('../shared/types').Project} */ original,
   /** @type {boolean} */ reuse,
 ) {
-  let fatal = false;
+  let reusable = reuse;
   let bytes = 0;
   const decoder = new TextDecoder();
   const output = (/** @type {Uint8Array | null} */ data) => {
@@ -63,11 +63,11 @@ async function check(
   } catch (error) {
     reportRealParameters(original, (text) => send({ type: 'log', text }));
     const message = error instanceof Error ? error.message : String(error);
-    // A worker that ran out of stack or memory is not trusted with the next check.
-    fatal = /RangeError|out of memory|unreachable|call stack/i.test(message);
-    send({ type: 'failure', error: message });
+    const diagnostic = await isYosysDiagnostic(error);
+    reusable = reuse && diagnostic;
+    send({ type: 'failure', error: message, ...(diagnostic ? { diagnostic: true } : {}) });
   }
-  if (reuse && !fatal) send({ type: 'idle' });
+  if (reusable) send({ type: 'idle' });
   else await disconnect();
 }
 

@@ -413,6 +413,7 @@ export function liveOf(
   const devices: Record<string, DeviceState> = {};
   const inputs: Live['inputs'] = new Map();
   const pins: GpioState[] = [];
+  const conflictedWires = new Set<string>();
   for (const part of layout.parts) {
     const input = sensorInput(part, sensorOpts?.get(part.uid) ?? part.opts);
     if (input) inputs.set(part.uid, input);
@@ -420,6 +421,7 @@ export function liveOf(
   if (runtime) {
     for (const [fpga, target] of runtime.targets) {
       if (!headerByFpga.has(fpga)) continue;
+      if (runtime.terminalLevel(`board:${fpga}`) === null) continue;
       const level = runtime.sim.values[target.net] ? 1 : 0;
       pins.push(gpio(String(fpga), level, target.direction === 'input' ? 'INPUT' : 'OUTPUT'));
     }
@@ -435,6 +437,11 @@ export function liveOf(
         const volts = runtime.analogVoltage(terminal);
         if (volts !== undefined) values.set(terminal, voltage(volts));
       }
+      for (const [pin] of device.pins) {
+        const terminal = `${part.uid}:${pin}`;
+        const level = runtime.terminalLevel(terminal);
+        if (level !== undefined) values.set(terminal, digitalValue(level));
+      }
       devices[part.uid] = stateOf(device, part, powered) ?? EMPTY;
       leds[part.uid] = powered ? ledsOf(device) : [];
       if (!inputs.has(part.uid)) {
@@ -448,6 +455,9 @@ export function liveOf(
       const level = target && runtime.sim.values[target.net] ? 1 : 0;
       if (!values.has(pin)) values.set(pin, voltage(level * SUPPLY, level));
     }
+    if (runtime.wiringConflict)
+      for (const wire of layout.wires)
+        if (runtime.wireState(wire.id) === 'conflict') conflictedWires.add(wire.id);
   }
   const boardLeds = runtime
     ? [...((runtime.devices.get(BOARD_LEDS)?.view.b as number[] | undefined) ?? [])]
@@ -460,13 +470,19 @@ export function liveOf(
       edges: [],
       devices,
     },
-    solution: { values, nets: new Map(), inputs: {}, leds, diagnostics: [] },
+    solution: { values, conflictedWires, nets: new Map(), inputs: {}, leds, diagnostics: [] },
     boardLeds,
     boardKeys: runtime
       ? [...((runtime.devices.get(BOARD_BUTTONS)?.view.on as boolean[] | undefined) ?? [])]
       : [],
     inputs,
   };
+}
+
+function digitalValue(level: 0 | 1 | null): NetValue {
+  return level === null
+    ? { level: null, voltage: null, duty: 0, conflict: true, driven: true }
+    : voltage(level * SUPPLY, level);
 }
 
 function voltage(volts: number, level: 0 | 1 = volts > 1 ? 1 : 0): NetValue {

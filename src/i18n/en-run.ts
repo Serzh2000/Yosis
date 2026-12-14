@@ -14,8 +14,11 @@ export const run: Record<string, string> = {
   периода: 'periods',
   периодов: 'periods',
   'Перебор · {count}': 'Sweep · {count}',
+  'Перебор недоступен': 'Sweep unavailable',
   'Постоянные входы': 'Constant inputs',
   'Свои шаги · {count}': 'Custom steps · {count}',
+  'Модуль без входов': 'Module without inputs',
+  Обзор: 'Overview',
   Запуск: 'Run',
   Входы: 'Inputs',
   'События {count}': 'Events {count}',
@@ -43,6 +46,33 @@ export const run: Record<string, string> = {
   'Моделируем RTL…': 'Simulating RTL…',
   'Подготовка проекта': 'Preparing the project',
   'Посмотрите, как меняются сигналы': 'Watch how the signals change',
+  'Запустите текущий сценарий или выберите, как менять входы со временем.':
+    'Run the current scenario or choose how the inputs change over time.',
+  'В модуле нет входов. Симуляция покажет, как ведут себя его выходы.':
+    'The module has no inputs. The simulation will show how its outputs behave.',
+  'План запуска': 'Run plan',
+  Длительность: 'Duration',
+  '{periods} по {period} нс': '{periods} of {period} ns each',
+  '{time} нс': '{time} ns',
+  'Без такта': 'No clock',
+  'Что хотите проверить?': 'What would you like to test?',
+  'Все комбинации входов': 'All input combinations',
+  '{count}, по одной за период.': '{count}, one per period.',
+  'Текущие шаги будут заменены.': 'This replaces your current steps.',
+  'Работа по тактам': 'Clocked behavior',
+  'Укажите тактовый вход, период и параметры сброса.':
+    'Choose a clock input, a period, and how to reset the module.',
+  'Для такта нужен однобитный вход.': 'A clock requires a single-bit input.',
+  'Свои изменения входов': 'Custom input changes',
+  'Задайте значения входов в нужные периоды или моменты времени.':
+    'Set input values at specific cycles or times.',
+  'Нет входов, которые можно менять вручную.': 'There are no inputs to change manually.',
+  'После синтеза здесь появятся входы, такт и сброс вашего модуля.':
+    'After synthesis you can configure your module’s inputs, clock, and reset here.',
+  'Задать входы': 'Set inputs',
+  'Посмотреть шаги': 'Review steps',
+  'Задать проверки': 'Add checks',
+  'Запустить сценарий': 'Run scenario',
   '{scenario}. {periods} по {period} нс. Запустите симуляцию или настройте входы.':
     '{scenario}. {periods} of {period} ns each. Run the simulation or set up the inputs.',
   'Синтезируйте проект, чтобы получить его входы. Можно также открыть готовый VCD.':
@@ -50,6 +80,9 @@ export const run: Record<string, string> = {
   'Для запуска нужен Icarus Verilog. Готовый VCD можно открыть сразу.':
     'Icarus Verilog is required to run. You can open a ready-made VCD right away.',
   'Сначала синтезировать проект': 'Synthesize the project first',
+  'Пересинтезировать RTL': 'Rebuild RTL',
+  'Исходники изменены. Пересинтезируйте RTL для обновления входов сценария.':
+    'The sources have changed. Rebuild RTL to update the scenario inputs.',
   'Сценарий симуляции': 'Simulation scenario',
   Сценарий: 'Scenario',
   '{periods} · {period} нс': '{periods} · {period} ns',
@@ -75,14 +108,18 @@ export const run: Record<string, string> = {
     'Every combination, one per period. Replaces the current sequence.',
   'Перебор доступен для 1–8 битов входных данных.':
     'Sweeping is available for 1–8 bits of input data.',
+  'Укажите целое число циклов сброса, чтобы сброс и перебор заняли не больше 10 000 циклов.':
+    'Set a whole number of reset cycles so that reset and sweep fit within 10,000 cycles.',
   'Перебрать входы': 'Sweep inputs',
   ' После периодов сброса.': ' After the reset periods.',
-  'Все сочетания от нулей до единиц: {combinations}.{reset} Каждый шаг можно изменить в «Последовательности».':
-    'All combinations from zeros to ones: {combinations}.{reset} You can edit each step in “Sequence”.',
-  'Эти уровни сохраняются весь запуск. Для изменений добавьте шаги в «Последовательности».':
-    'These levels hold for the whole run. To change them, add steps in “Sequence”.',
-  'Начальные уровни действуют до первого изменения в «Последовательности».':
-    'Initial levels apply until the first change in “Sequence”.',
+  'Режим входов': 'Input mode',
+  'Начальные значения': 'Initial values',
+  '{combinations}, по одной за период.{reset} Изменить шаги можно во вкладке «События».':
+    '{combinations}, one per period.{reset} Edit individual steps in “Events”.',
+  'Эти значения сохраняются весь запуск. Чтобы изменить их со временем, добавьте шаги во вкладке «События».':
+    'These values hold for the whole run. Add steps in “Events” to change them over time.',
+  'Эти значения действуют до первого изменения во вкладке «События».':
+    'These values hold until the first change set in “Events”.',
   '{count} бит': '{count} bit',
   'Значение входа {name}': 'Value of input {name}',
   'Свободных входов нет. Такт и сброс задаются в «Запуске».':
@@ -361,8 +398,8 @@ export const run: Record<string, string> = {
     'Save the current project to add it to this list.',
   'Загружаем проекты с сервера…': 'Loading server projects…',
   'Прогресс курса': 'Course progress',
-  'Резервная копия включает результаты и черновики уроков.':
-    'The backup includes results and lesson drafts.',
+  'Копия включает результаты и черновики курса в студии. Прогресс и черновики учебника /learn хранятся отдельно.':
+    'This backup covers Studio course results and drafts. The /learn textbook keeps progress and drafts separately.',
   'Прогресс курса восстановлен.': 'Course progress was restored.',
   'Удалить с сервера': 'Delete from the server',
   Восстановить: 'Restore',
@@ -989,7 +1026,16 @@ export const run: Record<string, string> = {
   'Некорректное имя файла.': 'Invalid file name.',
   'Не удалось добавить схему.': 'Could not add the schematic.',
   'Не удалось восстановить файл.': 'Could not restore the file.',
-  'Файл проекта превышает 3 МБ.': 'The project file is larger than 3 MB.',
+  'Файл проекта превышает {limit} МБ.': 'The project file is larger than {limit} MB.',
+  'Файл {name} превышает {limit} КБ.': 'File {name} is larger than {limit} KB.',
+  'Сохранённая сборка неполна. Запустите синтез заново.':
+    'The saved build is incomplete. Run synthesis again.',
+  'Сохранённое размещение неполно. Запустите размещение заново.':
+    'The saved placement is incomplete. Run placement again.',
+  'Сохранённая диаграмма повреждена или отсутствует. Запустите симуляцию заново.':
+    'The saved waveform is missing or damaged. Run the simulation again.',
+  'Битстрим Saylinx повреждён или отсутствует. Повторите сборку.':
+    'The Saylinx bitstream is missing or damaged. Run the build again.',
   'Не удалось открыть проект.': 'Could not open the project.',
   'В папке слишком много файлов. Выберите папку одного проекта.':
     'The folder has too many files. Choose a folder with a single project.',

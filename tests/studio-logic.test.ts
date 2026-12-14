@@ -4,6 +4,7 @@ import type { BuildResult, YosysNetlist } from '../shared/types';
 import type { PhysicalResult } from '../shared/physical';
 import {
   canDeleteFile,
+  isCodeFile,
   moduleNameForFile,
   newFileContent,
   workTabForFile,
@@ -11,7 +12,7 @@ import {
 import { physicalStatus, synthesisStatus } from '../src/lib/studio-status';
 import { studioTabs } from '../src/lib/studio-tabs';
 import { workspaceTabs } from '../src/components/StudioNavigation';
-import { canNavigateTo, resolveSourceName } from '../src/hooks/useSourceNavigation';
+import { canNavigateTo, matchesSource, resolveSourceName } from '../src/hooks/useSourceNavigation';
 import { pickModuleName } from '../src/hooks/useNetlistView';
 import { resolveTheme } from '../src/hooks/useTheme';
 import { validateProject } from '../shared/project-validation';
@@ -84,6 +85,17 @@ test('navigation lists every tab once with its icon', () => {
   );
 });
 
+test('RTL highlights only the same source a click opens, including nested duplicates', () => {
+  const files = [{ name: 'top.v' }, { name: 'rtl/top.v' }];
+  const source = [{ file: 'C:\\work\\rtl\\top.v', line: 2, endLine: 6 }];
+  assert.equal(matchesSource(source, { file: 'top.v', line: 3 }, files), false);
+  const selected = { file: 'rtl/top.v', line: 3 };
+  assert.equal(matchesSource(source, selected, files), true);
+  assert.equal(matchesSource(source, { ...selected, line: 7 }, files), false);
+  assert.equal(matchesSource([{ ...source[0], viaRegister: true }], selected, files), false);
+  assert.equal(matchesSource([{ ...source[0], file: '/share/rtl/top.v' }], selected, files), false);
+});
+
 test('source paths from logs and schematics resolve to project files', () => {
   const files = [{ name: 'top.v' }, { name: 'rtl/alu.v' }];
   assert.equal(resolveSourceName(files, 'top.v'), 'top.v');
@@ -94,6 +106,26 @@ test('source paths from logs and schematics resolve to project files', () => {
   assert.equal(canNavigateTo(files, '/tmp/x/top.v'), true);
   assert.equal(canNavigateTo(files, '/share/yosys/top.v'), false);
   assert.equal(canNavigateTo(files, 'missing.v'), false);
+});
+
+test('source navigation chooses the exact or longest path and skips tool internals', () => {
+  for (const files of [
+    [{ name: 'top.v' }, { name: 'rtl/top.v' }],
+    [{ name: 'rtl/top.v' }, { name: 'top.v' }],
+  ]) {
+    for (const key of ['rtl/top.v', 'rtl\\top.v', 'C:\\work\\rtl\\top.v', '/tmp/rtl/top.v'])
+      assert.equal(resolveSourceName(files, key), 'rtl/top.v');
+    assert.equal(resolveSourceName(files, '/share/rtl/top.v'), undefined);
+    assert.equal(resolveSourceName(files, 'top.v'), 'top.v');
+  }
+});
+
+test('ROM data files open in code without a module template', () => {
+  for (const name of ['data/rom.mem', 'init.hex']) {
+    assert.equal(isCodeFile(name), true);
+    assert.equal(newFileContent(name), '');
+    assert.equal(workTabForFile(name), 'code');
+  }
 });
 
 test('the schematic shows the selected module, then the top, then the first one', () => {

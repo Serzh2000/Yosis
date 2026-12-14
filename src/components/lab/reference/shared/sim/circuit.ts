@@ -23,6 +23,7 @@ export interface NetValue {
 }
 export interface CircuitSolution {
   values: Map<string, NetValue>;
+  conflictedWires?: ReadonlySet<string>;
   nets: Map<string, string[]>;
   inputs: Record<string, number | null>;
   leds: Record<string, number[]>;

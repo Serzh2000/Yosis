@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { RefObject } from 'react';
 import type { Project } from '../../shared/types';
 import type { BoardId } from '../../shared/boards';
+import type { OpenProject } from './useProjectSwitch';
 import { loadProject } from '../lib/projects';
 import { readStudioRoute, studioUrl } from '../lib/studio-route';
 import { boardSupportsTab, type WorkTab } from '../lib/studio-tabs';
@@ -28,7 +29,7 @@ export function useStudioRoute({
   board: BoardId;
   projectRef: RefObject<Project>;
   /** Переход «назад» к другому проекту открывает его через общий путь смены проекта. */
-  openProject: (project: Project) => Promise<void>;
+  openProject: OpenProject;
   onError: (message: string) => void;
 }) {
   const [requestedTab, setWorkTab] = useState<WorkTab>(initialRoute.tab);
@@ -49,9 +50,11 @@ export function useStudioRoute({
       const route = readStudioRoute(window.location.href);
       setLessonId(route.lessonId);
       if (route.projectId && route.projectId !== projectRef.current.id) {
-        void loadProject(route.projectId)
-          .then((next) => openProject(next))
-          .then(() => setWorkTab(route.tab))
+        const id = route.projectId;
+        void openProject(() => loadProject(id))
+          .then((opened) => {
+            if (opened) setWorkTab(route.tab);
+          })
           .catch((cause) => onError(cause.message));
       } else setWorkTab(route.tab);
     };

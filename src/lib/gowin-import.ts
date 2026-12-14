@@ -5,15 +5,28 @@ import { maskVerilogSource, moduleDeclarations } from './verilog-modules';
 /** One file of a folder the pupil picked: its path inside the folder and its text. */
 export interface FolderFile {
   path: string;
-  text: string;
+  /** The folder picker skipped reading a file that exceeds the import limit. */
+  text: string | null;
 }
 
 /** What a project needs from a folder; everything else (bitstreams, reports) is left behind. */
 export const IMPORTED_FILE = /\.(v|sv|vh|svh|cst|sdc|hex|mem|gprj|json)$/i;
+export const MAX_IMPORTED_FILE_BYTES = 512 * 1024;
 const SOURCE = /\.(v|sv|vh|svh|cst|sdc|hex|mem)$/i;
 const MAX_FILES = 40;
 
 const withoutComments = (text: string) => text.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '');
+
+function fileText(file: FolderFile): string {
+  if (file.text === null)
+    throw new Error(
+      t('Файл {name} превышает {limit} КБ.', {
+        name: file.path,
+        limit: MAX_IMPORTED_FILE_BYTES / 1024,
+      }),
+    );
+  return file.text;
+}
 
 /**
  * The top module of a set of sources: a module nothing else instantiates. A library file may
@@ -71,7 +84,7 @@ export function projectFromFolder(files: FolderFile[], which?: string): Project 
   let chosen = inside;
   if (gprj) {
     const listed = new Set(
-      [...gprj.text.matchAll(/path="([^"]+)"/g)].map(
+      [...fileText(gprj).matchAll(/path="([^"]+)"/g)].map(
         (match) => base + match[1].replace(/\\/g, '/'),
       ),
     );
@@ -92,7 +105,7 @@ export function projectFromFolder(files: FolderFile[], which?: string): Project 
       .split('/')
       .map((part) => part.replace(/[^A-Za-z0-9_.-]/g, '_').replace(/^[^A-Za-z0-9_]+/, '_'))
       .join('/'),
-    content: file.text.replace(/^\uFEFF/, ''),
+    content: fileText(file).replace(/^\uFEFF/, ''),
   }));
   if (named.length > MAX_FILES)
     throw new Error(

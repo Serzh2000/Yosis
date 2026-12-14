@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { appendFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { BuildStatus, SourceFile } from '../shared/types';
@@ -8,7 +8,7 @@ import { JOB_ID, MAX_LOG_BYTES, MAX_MEMORY_RECORDS, TERMINAL } from './job-const
 import { JobQueue, executorCount } from './job-queue';
 import { JobRetention, markJob } from './job-retention';
 import { toolCommand } from './process-limits';
-import { incrementalStatus, storedStatus } from './job-status';
+import { incrementalStatus } from './job-status';
 import { RequestError } from './validation';
 
 /** Поля результата, общие для сборки, симуляции и размещения. */
@@ -28,8 +28,10 @@ export interface JobRecord<R extends JobResult> {
   directory: string;
   /** Цепочка записей на диск: порядок записей сохраняется. */
   persistence: Promise<void>;
+  persistenceError?: string;
+  artifactBytes?: Record<string, number>;
+  finalization?: Promise<void>;
   child?: ChildProcess;
-  timer?: NodeJS.Timeout;
 }
 
 export interface JobManagerOptions {
@@ -77,7 +79,9 @@ export abstract class JobManager<R extends JobResult, Rec extends JobRecord<R>> 
       capacity: options.capacity,
       concurrency: executorCount(options.executor),
       timeoutMs: options.timeoutMs,
-      start: (record) => this.start(record),
+      start: (record) => {
+        if (!this.isFinishing(record)) this.start(record);
+      },
       timeout: (record) => this.onTimeout(record),
     });
     this.retention = new JobRetention(
@@ -85,7 +89,10 @@ export abstract class JobManager<R extends JobResult, Rec extends JobRecord<R>> 
       () =>
         new Set(
           [...this.records]
-            .filter(([, record]) => this.scheduler.isActive(record))
+            .filter(
+              ([, record]) =>
+                this.scheduler.isActive(record) || !TERMINAL.has(record.result.status),
+            )
             .map(([id]) => id),
         ),
       (id) => this.records.delete(id),
@@ -102,6 +109,48 @@ export abstract class JobManager<R extends JobResult, Rec extends JobRecord<R>> 
   protected abstract interrupt(result: R): void;
   /** Подгрузить тяжёлые артефакты (нетлисты, VCD, размещение) к результату с диска. */
   protected abstract attachStored(result: R, directory: string): Promise<void>;
+  /** Обязательные файлы успешного запуска. Ограничения размера действуют и на старые задания. */
+  protected abstract requiredArtifacts(result: R): readonly {
+    name: string;
+    min?: number;
+    max?: number;
+    sha256?: string;
+  }[];
+  protected abstract readonly incompleteStage: string;
+  protected incomplete(result: R) {
+    if (result.status !== 'success') return;
+    result.status = 'error';
+    result.error = result.stage = this.incompleteStage;
+  }
+  protected async restoreMetadata(_result: R, _directory: string): Promise<void> {}
+
+  private async artifactSizes(
+    result: R,
+    directory: string,
+    expected?: Record<string, number>,
+    verifyContents = true,
+  ) {
+    const sizes: Record<string, number> = {};
+    for (const { name, min = 1, max = Infinity, sha256 } of this.requiredArtifacts(result)) {
+      const file = await stat(path.join(directory, name)).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error;
+        return undefined;
+      });
+      if (
+        !file?.isFile() ||
+        file.size < min ||
+        file.size > max ||
+        (expected && expected[name] !== file.size)
+      )
+        return undefined;
+      if (sha256 && verifyContents) {
+        const bytes = await readFile(path.join(directory, name));
+        if (createHash('sha256').update(bytes).digest('hex') !== sha256) return undefined;
+      }
+      sizes[name] = file.size;
+    }
+    return sizes;
+  }
   /** Отмена пользователем: наследник выбирает стадию и, если нужно, пишет в журнал. */
   protected abstract cancelRecord(record: Rec): Promise<void>;
 
@@ -110,10 +159,7 @@ export abstract class JobManager<R extends JobResult, Rec extends JobRecord<R>> 
   }
 
   async status(id: string, logOffset = 0) {
-    const record = this.records.get(id);
-    return record
-      ? incrementalStatus(record.result, logOffset)
-      : storedStatus(this.root, id, logOffset);
+    return incrementalStatus(await this.readResult(id, false), logOffset);
   }
 
   protected validateId(id: string) {
@@ -121,15 +167,39 @@ export abstract class JobManager<R extends JobResult, Rec extends JobRecord<R>> 
   }
 
   async get(id: string): Promise<R> {
+    return this.readResult(id, true);
+  }
+
+  private async readResult(id: string, withArtifacts: boolean): Promise<R> {
     this.validateId(id);
     const record = this.records.get(id);
-    if (record) return record.result;
+    if (record && record.result.status !== 'success') return record.result;
     const directory = path.join(this.root, id);
     try {
-      const result = JSON.parse(await readFile(path.join(directory, 'metadata.json'), 'utf8')) as R;
-      result.logs = await readFile(path.join(directory, 'logs.txt'), 'utf8');
-      if (!TERMINAL.has(result.status)) this.interrupt(result);
-      await this.attachStored(result, directory);
+      let result: R;
+      let artifactBytes = record?.artifactBytes;
+      if (record) {
+        // Не испортить живой результат при кратковременной недоступности файла.
+        result = { ...record.result };
+      } else {
+        const stored = JSON.parse(
+          await readFile(path.join(directory, 'metadata.json'), 'utf8'),
+        ) as R & {
+          artifactBytes?: Record<string, number>;
+        };
+        if (stored?.id !== id) throw new RequestError(this.notFound, 404);
+        artifactBytes = stored.artifactBytes;
+        delete stored.artifactBytes;
+        result = stored;
+        result.logs = await readFile(path.join(directory, 'logs.txt'), 'utf8');
+        if (!TERMINAL.has(result.status)) this.interrupt(result);
+        if (result.status === 'success') await this.restoreMetadata(result, directory);
+      }
+      if (result.status === 'success') {
+        if (!(await this.artifactSizes(result, directory, artifactBytes, withArtifacts)))
+          this.incomplete(result);
+      }
+      if (withArtifacts && !record) await this.attachStored(result, directory);
       return result;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT')
@@ -182,11 +252,16 @@ export abstract class JobManager<R extends JobResult, Rec extends JobRecord<R>> 
   }
 
   /** Регистрирует запись, сохраняет её и ставит в очередь; возвращает копию результата. */
-  protected async enqueue(record: Rec): Promise<R> {
+  protected async enqueue(record: Rec, release: () => void): Promise<R> {
+    if (this.scheduler.stopping) throw new RequestError('Сервис завершает работу.', 503);
     this.records.set(record.result.id, record);
     await this.save(record);
+    if (record.finalization) {
+      await record.finalization;
+      return structuredClone(record.result);
+    }
     const snapshot = structuredClone(record.result);
-    this.scheduler.enqueue(record);
+    this.scheduler.enqueue(record, release);
     this.trimMemory();
     return snapshot;
   }
@@ -238,7 +313,7 @@ export abstract class JobManager<R extends JobResult, Rec extends JobRecord<R>> 
     if (record) await record.persistence;
     const filename = path.join(this.root, id, name);
     try {
-      await stat(filename);
+      if (!(await stat(filename)).isFile()) throw new RequestError('Артефакт не найден.', 404);
       return filename;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT')
@@ -247,12 +322,11 @@ export abstract class JobManager<R extends JobResult, Rec extends JobRecord<R>> 
     }
   }
 
-  /** Принимать ли строку журнала: по умолчанию не после завершения записи. */
-  protected acceptsLog(record: Rec): boolean {
-    return !TERMINAL.has(record.result.status);
+  protected isFinishing(record: Rec): boolean {
+    return !!record.finalization || TERMINAL.has(record.result.status);
   }
   protected appendLog(record: Rec, text: string) {
-    if (!this.acceptsLog(record)) return;
+    if (this.isFinishing(record)) return;
     if (
       Buffer.byteLength(record.result.logs, 'utf8') + Buffer.byteLength(text, 'utf8') >
       MAX_LOG_BYTES
@@ -270,64 +344,102 @@ export abstract class JobManager<R extends JobResult, Rec extends JobRecord<R>> 
   protected onLog(_record: Rec, _text: string) {}
 
   /** Дополнительные действия при завершении: диагностика, флаги отмены. */
-  protected finalize(_record: Rec) {}
+  protected finalize(_record: Rec, _result: R) {}
   /** Время начала для подсчёта `elapsedMs`. */
   protected startedAt(record: Rec) {
     return Date.parse(record.result.startedAt);
   }
-  protected async finish(
+  protected finish(
     record: Rec,
     status: 'success' | 'error' | 'cancelled',
     stage: string,
     error?: string,
   ): Promise<void> {
-    if (TERMINAL.has(record.result.status)) return;
-    clearTimeout(record.timer);
-    record.result.status = status;
-    record.result.stage = stage;
-    record.result.error = error;
-    record.result.finishedAt = new Date().toISOString();
-    record.result.elapsedMs = Date.now() - this.startedAt(record);
-    this.finalize(record);
-    await this.stop(record);
-    await this.save(record);
-    this.scheduler.complete(record);
-    void this.retention.sweep();
-    this.afterFinish(record);
+    if (record.finalization) return record.finalization;
+    if (TERMINAL.has(record.result.status)) return Promise.resolve();
+    record.finalization = Promise.resolve().then(async () => {
+      const result = {
+        ...record.result,
+        status,
+        stage,
+        error,
+        finishedAt: new Date().toISOString(),
+        elapsedMs: Date.now() - this.startedAt(record),
+      };
+      const fail = (stage: string, error: string) => {
+        if (result.status === 'error') return;
+        Object.assign(result, { status: 'error', stage, error });
+      };
+      try {
+        let stopError: string | undefined;
+        try {
+          await this.stop(record);
+        } catch (error) {
+          stopError = error instanceof Error ? error.message : String(error);
+        }
+        await record.persistence;
+        if (record.persistenceError !== undefined)
+          fail(this.persistenceStage, record.persistenceError);
+        if (stopError !== undefined) fail('Ошибка остановки процесса', stopError);
+
+        this.finalize(record, result);
+        try {
+          await this.snapshotWriter(record, result)();
+        } catch (error) {
+          fail(this.persistenceStage, this.notePersistenceError(record, error));
+          this.finalize(record, result);
+          try {
+            await this.snapshotWriter(record, result)();
+          } catch (retryError) {
+            this.notePersistenceError(record, retryError);
+          }
+        }
+        Object.assign(record.result, result);
+      } finally {
+        this.scheduler.complete(record);
+        void this.retention.sweep();
+        this.afterFinish(record);
+      }
+    });
+    return record.finalization;
   }
   protected afterFinish(_record: Rec) {}
 
-  /** Содержимое `metadata.json`, снятое сразу: запись на диск выполняется позже, по очереди. */
-  protected metadataJson(record: Rec): string {
-    const metadata = Object.fromEntries(
-      Object.entries(record.result).filter(([key]) => !this.transientFields.includes(key)),
-    );
-    return JSON.stringify(metadata, null, 2);
-  }
   /** Снимок состояния записи и действие, которое запишет его на диск. */
-  protected snapshotWriter(record: Rec): () => Promise<void> {
-    const json = this.metadataJson(record);
-    return () => atomicWrite(path.join(record.directory, 'metadata.json'), json);
+  protected snapshotWriter(record: Rec, result: R = record.result): () => Promise<void> {
+    const snapshot = structuredClone(
+      Object.fromEntries(
+        Object.entries(result).filter(([key]) => !this.transientFields.includes(key)),
+      ),
+    ) as R;
+    return async () => {
+      // Размеры храним только на диске. При опросе статуса достаточно stat, даже для больших VCD.
+      const artifactBytes =
+        snapshot.status === 'success'
+          ? await this.artifactSizes(snapshot, record.directory)
+          : undefined;
+      if (snapshot.status === 'success' && !artifactBytes) throw new Error(this.incompleteStage);
+      await atomicWrite(
+        path.join(record.directory, 'metadata.json'),
+        JSON.stringify({ ...snapshot, artifactBytes }, null, 2),
+      );
+      record.artifactBytes = artifactBytes;
+    };
   }
   protected save(record: Rec): Promise<void> {
     return this.persist(record, this.snapshotWriter(record));
   }
   protected persist(record: Rec, action: () => Promise<void>): Promise<void> {
-    record.persistence = record.persistence
-      .then(action)
-      .catch((error: unknown) => this.persistenceFailed(record, error));
+    if (this.isFinishing(record)) return record.persistence;
+    record.persistence = record.persistence.then(action).catch((error: unknown) => {
+      const firstError = this.notePersistenceError(record, error);
+      void this.finish(record, 'error', this.persistenceStage, firstError);
+    });
     return record.persistence;
   }
-  /** Диск отказал: задание завершается ошибкой, процессы останавливаются. */
-  protected persistenceFailed(record: Rec, error: unknown): void {
+  private notePersistenceError(record: Rec, error: unknown): string {
     console.error(`${this.persistenceStage}:`, error);
-    if (!TERMINAL.has(record.result.status))
-      void this.finish(
-        record,
-        'error',
-        this.persistenceStage,
-        error instanceof Error ? error.message : String(error),
-      );
+    return (record.persistenceError ??= error instanceof Error ? error.message : String(error));
   }
 
   /** Держит в памяти не больше `MAX_MEMORY_RECORDS` записей: завершённые читаются с диска. */

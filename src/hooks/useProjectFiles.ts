@@ -5,7 +5,7 @@ import { isConstraintsFile } from '../../shared/boards';
 import { emptyCircuit } from '../../shared/schematic';
 import { planSchematicAddition } from '../lib/circuit-add';
 import { assignSchematicPins } from '../lib/circuit-board';
-import { canDeleteFile, newFileContent, workTabForFile } from '../lib/file-templates';
+import { canDeleteFile, isCodeFile, newFileContent, workTabForFile } from '../lib/file-templates';
 import { cloneProject, validateProject } from '../lib/projects';
 import type { WorkTab } from '../lib/studio-tabs';
 import { t } from '../../shared/i18n';
@@ -24,6 +24,8 @@ const HDL_FILE = /\.(v|sv|vh|svh)$/;
  */
 export function useProjectFiles({
   project,
+  cstFile,
+  onSelectCst,
   setProject,
   ready,
   workTab,
@@ -32,6 +34,8 @@ export function useProjectFiles({
   closeProjectHub,
 }: {
   project: Project;
+  cstFile: string;
+  onSelectCst: (name: string) => void;
   setProject: Dispatch<SetStateAction<Project>>;
   ready: boolean;
   workTab: WorkTab;
@@ -51,7 +55,13 @@ export function useProjectFiles({
     isConstraintsFile(file.name, project.board),
   );
   const constraintsSource =
-    constraintsFiles.find((file) => file.name === activeFile) || constraintsFiles[0];
+    constraintsFiles.find(
+      (file) => file.name === (project.board === 'tangnano20k' ? cstFile : activeFile),
+    ) || constraintsFiles[0];
+  function selectFile(name: string) {
+    setActiveFile(name);
+    if (project.board === 'tangnano20k' && name.endsWith('.cst')) onSelectCst(name);
+  }
   const circuitSource =
     project.files.find((file) => file.name === activeFile && file.name.endsWith('.ysch')) ??
     project.files.find((file) => file.name.endsWith('.ysch'));
@@ -68,7 +78,7 @@ export function useProjectFiles({
   useEffect(() => {
     if (workTab === 'constraints' && constraintsSource && activeFile !== constraintsSource.name)
       setActiveFile(constraintsSource.name);
-    if (workTab === 'code' && !HDL_FILE.test(activeSource.name) && hdlSource)
+    if (workTab === 'code' && !isCodeFile(activeSource.name) && hdlSource)
       setActiveFile(hdlSource.name);
     if (workTab === 'design' && circuitSource && activeFile !== circuitSource.name)
       setActiveFile(circuitSource.name);
@@ -83,7 +93,7 @@ export function useProjectFiles({
   ]);
 
   const openFile = (file: SourceFile) => {
-    setActiveFile(file.name);
+    selectFile(file.name);
     setWorkTab(workTabForFile(file.name, project.board));
     if (window.matchMedia('(max-width: 900px)').matches) setFileManagerOpen(false);
   };
@@ -119,7 +129,7 @@ export function useProjectFiles({
       return;
     }
     setProject(next);
-    setActiveFile(name);
+    selectFile(name);
     setWorkTab(workTabForFile(name, project.board));
     setFileDialog(null);
     setFileError('');
@@ -150,7 +160,7 @@ export function useProjectFiles({
     setProject({ ...project, files });
     if (target.name === activeFile) {
       const replacement = files[Math.min(project.files.indexOf(target), files.length - 1)];
-      setActiveFile(replacement.name);
+      selectFile(replacement.name);
       if (
         (workTab === 'code' || workTab === 'constraints' || workTab === 'design') &&
         !(
@@ -178,6 +188,7 @@ export function useProjectFiles({
   return {
     activeFile,
     setActiveFile,
+    selectFile,
     activeSource,
     constraintsFiles,
     constraintsSource,

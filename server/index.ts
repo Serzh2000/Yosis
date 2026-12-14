@@ -1,6 +1,7 @@
 import express, { type ErrorRequestHandler } from 'express';
 import path from 'node:path';
 import { MAX_COURSE_BACKUP_BYTES } from '../shared/learning-backup-limits';
+import { MAX_PROJECT_JSON_BYTES } from '../shared/project-limits';
 import { fileURLToPath } from 'node:url';
 import { BuildManager } from './builds';
 import { SimulationManager } from './simulations';
@@ -143,6 +144,20 @@ export function createApp(
       await userStore.saveProgress(response.locals.user, request.body);
       response.status(204).end();
     },
+  );
+  // Only authenticated routes carrying project files need the larger JSON limit.
+  const projectBody = express.json({ limit: MAX_PROJECT_JSON_BYTES, strict: true });
+  app.put('/api/projects/:id', projectBody);
+  app.post(
+    [
+      '/api/builds',
+      '/api/simulations',
+      '/api/physical',
+      '/api/saylinx/builds',
+      '/api/syntax',
+      '/api/lab',
+    ],
+    projectBody,
   );
   app.use(jsonBody);
   app.get('/api/session', (_request, response) =>

@@ -1,10 +1,45 @@
 /** Английские тексты области «lab». Ключ — русская фраза из кода. */
 export const lab: Record<string, string> = {
+  'Открываем стол лаборатории…': 'Opening the lab bench…',
+  'Не удалось сохранить стол лаборатории.': 'Could not save the lab bench.',
+  'Не удалось сохранить или открыть стол лаборатории.': 'Could not save or open the lab bench.',
+  'Некорректный или неподдерживаемый формат стола лаборатории.':
+    'Invalid or unsupported lab bench format.',
+  'Стол лаборатории превышает 512 КБ.': 'The lab bench exceeds 512 KB.',
+  'Стол лаборатории изменён или удалён в другой вкладке.':
+    'The lab bench was changed or deleted in another tab.',
+  'Стол лаборатории не сохранён': 'Lab bench unsaved',
+  'Повторить сохранение или загрузку стола': 'Retry bench storage',
+  'Скачать черновик проекта': 'Download project draft',
+  'Отбросить черновик и открыть сохранённый стол': 'Discard draft and open saved bench',
+  'Не удалось скачать копию проекта.': 'Could not download the project backup.',
+  'Копия проекта скачана.': 'Project backup downloaded.',
+  'Скачать исходники без стола лаборатории': 'Download source files without the lab bench',
+  'В копии стола лаборатории есть неподдерживаемая деталь.':
+    'The lab bench backup contains an unsupported part.',
+  'Исходники, назначения выводов, настройки и стол лаборатории в одном файле.':
+    'Source files, pin assignments, settings and lab bench in one file.',
+  'На сервер будут записаны текущие исходники и стол лаборатории. Изменения других сеансов проверяются перед записью.':
+    'The current source files and lab bench will be saved to the server. Changes from other sessions are checked before writing.',
   'Проверить датчик': 'Test sensor',
   Измерение: 'Measurement',
   'С воздействием: {value}': 'With stimulus: {value}',
   'CH0 получает сигнал по проводу.': 'CH0 is reading a wired signal.',
   'Подключите питание VCC и GND.': 'Connect VCC and GND.',
+  'Конфликт уровней на проводах. Проверьте соединения, выделенные красным.':
+    'Conflicting levels on the bench. Check the wires highlighted in red.',
+  'Этот провод соединяет источники с разными уровнями. У цепи нет определённого сигнала.':
+    'This wire joins sources driving different levels. The connection has no defined logic level.',
+  'конфликт уровней': 'conflicting levels',
+  'Цифровой сигнал передаётся между деталями.': 'A digital signal travels between the parts.',
+  'Проверьте питание деталей и наличие источника сигнала.':
+    'Check that the parts have power and that one pin drives a signal.',
+  'Неверное подключение питания. Проверьте выводы VCC и GND детали.':
+    'Incorrect power connection. Check the part’s VCC and GND pins.',
+  'Этот контакт питания предназначен для выводов VCC и GND.':
+    'This supply contact is for VCC and GND pins.',
+  'Без подтяжки свободный вход в лаборатории читается как 0.':
+    'The lab reads an undriven input without a pull resistor as 0.',
   'Убрать воздействие': 'Remove stimulus',
   'Повернуть ладонь вниз': 'Point palm down',
   'Повернуть ладонь вперёд': 'Point palm forward',
@@ -465,6 +500,7 @@ export const lab: Record<string, string> = {
   'Показать всё · 0': 'Show all · 0',
   Детали: 'Parts',
   'Поиск детали': 'Search for a part',
+  'Детали не найдены.': 'No parts found.',
   'Детали страницы': 'Parts of the page',
   'Свойства детали': 'Part properties',
   Подпись: 'Label',
@@ -484,6 +520,9 @@ export const lab: Record<string, string> = {
   да: 'yes',
   нет: 'no',
   Выбранное: 'Selection',
+  'Ничего не выбрано': 'Nothing selected',
+  'Выберите деталь или провод на столе, чтобы увидеть свойства.':
+    'Select a part or wire on the bench to see its properties.',
   'Панели лаборатории': 'Laboratory panels',
   'Список деталей': 'Parts list',
   'Показать или скрыть список деталей': 'Show or hide the parts list',
@@ -605,6 +644,7 @@ export const lab: Record<string, string> = {
   'В проекте нет файла .cst. Создайте его во вкладке «Выводы».':
     'The project has no .cst file. Create it in the "Pins" tab.',
   Лаборатория: 'Laboratory',
+  'Инструменты лаборатории': 'Laboratory tools',
   'Ход времени': 'Flow of time',
   Пауза: 'Pause',
   Пуск: 'Run',
@@ -625,8 +665,7 @@ export const lab: Record<string, string> = {
   'Схема считается на {rate}, как на настоящей плате: время на плате идёт вровень с часами.':
     'The circuit is calculated at {rate}, as on a real board: board time keeps pace with the clock.',
   'Готовим схему…': 'Preparing the circuit…',
-  'Такта на выводе 4 нет · ': 'No clock on pin 4 · ',
-  'Пауза · ': 'Paused · ',
+  'Такта на выводе 4 нет': 'No clock on pin 4',
   'Время на плате:': 'Board time:',
   '{n} с': '{n} s',
   'Включить звук': 'Turn sound on',

@@ -65,6 +65,21 @@ test('a wrong answer gets a clue, not the solution, and the theory is one click 
   await expect(quiz.locator('.learn-option.right')).toHaveText(/Сохранит прежнее значение/);
 });
 
+test('quiz arrows move between options while Enter submits the focused answer', async ({
+  page,
+}) => {
+  await page.goto('/learn/verilog/latch-fix-quiz');
+  const quiz = page.locator('.learn-quiz');
+  const options = quiz.getByRole('radio');
+  await options.nth(0).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(options.nth(1)).toBeFocused();
+  await expect(quiz).toHaveAttribute('data-state', 'open');
+  await expect(page).toHaveURL(/\/learn\/verilog\/latch-fix-quiz$/);
+  await page.keyboard.press('Enter');
+  await expect(quiz).toHaveAttribute('data-state', 'solved');
+});
+
 test('the worked answer opens only after the practice is done', async ({ page }) => {
   await page.goto('/learn/verilog/latch-fix-review');
   const listing = page.locator('.learn-code');

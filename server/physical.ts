@@ -6,6 +6,7 @@ import type { Project, YosysNetlist } from '../shared/types';
 import type { PhysicalConfig, PhysicalResult, PhysicalToolStatus } from '../shared/physical';
 import type { FlattenRequest, FlattenWorkerMessage } from '../shared/worker-protocol';
 import { BuildManager } from './builds';
+import { readStoredNetlist } from './stored-netlist';
 import { JOB_ID, TERMINAL } from './job-constants';
 import { JobManager, type JobRecord } from './job-manager';
 import { captureTool, stopProcess } from './process-limits';
@@ -14,7 +15,6 @@ import { fixCarryHeads } from './carry-head';
 import { dropUnconstrainedPads, reservedPinsUsed, usesConfigurationPins } from './unconstrained';
 import { pllClockConstraints, prepareSdc } from './sdc';
 import { workspace } from './paths';
-import { atomicWrite } from './atomic-write';
 
 const RUNNER = fileURLToPath(new URL('./physical-yosys-runner.mjs', import.meta.url));
 const ARTIFACTS: Record<string, string> = {
@@ -191,15 +191,18 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
         bitstreamAvailable: false,
       };
       if (this.scheduler.stopping) throw new RequestError('Сервис завершает работу.', 503);
-      return await this.enqueue({
-        result,
-        project: structuredClone(project),
-        technology: build.technology,
-        rtl: build.rtl,
-        directory,
-        persistence: Promise.resolve(),
-        abort: new AbortController(),
-      });
+      return await this.enqueue(
+        {
+          result,
+          project: structuredClone(project),
+          technology: build.technology,
+          rtl: build.rtl,
+          directory,
+          persistence: Promise.resolve(),
+          abort: new AbortController(),
+        },
+        release,
+      );
     } finally {
       release();
     }
@@ -239,17 +242,24 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
 
   protected interrupt(result: PhysicalResult) {
     result.status = 'error';
+    result.bitstreamAvailable = false;
     result.stage = 'Размещение прервано перезапуском сервиса';
     result.error = result.stage;
   }
+  protected readonly incompleteStage =
+    'Сохранённое размещение неполно. Запустите размещение заново.';
+  protected requiredArtifacts(result: PhysicalResult) {
+    return result.bitstreamAvailable
+      ? [{ name: 'placement.json' }, { name: 'design.fs' }]
+      : [{ name: 'placement.json' }];
+  }
+  protected override incomplete(result: PhysicalResult) {
+    super.incomplete(result);
+    result.bitstreamAvailable = false;
+  }
   protected async attachStored(result: PhysicalResult, directory: string) {
-    try {
-      result.placed = JSON.parse(
-        await readFile(path.join(directory, 'placement.json'), 'utf8'),
-      ) as YosysNetlist;
-    } catch {
-      /* A failed or cancelled run may not have placed cells yet. */
-    }
+    result.placed = await readStoredNetlist(path.join(directory, 'placement.json'));
+    if (!result.placed) this.incomplete(result);
     try {
       result.report = JSON.parse(await readFile(path.join(directory, 'timing.json'), 'utf8'));
     } catch {
@@ -277,34 +287,24 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
   ) {
     return super.finish(job, status, stage, error);
   }
-  protected finalize(job: PhysicalJob) {
-    job.abort.abort();
-  }
   protected async stop(job: PhysicalJob) {
+    job.abort.abort();
     if (job.child) await this.stopChild(job.child);
+  }
+  protected finalize(_job: PhysicalJob, result: PhysicalResult) {
+    if (result.status !== 'success') result.bitstreamAvailable = false;
   }
   protected afterFinish(job: PhysicalJob) {
     this.trimMemory(job);
   }
   /** Метаданные и журнал пишутся вместе: журнал размещения не дописывается по частям. */
-  protected snapshotWriter(job: PhysicalJob) {
-    const json = this.metadataJson(job);
-    const { logs } = job.result;
+  protected snapshotWriter(job: PhysicalJob, result = job.result) {
+    const writeMetadata = super.snapshotWriter(job, result);
+    const { logs } = result;
     return async () => {
-      await atomicWrite(path.join(job.directory, 'metadata.json'), json);
       await writeFile(path.join(job.directory, 'logs.txt'), logs, 'utf8');
+      await writeMetadata();
     };
-  }
-  protected persistenceFailed(job: PhysicalJob, error: unknown) {
-    // Запись больше нельзя сохранить: завершить без повторной попытки, остановить процессы.
-    console.error(`${this.persistenceStage}:`, error);
-    if (TERMINAL.has(job.result.status)) return;
-    job.result.status = 'error';
-    job.result.stage = this.persistenceStage;
-    job.result.error = error instanceof Error ? error.message : String(error);
-    job.result.finishedAt = new Date().toISOString();
-    job.abort.abort();
-    void this.stop(job).then(() => this.scheduler.complete(job));
   }
   private stopChild(child: ChildProcess) {
     return stopProcess(child, { untilClosed: true });
@@ -321,16 +321,12 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
   }
 
   private async perform(job: PhysicalJob) {
-    if (TERMINAL.has(job.result.status)) {
-      this.scheduler.complete(job);
-      return;
-    }
     job.result.status = 'running';
     try {
       job.result.stage = 'Проверка nextpnr';
       await this.save(job);
       const health = await this.waitFor(job, this.health());
-      if (TERMINAL.has(job.result.status)) return;
+      if (this.isFinishing(job)) return;
       if (!health.available) throw new Error(health.error ?? 'nextpnr недоступен.');
       // The same project placed by another nextpnr may land differently: keep the version with the log.
       if (health.nextpnrVersion)
@@ -341,9 +337,9 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
         );
       job.result.stage = 'Подготовка плоского нетлиста';
       await this.save(job);
-      if (TERMINAL.has(job.result.status)) return;
+      if (this.isFinishing(job)) return;
       const whole = await this.flatten(job);
-      if (TERMINAL.has(job.result.status)) return;
+      if (this.isFinishing(job)) return;
       const cst =
         job.project.files.find((file) => file.name === job.result.config.cstFile)?.content ?? '';
       const {
@@ -381,10 +377,10 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
       const sdcText = userSdc + pllSdc;
       const sdc = sdcText !== '';
       if (sdc) await writeFile(path.join(job.directory, 'placement.sdc'), sdcText, 'utf8');
-      if (TERMINAL.has(job.result.status)) return;
+      if (this.isFinishing(job)) return;
       job.result.stage = 'Размещение и трассировка';
       await this.save(job);
-      if (TERMINAL.has(job.result.status)) return;
+      if (this.isFinishing(job)) return;
       await this.command(job, this.nextpnr, [
         '--device',
         'GW2AR-LV18QN88C8/I7',
@@ -412,7 +408,7 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
           job,
           `\nПредупреждение: схема не успевает на заданной частоте: ${line.replace(/^\s*Info:\s*/, '')}\n`,
         );
-      if (TERMINAL.has(job.result.status)) return;
+      if (this.isFinishing(job)) return;
       // Older nextpnr writes a wrong table into the head of some carry chains (apicula #541).
       const placement = fixCarryHeads(
         await readFile(path.join(job.directory, 'placement.json'), 'utf8'),
@@ -435,7 +431,7 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
       if (health.bitstreamAvailable) {
         job.result.stage = 'Генерация битстрима Apicula';
         await this.save(job);
-        if (TERMINAL.has(job.result.status)) return;
+        if (this.isFinishing(job)) return;
         await this.command(job, this.packer, [
           '-d',
           'GW2A-18C',
@@ -446,7 +442,7 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
           ...(usesConfigurationPins(placedCst) ? ['--sspi_as_gpio'] : []),
           'placement.json',
         ]);
-        if (TERMINAL.has(job.result.status)) return;
+        if (this.isFinishing(job)) return;
         await access(path.join(job.directory, 'design.fs'));
         job.result.bitstreamAvailable = true;
       }
@@ -456,7 +452,7 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
         job.result.bitstreamAvailable ? 'Битстрим готов' : 'Размещение готово',
       );
     } catch (cause) {
-      if (!TERMINAL.has(job.result.status))
+      if (!this.isFinishing(job))
         await this.finish(job, 'error', cause instanceof Error ? cause.message : String(cause));
     }
   }

@@ -5,6 +5,7 @@ import type * as monaco from 'monaco-editor/editor/editor.api.js';
 import type { Project } from '../../shared/types';
 import type { WorkTab } from '../lib/studio-tabs';
 import { workTabForFile } from '../lib/file-templates';
+import type { SourceLocation } from '../lib/netlist';
 
 export type HighlightedSource = { file: string; line: number };
 
@@ -17,15 +18,37 @@ export function resolveSourceName(
   file: string,
 ): string | undefined {
   const normalized = file.replaceAll('\\', '/');
-  return files.find((source) => source.name === file || normalized.endsWith(`/${source.name}`))
-    ?.name;
+  if (normalized.startsWith('/share/')) return undefined;
+  let best: string | undefined;
+  for (const { name } of files) {
+    if (name === normalized) return name;
+    if ((!best || name.length > best.length) && normalized.endsWith('/' + name)) best = name;
+  }
+  return best;
 }
 export function canNavigateTo(files: readonly { name: string }[], file: string): boolean {
-  const normalized = file.replaceAll('\\', '/');
-  return (
-    !normalized.startsWith('/share/') &&
-    files.some((source) => source.name === normalized || normalized.endsWith(`/${source.name}`))
+  return resolveSourceName(files, file) !== undefined;
+}
+
+export function matchesSource(
+  source: SourceLocation[],
+  highlighted?: HighlightedSource | null,
+  files?: readonly { name: string }[],
+): boolean {
+  if (!highlighted) return false;
+  return source.some(
+    (item) =>
+      !item.viaRegister &&
+      highlighted.line >= item.line &&
+      highlighted.line <= (item.endLine ?? item.line) &&
+      resolveSourceName(files ?? [{ name: highlighted.file }], item.file) === highlighted.file,
   );
+}
+
+function reveal(editor: monaco.editor.IStandaloneCodeEditor, line: number) {
+  editor.setPosition({ lineNumber: line, column: 1 });
+  editor.revealLineInCenter(line);
+  editor.focus();
 }
 
 /**
@@ -44,7 +67,11 @@ export function useSourceNavigation({
   setActiveFile: (name: string) => void;
   onError: (message: string) => void;
 }) {
-  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+  const mounted = useRef<{
+    file: string;
+    editor: monaco.editor.IStandaloneCodeEditor;
+    model: monaco.editor.ITextModel;
+  } | null>(null);
   const pendingNavigation = useRef<HighlightedSource | null>(null);
   const [highlightedSource, setHighlightedSource] = useState<HighlightedSource>();
 
@@ -60,15 +87,20 @@ export function useSourceNavigation({
         onError(t('Исходник {file} отсутствует в текущем проекте.', { file }));
         return;
       }
-      pendingNavigation.current = { file: sourceName, line };
       setWorkTab(workTabForFile(sourceName, projectRef.current.board));
       setActiveFile(sourceName);
       setHighlightedSource({ file: sourceName, line });
-      window.setTimeout(() => {
-        editorRef.current?.revealLineInCenter(line);
-        editorRef.current?.setPosition({ lineNumber: line, column: 1 });
-        editorRef.current?.focus();
-      }, 50);
+      const current = mounted.current;
+      if (
+        current?.file === sourceName &&
+        current.editor.getDomNode()?.isConnected &&
+        current.editor.getModel() === current.model
+      ) {
+        pendingNavigation.current = null;
+        reveal(current.editor, line);
+      } else {
+        pendingNavigation.current = { file: sourceName, line };
+      }
     },
     [projectRef, setWorkTab, setActiveFile, onError],
   );
@@ -76,21 +108,23 @@ export function useSourceNavigation({
   /** Редактор файла смонтирован: показать отложенную строку, если она относится к этому файлу. */
   const mountEditor = useCallback(
     (sourceName: string, editor: monaco.editor.IStandaloneCodeEditor) => {
-      editorRef.current = editor;
-      if (pendingNavigation.current?.file === sourceName) {
-        const line = pendingNavigation.current.line;
-        editor.setPosition({ lineNumber: line, column: 1 });
-        editor.revealLineInCenter(line);
-        pendingNavigation.current = null;
-      }
+      const model = editor.getModel();
+      if (!model) return;
+      mounted.current = { file: sourceName, editor, model };
+      const pending = pendingNavigation.current;
+      pendingNavigation.current = null;
+      if (pending?.file === sourceName) reveal(editor, pending.line);
     },
     [],
   );
-  const selectLine = useCallback(
-    (file: string, line: number) => setHighlightedSource({ file, line }),
-    [],
-  );
-  const clearHighlight = useCallback(() => setHighlightedSource(undefined), []);
+  const selectLine = useCallback((file: string, line: number) => {
+    pendingNavigation.current = null;
+    setHighlightedSource({ file, line });
+  }, []);
+  const clearHighlight = useCallback(() => {
+    pendingNavigation.current = null;
+    setHighlightedSource(undefined);
+  }, []);
 
   return {
     highlightedSource,

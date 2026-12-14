@@ -1,11 +1,12 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { BuildResult, Project, ToolchainStatus } from '../../../shared/types';
-import type { PhysicalResult } from '../../../shared/physical';
+import type { PhysicalConfig, PhysicalResult } from '../../../shared/physical';
 import type { JtagIdentity } from '../../lib/gowin-jtag';
 import type { LearningGuide, LearningWorkspace } from '../../lib/learning-types';
 import { linkVcdSignal } from '../../lib/signal-link';
 import type { WorkTab } from '../../lib/studio-tabs';
 import type { VcdSignal } from '../../lib/vcd';
+import type { LabSaveBindings } from '../lab/useLabBench';
 import { PanelSlot } from './PanelSlot';
 import { BoardPanel, ChipPanel, LabPanel, LearningPanel, SimulationPanel } from './lazy-panels';
 import { t } from '../../lib/i18n';
@@ -22,7 +23,9 @@ export interface LearningBindings {
 }
 /** Подключение платы и размещение на кристалле. */
 export interface HardwareBindings {
-  physical: { result: PhysicalResult | null; snapshot: string };
+  config: PhysicalConfig;
+  onConfigChange: (config: PhysicalConfig) => void;
+  physical: { result: PhysicalResult | null; snapshot: string; configMatches: boolean };
   onPhysicalResult: (result: PhysicalResult | null, snapshot: string) => void;
   onIdentity: (identity: JtagIdentity | null) => void;
   onProgrammed: (snapshot: string) => void;
@@ -48,6 +51,7 @@ export function PersistentPanels({
   setWorkTab,
   onSynthesize,
   onRevealSignal,
+  labSave,
 }: {
   visited: ReadonlySet<WorkTab>;
   workTab: WorkTab;
@@ -64,6 +68,7 @@ export function PersistentPanels({
   setWorkTab: (tab: WorkTab) => void;
   onSynthesize: () => void;
   onRevealSignal: (signal: VcdSignal) => void;
+  labSave: LabSaveBindings;
 }) {
   return (
     <>
@@ -78,7 +83,8 @@ export function PersistentPanels({
             guidedPreview={guidedPreview}
             project={project}
             projectSession={projectSession}
-            rtl={build?.rtl}
+            rtl={stale ? undefined : build?.rtl}
+            rtlStale={stale}
             onSynthesize={onSynthesize}
             synthesisBusy={busy}
             available={!!health?.capabilities.simulation}
@@ -97,7 +103,10 @@ export function PersistentPanels({
           resetKey={project.id}
         >
           <LabPanel
+            key={projectSession}
+            {...labSave}
             project={project}
+            cstFile={hardware.config.cstFile}
             active={workTab === 'virtual'}
             onChange={setProject}
             onOpenPins={() => setWorkTab('constraints')}
@@ -112,8 +121,11 @@ export function PersistentPanels({
           resetKey={project.id}
         >
           <ChipPanel
+            key={project.id}
             project={project}
-            technology={build?.technology}
+            config={hardware.config}
+            onConfigChange={hardware.onConfigChange}
+            technology={stale ? undefined : build?.technology}
             buildId={build?.status === 'success' && !stale ? build.id : undefined}
             onSynthesize={onSynthesize}
             synthesisBusy={busy}
@@ -152,6 +164,8 @@ export function PersistentPanels({
             key={project.board}
             project={project}
             physical={hardware.physical.result}
+            cstFile={hardware.config.cstFile}
+            configMatches={hardware.physical.configMatches}
             physicalSnapshot={hardware.physical.snapshot}
             onOpenChip={() => setWorkTab('chip')}
             onIdentity={hardware.onIdentity}

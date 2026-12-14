@@ -4,6 +4,14 @@ import { RequestError } from './errors';
 export function simulationScenarioSnapshot(config: SimulationConfig): string {
   const inputs = (values: Record<string, string>) =>
     Object.entries(values).sort(([a], [b]) => a.localeCompare(b));
+  const time = (timeNs: number) => {
+    try {
+      return simulationTimePs(timeNs);
+    } catch {
+      // A draft with an invalid time must still differ from a validated scenario.
+      return [timeNs];
+    }
+  };
   return JSON.stringify([
     config.clock,
     config.reset,
@@ -13,8 +21,8 @@ export function simulationScenarioSnapshot(config: SimulationConfig): string {
     config.periodNs,
     inputs(config.inputs),
     (config.stimuli ?? []).map((entry) => [entry.cycle, inputs(entry.inputs)]),
-    (config.timedStimuli ?? []).map((entry) => [entry.timeNs, inputs(entry.inputs)]),
-    (config.expectations ?? []).map((entry) => [entry.timeNs, entry.signal, entry.value]),
+    (config.timedStimuli ?? []).map((entry) => [time(entry.timeNs), inputs(entry.inputs)]),
+    (config.expectations ?? []).map((entry) => [time(entry.timeNs), entry.signal, entry.value]),
   ]);
 }
 

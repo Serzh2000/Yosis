@@ -23,6 +23,7 @@ interface Props {
   project: Project;
   physical?: PhysicalResult | null;
   physicalSnapshot: string;
+  configMatches: boolean;
   uartConnected: boolean;
   uartBusy?: boolean;
   closeUart: () => Promise<void>;
@@ -81,6 +82,7 @@ export function ProgrammingPanel({
   project,
   physical,
   physicalSnapshot,
+  configMatches,
   uartConnected,
   uartBusy = false,
   closeUart,
@@ -118,7 +120,8 @@ export function ProgrammingPanel({
   const mounted = useRef(true);
   const fileGeneration = useRef(0);
   const currentSnapshot = getProjectSnapshot(project);
-  const fresh = physicalIsFresh(physical, physicalSnapshot, currentSnapshot, sourceHash);
+  const fresh =
+    configMatches && physicalIsFresh(physical, physicalSnapshot, currentSnapshot, sourceHash);
   const artifact = source === 'project' ? projectArtifact : fileArtifact;
   const running = connecting || romProbing || setupBusy || receipt?.status === 'running';
   const validArtifact =
@@ -574,7 +577,9 @@ export function ProgrammingPanel({
               <>
                 <strong>
                   {physical?.status === 'success' && physical.bitstreamAvailable
-                    ? t('Сборка относится к предыдущим исходникам')
+                    ? configMatches
+                      ? t('Сборка относится к предыдущим исходникам')
+                      : t('Сборка использует другие ограничения или частоту')
                     : t('Битстрим проекта ещё не готов')}
                 </strong>
                 <span>

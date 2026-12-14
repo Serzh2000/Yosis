@@ -247,9 +247,9 @@ for (const outcome of ['cancelled', 'error'] as const) {
     await started.promise;
     if (outcome === 'cancelled') await manager.cancel(job.id);
     else manager.timeout(job.id);
-    assert.equal((await manager.get(job.id)).status, outcome);
     resume.release();
     await copied.promise;
+    await waitFor(async () => (await manager.get(job.id)).status === outcome);
     await setImmediate();
     assert.equal(manager.runs, 0);
   });

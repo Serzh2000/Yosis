@@ -2,8 +2,8 @@ import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { atomicWrite } from './atomic-write';
-import { RequestError, validateProject } from './validation';
-import type { Project } from '../shared/types';
+import { RequestError } from './validation';
+import { validateProjectBackup, type ProjectBackup } from '../shared/project-backup';
 import { MAX_COURSE_BACKUP_BYTES } from '../shared/learning-backup-limits';
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -46,7 +46,7 @@ export class UserStore {
   async get(
     user: string,
     id: string,
-  ): Promise<{ project: Project; revision: string; updatedAt: string }> {
+  ): Promise<{ project: ProjectBackup; revision: string; updatedAt: string }> {
     try {
       return JSON.parse(await readFile(this.filename(user, id), 'utf8'));
     } catch (error) {
@@ -58,7 +58,7 @@ export class UserStore {
   save(user: string, id: string, value: unknown, previousRevision?: string) {
     return this.serialize(user, async () => {
       const filename = this.filename(user, id),
-        project = validateProject(value);
+        project = validateProjectBackup(value);
       if (project.id && project.id.toLowerCase() !== id.toLowerCase())
         throw new RequestError('Идентификатор проекта не совпадает с адресом.');
       project.id = id.toLowerCase();

@@ -39,6 +39,41 @@ test('the startup screen opens the standalone textbook with account controls', a
   }
 });
 
+test('the 320px lesson footer keeps the stage count between the navigation buttons on one line', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 690 });
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: null } }));
+  for (const [lang, label] of [
+    ['ru', 'Страница этапа'],
+    ['en', 'Stage page'],
+  ]) {
+    await page.goto(`/learn/verilog/not-practice?lang=${lang}`);
+    const footer = page.locator('.lc-foot');
+    const count = footer.locator('.lc-count');
+    await expect(count).toBeInViewport();
+    await expect(count).toHaveAttribute('aria-label', label);
+    await expect(count).toHaveText('4 / 4');
+    const layout = await count.evaluate(async (element) => {
+      await document.fonts.ready;
+      const footer = element.parentElement!;
+      const [back, next] = Array.from(footer.querySelectorAll('button'), (button) =>
+        button.getBoundingClientRect(),
+      );
+      const count = element.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const lines = new Set(Array.from(range.getClientRects(), ({ top }) => Math.round(top)));
+      return {
+        lineCount: lines.size,
+        betweenButtons: back.right <= count.left && count.right <= next.left,
+        overflow: footer.scrollWidth - footer.clientWidth,
+      };
+    });
+    expect(layout).toEqual({ lineCount: 1, betweenButtons: true, overflow: 0 });
+  }
+});
+
 test('the studio textbook link returns to the same project and workspace', async ({ page }) => {
   await page.goto('/');
   await page

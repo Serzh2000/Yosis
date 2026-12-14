@@ -31,9 +31,6 @@ const asyncPins = (p: Params) =>
   flag(p, 'aclr') ? [input('ACLR', 1, { hint: t('Асинхронный сброс в 0') })] : [];
 const aclrActive = (ctx: EvalContext) => flag(ctx.p, 'aclr') && need(ctx, 'ACLR') === 1n;
 
-/** Переписывает всё состояние в «неизвестно». */
-const unknownState = (keys: string[]): State => Object.fromEntries(keys.map((key) => [key, null]));
-
 const jkff: BlockDef = {
   kind: 'jkff',
   title: t('JK-триггер'),
@@ -220,13 +217,9 @@ const ram: BlockDef = {
     return { Q: a === null ? null : (c.state[`m${a}`] ?? null) };
   },
   next: (c) => {
-    const keys = memKeys(2 ** num(c.p, 'addrBits'));
-    const we = c.in('WE');
-    if (we === null) return unknownState(keys);
-    if (we === 0n) return {};
+    if (c.in('WE') !== 1n) return {};
     const a = c.in('A');
-    if (a === null) return unknownState(keys);
-    return { [`m${a}`]: c.in('D') };
+    return a === null ? {} : { [`m${a}`]: c.in('D') };
   },
 };
 

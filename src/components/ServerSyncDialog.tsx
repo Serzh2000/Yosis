@@ -48,7 +48,7 @@ export function ServerSyncDialog({
   project: Project;
   user: string;
   onClose: () => void;
-  onOpenCopy: (project: Project) => Promise<void>;
+  onOpenCopy: (load: () => Promise<Project>) => Promise<void>;
   onCourseRestore: () => void;
   onLogout: () => Promise<void>;
   canLogout: boolean;
@@ -175,7 +175,7 @@ export function ServerSyncDialog({
                 : deleting
                   ? t('Локальная копия останется в браузере.')
                   : t(
-                      'На сервер будут записаны текущие исходники. Изменения других сеансов проверяются перед записью.',
+                      'На сервер будут записаны текущие исходники и стол лаборатории. Изменения других сеансов проверяются перед записью.',
                     )}
           </p>
           <div className="server-sync-actions">
@@ -294,7 +294,7 @@ export function ServerSyncDialog({
                         aria-label={t('Открыть локальную копию «{name}»', { name: item.name })}
                         onClick={() =>
                           void run(async () => {
-                            await onOpenCopy((await serverProject(item.id)).project);
+                            await onOpenCopy(async () => (await serverProject(item.id)).project);
                             onClose();
                           })
                         }
@@ -338,7 +338,11 @@ export function ServerSyncDialog({
           <section className="server-sync-course" aria-labelledby={courseId}>
             <div>
               <h4 id={courseId}>{t('Прогресс курса')}</h4>
-              <p>{t('Резервная копия включает результаты и черновики уроков.')}</p>
+              <p>
+                {t(
+                  'Копия включает результаты и черновики курса в студии. Прогресс и черновики учебника /learn хранятся отдельно.',
+                )}
+              </p>
             </div>
             <div className="server-sync-actions">
               <button

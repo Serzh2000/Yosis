@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useIsMobile } from '../hooks/useIsMobile';
 import type { Project } from '../../shared/types';
-import { language, switchLanguage, t } from '../lib/i18n';
+import { language, t } from '../lib/i18n';
 
 export function StudioHeader({
   project,
@@ -30,6 +30,7 @@ export function StudioHeader({
   onCancel,
   onSynthesize,
   onToggleTheme,
+  onSwitchLanguage,
   onGuide,
 }: {
   project: Project;
@@ -48,6 +49,7 @@ export function StudioHeader({
   onCancel: () => void;
   onSynthesize: () => void;
   onToggleTheme: () => void;
+  onSwitchLanguage: () => void;
   onGuide: () => void;
 }) {
   const mobile = useIsMobile();
@@ -114,7 +116,7 @@ export function StudioHeader({
             className="sh-btn quiet icon sh-lang"
             title={t('Язык интерфейса')}
             aria-label={t('Язык интерфейса')}
-            onClick={() => switchLanguage(language() === 'en' ? 'ru' : 'en')}
+            onClick={onSwitchLanguage}
           >
             {language() === 'en' ? 'RU' : 'EN'}
           </button>

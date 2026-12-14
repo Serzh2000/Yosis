@@ -481,6 +481,45 @@ test('clipboard text round-trips between documents with new IDs, unique names an
   });
   assert.throws(() => pasteSelection(doc, hostile, 0, 0));
 });
+test('clipboard duplicates whole net-label groups and keeps receiver-only copies connected', () => {
+  const doc = emptyCircuit();
+  const tag = 'b'.repeat(128);
+  doc.nodes.push(
+    node('tag_in', {}, { id: 'n2', name: tag }),
+    node('const', { value: '1' }, { id: 'n999999999', name: 'one' }),
+    node('tag_out', {}, { id: 'n3', name: tag }),
+    node('tag_in', {}, { id: 'n4', name: tag }),
+    node('output', {}, { id: 'n5', name: 'y' }),
+  );
+  doc.wires.push(
+    { id: 'w999999999', from: { node: 'n999999999', pin: 'Y' }, to: { node: 'n3', pin: 'A' } },
+    { id: 'w2', from: { node: 'n2', pin: 'Y' }, to: { node: 'n5', pin: 'A' } },
+  );
+  const fragment = serializeSelection(
+    doc,
+    doc.nodes.map(({ id }) => id),
+  );
+  const pasted = pasteSelection(doc, fragment, 20, 20);
+  const nodes = pasted.doc.nodes.slice(doc.nodes.length);
+  assert.deepEqual(pasted.ids, ['n1', 'n6', 'n7', 'n8', 'n9']);
+  assert.equal(nodes[0].name, nodes[2].name);
+  assert.equal(nodes[3].name, nodes[2].name);
+  assert.notEqual(nodes[2].name, tag);
+  assert.equal(nodes[2].name.length, 128);
+  assert.deepEqual(parseCircuit(JSON.stringify(pasted.doc)), pasted.doc);
+  assert.match(compileCircuit(pasted.doc, 'top'), new RegExp(`assign y_copy1 = ${nodes[2].name};`));
+  assert.match(
+    compileCircuit(pasted.doc, 'top'),
+    new RegExp(`assign ${nodes[2].name} = one_copy1;`),
+  );
+
+  const receiveOnly = pasteSelection(doc, serializeSelection(doc, ['n4']), 20, 20);
+  assert.equal(receiveOnly.doc.nodes.at(-1)!.name, tag);
+  assert.throws(() => pasteSelection(doc, 'null', 0, 0), /нет схемы Logra/);
+  const clip = JSON.parse(fragment);
+  clip.wires[0].from.node = 'n999999998';
+  assert.throws(() => pasteSelection(doc, JSON.stringify(clip), 0, 0), /нет схемы Logra/);
+});
 test('editing helpers: parameters are normalised, dangling wires dropped and alignment snaps to the grid', () => {
   const rom = node('rom');
   assert.equal((normalizeParams(rom, { addrBits: 4 }).words as string[]).length, 16);

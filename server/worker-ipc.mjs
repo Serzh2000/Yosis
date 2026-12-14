@@ -11,6 +11,12 @@ export async function loadYosys() {
   return /** @type {RunYosys} */ (runYosys);
 }
 
+/** Yosys reports a design error with a normal tool exit, independently of WASM or IPC failures. */
+export async function isYosysDiagnostic(/** @type {unknown} */ error) {
+  const runtime = await import('@yowasp/yosys').catch(() => undefined);
+  return !!runtime && error instanceof runtime.Exit && error.code === 1;
+}
+
 // process.send() queues large messages. Keep the IPC channel open until every
 // callback confirms that its bytes have been written, including logs and errors.
 

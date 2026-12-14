@@ -59,3 +59,18 @@ test('the top module is guessed when the settings do not name it', () => {
   assert.equal(project.name, 'plain');
   assert.throws(() => projectFromFolder([{ path: 'x/readme.md', text: '' }]), /Verilog/);
 });
+
+test('a selected folder project fails if a required source or ROM exceeds the read limit', () => {
+  const files = [
+    { path: 'demo/demo.gprj', text: gprj },
+    { path: 'demo/src/top.v', text: 'module top; endmodule' },
+    { path: 'different/src/unused.v', text: null },
+  ];
+  assert.equal(projectFromFolder(files).files[0].name, 'src/top.v');
+  for (const path of ['demo/src/pll/gowin rpll.v', 'demo/src/firmware.hex']) {
+    assert.throws(
+      () => projectFromFolder([...files, { path, text: null }]),
+      (cause: Error) => cause.message.includes(path) && cause.message.includes('512'),
+    );
+  }
+});

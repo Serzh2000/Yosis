@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import type { Project } from '../../../shared/types';
 import type { useServerSession } from '../../hooks/useServerSession';
+import type { OpenProject } from '../../hooks/useProjectSwitch';
 import { identifyProject } from '../../lib/projects';
 import { ServerLoginDialog } from '../ServerLoginDialog';
 import { ServerSyncDialog } from './lazy-panels';
@@ -13,7 +14,7 @@ interface ServerSyncProps {
   project: Project;
   busy: boolean;
   onCourseRestore: () => void;
-  openProject: (project: Project) => Promise<void>;
+  openProject: OpenProject;
 }
 
 export function ServerSyncSurface({
@@ -42,7 +43,9 @@ export function ServerSyncSurface({
         onClose={onClose}
         onLogout={logout}
         onCourseRestore={onCourseRestore}
-        onOpenCopy={(next) => openProject(identifyProject(next, true))}
+        onOpenCopy={async (load) => {
+          await openProject(async () => identifyProject(await load(), true));
+        }}
         onBusyChange={onBusyChange}
       />
     </Suspense>

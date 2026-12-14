@@ -108,3 +108,86 @@ test('a pin left by a deleted port is freed together with its IO_PORT line', () 
   assert.equal(pins(synced.project).old, undefined);
   assert.deepEqual(orphans(synced.project), []);
 });
+
+test('geometry and note edits leave manually assigned constraints byte-for-byte untouched', () => {
+  const doc = starterCircuit();
+  const first = { name: 'first.cst', content: 'IO_LOC "led0" 16;\r\n' };
+  const second = {
+    name: 'second.cst',
+    content: 'IO_LOC "led0" 15;\r\nIO_PORT "led0" IO_TYPE=LVCMOS33 DRIVE=8;\r\n',
+  };
+  const project = {
+    ...createWizardProject({ start: 'schematic', name: 'new', top: 'top' }),
+    files: [{ name: 'top.ysch', content: JSON.stringify(doc) }, first, second],
+  };
+  const note = newCircuitNode(doc, 'note', { text: 'A label' });
+  const edited = {
+    ...doc,
+    nodes: doc.nodes.map((node) => ({ ...node, x: node.x + 20 })).concat(note),
+  };
+  assert.equal(syncBoardConstraints(project, doc, edited, second.name).project, project);
+  assert.equal(
+    syncBoardConstraints(project, doc, removeCircuitNodes(doc, ['n2']), second.name).project,
+    project,
+  );
+});
+
+test('renaming and removing a board terminal changes only its generated assignment in the selected CST', () => {
+  const doc = starterCircuit();
+  const first = { name: 'first.cst', content: 'IO_LOC "s1" 87;\nIO_LOC "new_name" 88;\n' };
+  const second = {
+    name: 'second.cst',
+    content:
+      'IO_LOC "s1" 88;\nIO_PORT "s1" IO_TYPE=LVCMOS33 PULL_MODE=NONE;\n// other settings\nIO_LOC "led0" 16;\nIO_PORT "led0" DRIVE=8;\n',
+  };
+  const project = {
+    ...createWizardProject({ start: 'schematic', name: 'new', top: 'top' }),
+    files: [{ name: 'top.ysch', content: JSON.stringify(doc) }, first, second],
+  };
+  const renamed = {
+    ...doc,
+    nodes: doc.nodes.map((node) => (node.name === 's1' ? { ...node, name: 'new_name' } : node)),
+  };
+  const sync = syncBoardConstraints(project, doc, renamed, second.name);
+  const renamedCst = sync.project.files[2].content;
+  assert.equal(sync.project.files[1], first);
+  assert.deepEqual(sync.assigned, ['new_name → 88']);
+  assert.equal(sync.problems.length, 0);
+  assert.deepEqual(sync.constraints, {
+    name: second.name,
+    before: second.content,
+    after: renamedCst,
+  });
+  assert.doesNotMatch(renamedCst, /"s1"/);
+  assert.match(renamedCst, /IO_LOC "new_name" 88;/);
+  assert.match(renamedCst, /\/\/ other settings\nIO_LOC "led0" 16;\nIO_PORT "led0" DRIVE=8;/);
+
+  const removed = syncBoardConstraints(
+    sync.project,
+    renamed,
+    removeCircuitNodes(renamed, ['n1']),
+    second.name,
+  );
+  assert.doesNotMatch(removed.project.files[2].content, /"new_name"/);
+  assert.equal(removed.project.files[1], first);
+});
+
+test('terminal parameter edits preserve manual locations, aliases and electrical settings', () => {
+  const doc = starterCircuit();
+  const edited = {
+    ...doc,
+    nodes: doc.nodes.map((node) =>
+      node.kind === 'led' ? { ...node, params: { index: 2 } } : node,
+    ),
+  };
+  const base = withStarter(createWizardProject({ start: 'schematic', name: 'new', top: 'top' }));
+  assert.equal(pins(syncBoardConstraints(base, doc, edited).project).led0, '17');
+  for (const content of [
+    'IO_LOC "led0" 16;\nIO_PORT "led0" IO_TYPE=LVCMOS33 PULL_MODE=NONE;',
+    'IO_LOC "led0" 15;\nIO_PORT "led0" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;',
+    'IO_LOC "led0[0]" 15;\nIO_PORT "led0[0]" IO_TYPE=LVCMOS33 PULL_MODE=NONE;',
+  ]) {
+    const project = { ...base, files: [base.files[0], { name: 'manual.cst', content }] };
+    assert.equal(syncBoardConstraints(project, doc, edited, 'manual.cst').project, project);
+  }
+});

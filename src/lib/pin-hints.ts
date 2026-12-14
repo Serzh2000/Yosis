@@ -11,6 +11,7 @@ import {
 import {
   applyPinEdit,
   assignedPins,
+  constraintPort,
   packagePins,
   pinCompatibility,
   type CstDirective,
@@ -78,8 +79,11 @@ export function quickSuggestions(
   signals: PlannerSignal[],
   directives: CstDirective[],
 ): PinSuggestion[] {
+  const ports = new Map(signals.map((signal) => [signal.name, signal]));
   const assigned = new Set(
-    directives.filter((item) => item.kind === 'IO_LOC').map((item) => item.signal),
+    directives
+      .filter((item) => item.kind === 'IO_LOC')
+      .map((item) => constraintPort(item.signal, ports)?.name ?? item.signal),
   );
   const used = new Set(assignedPins(directives));
   const result: PinSuggestion[] = [];

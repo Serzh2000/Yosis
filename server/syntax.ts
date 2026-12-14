@@ -3,30 +3,22 @@ import { fileURLToPath } from 'node:url';
 import type { Project, Diagnostic } from '../shared/types';
 import type { SyntaxRequest, SyntaxWorkerMessage } from '../shared/worker-protocol';
 import { cpus } from 'node:os';
-import { JobCache, sourceKey } from './job-cache';
+import { JobCache, sourceKey, type Produced } from './job-cache';
 import { JobQueue, executorCount } from './job-queue';
 import { SpareWorkers } from './spare-workers';
 import { parseDiagnostics } from './validation';
 import { materializeCircuitProject } from '../shared/schematic';
 
 const runner = fileURLToPath(new URL('./syntax-runner.mjs', import.meta.url));
+type SyntaxResult = { diagnostics: Diagnostic[]; error?: string };
 interface SyntaxRecord {
   user: string;
   project: Project;
-  signal: AbortSignal;
   finished: boolean;
-  /** The worker ended by itself, so the result is its own answer. */
-  final?: boolean;
   logs: string;
   child?: ChildProcess;
-  resolve: (result: { diagnostics: Diagnostic[]; error?: string }) => void;
-}
-function forkWorker(): ChildProcess {
-  return fork(runner, [], {
-    execArgv: ['--max-old-space-size=1024'],
-    windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-  });
+  resolve: (result: Produced<SyntaxResult>) => void;
+  removeAbortListener: () => void;
 }
 export class SyntaxManager {
   private users = new Map<string, SyntaxRecord>();
@@ -34,9 +26,9 @@ export class SyntaxManager {
     'syntax',
     Math.min(4, Math.max(1, Math.floor(cpus().length / 3))),
   );
-  private cache = new JobCache<{ diagnostics: Diagnostic[]; error?: string }>();
+  private cache = new JobCache<SyntaxResult>();
   private spares = new SpareWorkers(
-    () => forkWorker(),
+    () => this.createWorker(),
     (child) => child.send({ warm: true } satisfies SyntaxRequest),
     this.concurrency,
   );
@@ -50,6 +42,13 @@ export class SyntaxManager {
   /** Keep warm Yosys workers ready. The server calls this once; tests and tools do not. */
   prewarm() {
     this.spares.enable();
+  }
+  protected createWorker(): ChildProcess {
+    return fork(runner, [], {
+      execArgv: ['--max-old-space-size=1024'],
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+    });
   }
   /** The answer already known for these sources, if any: the laboratory reuses a failure of it. */
   known(project: Project) {
@@ -65,18 +64,21 @@ export class SyntaxManager {
   private async submit(user: string, project: Project, signal: AbortSignal) {
     const release = this.queue.reserve();
     try {
-      let record!: SyntaxRecord;
-      const result = new Promise<{ diagnostics: Diagnostic[]; error?: string }>((resolve) => {
-        record = { user, project, signal, finished: false, logs: '', resolve };
+      return new Promise<Produced<SyntaxResult>>((resolve) => {
+        const abort = () => this.finish(record, 'Проверка отменена.');
+        const record: SyntaxRecord = {
+          user,
+          project,
+          finished: false,
+          logs: '',
+          resolve,
+          removeAbortListener: () => signal.removeEventListener('abort', abort),
+        };
+        this.queue.enqueue(record, release);
         this.users.set(user, record);
-        signal.addEventListener('abort', () => this.finish(record, 'Проверка отменена.'), {
-          once: true,
-        });
-        this.queue.enqueue(record);
-        if (signal.aborted) this.finish(record, 'Проверка отменена.');
+        signal.addEventListener('abort', abort, { once: true });
+        if (signal.aborted) abort();
       });
-      const answer = await result;
-      return { result: answer, final: record.final === true };
     } finally {
       release();
     }
@@ -93,14 +95,13 @@ export class SyntaxManager {
     }
     let child: ChildProcess;
     try {
-      child = this.spares.take() ?? forkWorker();
+      child = this.spares.take() ?? this.createWorker();
     } catch (error) {
       this.finish(record, error instanceof Error ? error.message : String(error));
       return;
     }
     record.child = child;
-    let success = false,
-      error: string | undefined;
+    let answer: Extract<SyntaxWorkerMessage, { type: 'success' | 'failure' }> | undefined;
     const log = (text: string) => {
       if (record.finished) return;
       if (Buffer.byteLength(record.logs) + Buffer.byteLength(text) > 1024 * 1024) {
@@ -111,8 +112,7 @@ export class SyntaxManager {
     };
     const onMessage = (value: SyntaxWorkerMessage) => {
       if (value.type === 'log') log(value.text ?? '');
-      else if (value.type === 'success') success = true;
-      else if (value.type === 'failure') error = value.error;
+      else if (value.type === 'success' || value.type === 'failure') answer = value;
       else if (value.type === 'idle') done(0, true);
     };
     child.on('message', onMessage);
@@ -125,32 +125,40 @@ export class SyntaxManager {
     const done = (code: number | null, reusable: boolean) => {
       child.off('message', onMessage);
       child.off('error', onError);
+      child.off('close', onClose);
       child.stdout?.off('data', onData);
       child.stderr?.off('data', onData);
       record.child = undefined;
-      record.final = !record.finished;
+      if (record.finished) {
+        this.queue.complete(record);
+        return;
+      }
+      const success = code === 0 && answer?.type === 'success';
+      const failure = answer?.type === 'failure' ? answer : undefined;
       this.finish(
         record,
-        code === 0 && success ? undefined : (error ?? 'Не удалось проверить Verilog.'),
+        success ? undefined : (failure?.error ?? 'Не удалось проверить Verilog.'),
+        success || (code === 0 && failure?.diagnostic === true),
       );
-      this.queue.complete(record);
-      if (reusable && !this.spares.give(child)) child.kill();
+      if (reusable && (!answer || !this.spares.give(child))) child.kill();
     };
-    child.once('close', (code) => done(code, false));
+    const onClose = (code: number | null) => done(code, false);
+    child.once('close', onClose);
     child.send({ project: record.project, reuse: true } satisfies SyntaxRequest, (cause) => {
       if (cause) this.finish(record, cause.message);
     });
   }
-  private finish(record: SyntaxRecord, error?: string) {
+  private finish(record: SyntaxRecord, error?: string, final = false) {
     if (record.finished) return;
     record.finished = true;
+    record.removeAbortListener();
     if (this.users.get(record.user) === record) this.users.delete(record.user);
     const diagnostics = parseDiagnostics(record.logs);
     if (error && !diagnostics.some((item) => item.severity === 'error'))
       diagnostics.push({ severity: 'error', message: error });
-    record.resolve({ diagnostics, ...(error ? { error } : {}) });
-    if (record.child && record.child.exitCode === null && record.child.signalCode === null)
-      record.child.kill();
-    else this.queue.complete(record);
+    record.resolve({ result: { diagnostics, ...(error ? { error } : {}) }, final });
+    if (record.child) {
+      if (record.child.exitCode === null && record.child.signalCode === null) record.child.kill();
+    } else this.queue.complete(record);
   }
 }

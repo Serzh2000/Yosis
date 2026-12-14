@@ -52,8 +52,9 @@ export function useSyntaxCheck(project: Project, enabled: boolean, synthesisBusy
             snapshot !== getProjectSnapshot(project)
           )
             return;
-          // A check cut short is not an answer about the text.
-          if (!result.error || result.diagnostics.some((item) => item.severity === 'error')) {
+          // A worker interruption can also include an error diagnostic. Only the server
+          // knows which failed checks are deterministic and can be reused.
+          if (!result.error) {
             answered.set(key, result.diagnostics);
             if (answered.size > MAX_ANSWERED) answered.delete(answered.keys().next().value!);
           }

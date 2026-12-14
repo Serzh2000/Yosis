@@ -13,6 +13,7 @@ import {
 import type { Project, SourceFile, YosysNetlist } from '../../shared/types';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { partForPin } from '../lib/board-parts';
+import { mergeConstraints, withActiveConstraints } from '../lib/physical-config';
 import { t } from '../lib/i18n';
 import { explainPin } from '../lib/pin-glossary';
 import { applySuggestions, ledBusPlan, quickSuggestions } from '../lib/pin-hints';
@@ -91,8 +92,13 @@ function singlePin(locations: CstDirective[]) {
     : null;
 }
 
-function pullOf(directives: CstDirective[], signal: string, fallback: PullMode = 'NONE'): PullMode {
-  const mode = readPinProperties(directives, signal).PULL_MODE?.toUpperCase();
+function pullOf(
+  directives: CstDirective[],
+  signal: string,
+  port?: PlannerSignal,
+  fallback: PullMode = 'NONE',
+): PullMode {
+  const mode = readPinProperties(directives, signal, port).PULL_MODE?.toUpperCase();
   if (mode === 'UP' || mode === 'DOWN' || mode === 'NONE') return mode;
   return fallback;
 }
@@ -101,9 +107,10 @@ function requiresText(
   locations: CstDirective[],
   directives: CstDirective[],
   signal: string,
+  port?: PlannerSignal,
   cstOnly = false,
 ) {
-  const standard = cstOnly ? undefined : readPinProperties(directives, signal).IO_TYPE;
+  const standard = cstOnly ? undefined : readPinProperties(directives, signal, port).IO_TYPE;
   return (
     (locations.length > 0 && singlePin(locations) === null) ||
     (standard !== undefined && standard.toUpperCase() !== 'LVCMOS33')
@@ -217,12 +224,13 @@ const SignalTable = memo(function SignalTable({
 });
 
 export function PinPlanner({
-  project,
+  project: sourceProject,
   rtl,
   busy,
   activeFile,
+  onSelectFile,
   initialSignal,
-  onChange,
+  onChange: updateProject,
   onSynthesize,
   renderEditor,
 }: {
@@ -230,6 +238,7 @@ export function PinPlanner({
   rtl?: YosysNetlist;
   busy: boolean;
   activeFile?: string;
+  onSelectFile: (file: string) => void;
   initialSignal?: string;
   onChange: (project: Project) => void;
   onSynthesize: () => void;
@@ -243,7 +252,6 @@ export function PinPlanner({
   const [selected, setSelected] = useState(initialSignal ?? '');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
-  const [targetFile, setTargetFile] = useState('');
   const [textTarget, setTextTarget] = useState<{ file: string; line?: number }>();
   const [bank, setBank] = useState<number | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
@@ -254,6 +262,11 @@ export function PinPlanner({
   const signalScroll = useRef<HTMLDivElement>(null);
   const editPanel = useRef<HTMLElement>(null);
   const mapPanel = useRef<HTMLElement>(null);
+  const project = useMemo(
+    () => withActiveConstraints(sourceProject, activeFile),
+    [sourceProject, activeFile],
+  );
+  const onChange = (edited: Project) => updateProject(mergeConstraints(sourceProject, edited));
   const signals = useMemo(
     () => (rtl ? plannerSignals(project, rtl) : (plannerSourceSignals(project) ?? [])),
     [project, rtl],
@@ -263,10 +276,27 @@ export function PinPlanner({
     [signals],
   );
   const directives = useMemo(() => readCst(project), [project]);
-  const { bySignal, byPin, records, unmatchedOwners } = useMemo(
-    () => indexAssignments(directives, signalsByName),
-    [directives, signalsByName],
-  );
+  const {
+    bySignal,
+    byPin,
+    records: activeRecords,
+    unmatchedOwners,
+  } = useMemo(() => indexAssignments(directives, signalsByName), [directives, signalsByName]);
+  // Keep links to obsolete names in other files for review, without occupying pins
+  // or supplying assignments for the active module from a different constraint set.
+  const records = useMemo(() => {
+    if (sourceProject === project) return activeRecords;
+    const result = new Map(activeRecords);
+    for (const item of readCst(sourceProject)) {
+      if (
+        item.kind !== 'CLOCK_LOC' &&
+        !result.has(item.signal) &&
+        !constraintPort(item.signal, signalsByName)
+      )
+        result.set(item.signal, item);
+    }
+    return result;
+  }, [sourceProject, project, activeRecords, signalsByName]);
   const cstSignals = useMemo(
     () =>
       [...records.keys()]
@@ -300,7 +330,7 @@ export function PinPlanner({
       ),
     [bySignal, directives, signals],
   );
-  const files = project.files.filter((file) => file.name.endsWith('.cst'));
+  const files = sourceProject.files.filter((file) => file.name.endsWith('.cst'));
   const matching = useMemo(() => {
     const term = query.trim().toLowerCase();
     return visiblePorts.filter((signal) => {
@@ -319,30 +349,34 @@ export function PinPlanner({
       });
     });
   }, [activeFilter, bySignal, query, records, visiblePorts]);
+  // An orphan in an alternative file is a navigation target. Only an explicit
+  // click on it can switch the destination of a pin edit.
+  const editable = (item: VisualSignal) => item.direction !== null || activeRecords.has(item.name);
+  const selectedPort = portsByName.get(selected);
   const current =
-    portsByName.get(selected) ??
-    (selected ? visiblePorts.find((item) => item.name.startsWith(`${selected}[`)) : undefined) ??
-    matching.find((item) => !bySignal.has(item.name)) ??
-    matching[0];
+    (selectedPort && editable(selectedPort) ? selectedPort : undefined) ??
+    (selected
+      ? visiblePorts.find((item) => editable(item) && item.name.startsWith(`${selected}[`))
+      : undefined) ??
+    matching.find((item) => editable(item) && !bySignal.has(item.name)) ??
+    matching.find(editable);
   const locations = current ? (bySignal.get(current.name) ?? none) : none;
   const record = current ? records.get(current.name) : undefined;
   const constraintName = record?.signal ?? current?.name;
-  const file =
-    files.find((item) => item.name === targetFile) ??
-    files.find((item) => item.name === record?.file) ??
-    files.find((item) => item.name === activeFile) ??
-    files[0];
+  const file = files.find((item) => item.name === activeFile) ?? files[0];
   const fileName = file?.name ?? 'board.cst';
   const textFile = files.find((item) => item.name === textTarget?.file) ?? file;
   const shownFileName = view === 'text' ? (textFile?.name ?? fileName) : fileName;
   const cstOnly = current?.direction === null;
+  const currentPort = current?.direction ? current : undefined;
   const oldPin = singlePin(locations);
-  const originalPull = constraintName ? pullOf(directives, constraintName) : 'NONE';
+  const originalPull = constraintName ? pullOf(directives, constraintName, currentPort) : 'NONE';
   const pending = draft?.signal === current?.name ? draft : null;
   const selectedPin = pending?.pin ?? oldPin;
   const pull = pending?.pull ?? originalPull;
   const contact = selectedPin === null ? undefined : pinsByNumber.get(selectedPin);
-  const manual = !!constraintName && requiresText(locations, directives, constraintName, cstOnly);
+  const manual =
+    !!constraintName && requiresText(locations, directives, constraintName, currentPort, cstOnly);
   const dirty =
     !!pending &&
     (pending.pin !== oldPin ||
@@ -366,7 +400,7 @@ export function PinPlanner({
       : null;
   const holderConflict =
     contact && holder
-      ? holders.length > 1 || requiresText(holderLocations, directives, holder)
+      ? holders.length > 1 || requiresText(holderLocations, directives, holder, holderSignal)
         ? t('Конфликт на выводе {pin}. Исправьте назначения в тексте .cst.', {
             pin: contact.number,
           })
@@ -407,6 +441,7 @@ export function PinPlanner({
               pull: pullOf(
                 directives,
                 constraintName ?? current.name,
+                currentPort,
                 current.direction !== null && [87, 88].includes(number) ? 'DOWN' : 'NONE',
               ),
             },
@@ -415,14 +450,22 @@ export function PinPlanner({
       if (mobile)
         requestAnimationFrame(() => editPanel.current?.scrollIntoView({ block: 'nearest' }));
     },
-    [busy, constraintName, current, directives, manual, mobile],
+    [busy, constraintName, current, currentPort, directives, manual, mobile],
   );
 
-  const chooseSignal = useCallback((name: string) => {
-    setSelected(name);
-    setDraft((previous) => (previous?.signal === name ? previous : null));
-    setFeedback(undefined);
-  }, []);
+  const chooseSignal = useCallback(
+    (name: string) => {
+      const source = records.get(name)?.file;
+      if (source && source !== activeFile) {
+        onSelectFile(source);
+        setTextTarget(undefined);
+      }
+      setSelected(name);
+      setDraft((previous) => (previous?.signal === name ? previous : null));
+      setFeedback(undefined);
+    },
+    [activeFile, onSelectFile, records],
+  );
 
   const selectRow = useCallback(
     (name: string) => {
@@ -441,16 +484,17 @@ export function PinPlanner({
           locations,
           directives,
           records.get(name)?.signal ?? name,
+          signalsByName.get(name),
           !signalsByName.has(name),
         )
       ) {
         selectRow(name);
         return;
       }
-      if (current?.name !== name) chooseSignal(name);
+      chooseSignal(name);
       setPicking(name);
     },
-    [bySignal, chooseSignal, current?.name, directives, records, selectRow, signalsByName],
+    [bySignal, chooseSignal, directives, records, selectRow, signalsByName],
   );
 
   const pickingSignal = picking ? portsByName.get(picking) : undefined;
@@ -529,7 +573,7 @@ export function PinPlanner({
           signal: holder,
           pin: swapPin,
           file: holderLocations[0]?.file ?? fileName,
-          pull: pullOf(directives, holder),
+          pull: pullOf(directives, holder, holderSignal),
         });
       }
       onChange(next);
@@ -654,7 +698,11 @@ export function PinPlanner({
                 onChange={(event) => {
                   if (view === 'text') setTextTarget({ file: event.target.value });
                   else {
-                    setTargetFile(event.target.value);
+                    onSelectFile(event.target.value);
+                    setTextTarget(undefined);
+                    setDraft(null);
+                    setPicking(null);
+                    setSelected('');
                     setFeedback(undefined);
                   }
                 }}

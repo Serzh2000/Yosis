@@ -38,7 +38,7 @@ export function ProjectLibraryDialog({
   onCreate: () => void;
   onRename: (id: string, name: string) => Promise<void>;
   onDuplicate: (id: string, name: string) => Promise<void>;
-  onDelete: (id: string, revision: string) => Promise<void>;
+  onDelete: (project: ProjectSummary) => Promise<void>;
   embedded?: boolean;
   onBusyChange?: (busy: boolean) => void;
 }) {
@@ -48,11 +48,12 @@ export function ProjectLibraryDialog({
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const trigger = useRef<HTMLButtonElement | null>(null);
+  const trigger = useRef<HTMLButtonElement | 'create' | null>(null);
   const create = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (action || trigger.current === null) return;
-    (trigger.current.isConnected ? trigger.current : create.current)?.focus();
+    const target = trigger.current;
+    (target !== 'create' && target.isConnected ? target : create.current)?.focus();
     trigger.current = null;
   }, [action]);
 
@@ -67,6 +68,9 @@ export function ProjectLibraryDialog({
     setError('');
     try {
       await operation();
+      // A subscription may refresh the list after the form closes. Do not focus
+      // a deleted row even when React has not removed it from the DOM yet.
+      if (action?.kind === 'delete') trigger.current = 'create';
       setAction(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Не удалось изменить проект.'));
@@ -127,7 +131,7 @@ export function ProjectLibraryDialog({
             event.preventDefault();
             void run(() =>
               action.kind === 'delete'
-                ? onDelete(action.project.id, action.project.revision)
+                ? onDelete(action.project)
                 : action.kind === 'rename'
                   ? onRename(action.project.id, name)
                   : onDuplicate(action.project.id, name),
@@ -142,7 +146,7 @@ export function ProjectLibraryDialog({
                 : t('Создать копию проекта')}
           </h4>
           {action.kind === 'delete' ? (
-            <p>{t('Исходники этого проекта будут удалены из библиотеки браузера.')}</p>
+            <p>{t('Исходники и стол лаборатории этого проекта будут удалены из браузера.')}</p>
           ) : (
             <label>
               {t('Название')}

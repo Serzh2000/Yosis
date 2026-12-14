@@ -1,9 +1,10 @@
 import { t } from '../lib/i18n';
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useLayoutEffect, useMemo, useState } from 'react';
 import { Play } from 'lucide-react';
 import { parseCircuit } from '../../shared/schematic';
 import type { Project } from '../../shared/types';
-import { exerciseDraft } from './drafts';
+import { useExerciseDraft } from './useExerciseDraft';
+import { DraftNotice } from './DraftNotice';
 import type { CircuitExercise } from './content/schema';
 import { useExerciseRun, type RunResult } from './useExerciseRun';
 import { RestoreDraftButton } from './RestoreDraftButton';
@@ -37,15 +38,16 @@ export function SchematicTask({
     [exercise],
   );
   const [project, setProject] = useState<Project>(starter);
-  const draft = useMemo(() => exerciseDraft('circuit', pageId, owner), [pageId, owner]);
+  const { draft, save, revision, notice } = useExerciseDraft('circuit', pageId, owner);
   const [draftError, setDraftError] = useState('');
   const run = useExerciseRun(onResult);
   const { reset } = run;
 
   // Old drafts may contain truncated JSON.
-  useEffect(() => {
+  useLayoutEffect(() => {
     reset();
-    const saved = draft.load();
+    setDraftError('');
+    const saved = draft.open();
     if (saved !== null) {
       try {
         parseCircuit(saved);
@@ -66,7 +68,7 @@ export function SchematicTask({
           }
         : starter,
     );
-  }, [draft, starter, reset]);
+  }, [draft, starter, reset, revision]);
 
   const source = project.files.find((file) => isSchematic(file.name));
   if (!source) return <p className="learn-note">{t('В этом задании нет схемы.')}</p>;
@@ -75,14 +77,8 @@ export function SchematicTask({
     setProject(next);
     const content = next.files.find((file) => isSchematic(file.name))?.content;
     if (content === undefined) return;
-    const result = draft.save(content);
-    setDraftError(
-      result === 'saved'
-        ? ''
-        : result === 'too-large'
-          ? t('Черновик слишком большой. Новая версия не сохранена.')
-          : t('Не удалось сохранить черновик в браузере.'),
-    );
+    setDraftError('');
+    save(content);
   };
   return (
     <div className="learn-sim">
@@ -111,12 +107,7 @@ export function SchematicTask({
           type="button"
           className="button subtle"
           disabled={run.busy}
-          onClick={() => {
-            draft.clear();
-            setDraftError('');
-            reset();
-            setProject(starter);
-          }}
+          onClick={() => change(starter)}
         >
           {t('Начать схему заново')}
         </button>
@@ -142,6 +133,7 @@ export function SchematicTask({
           <span className="learn-ok">{t('Задание уже выполнено')}</span>
         ) : null}
       </div>
+      <DraftNotice {...notice} disabled={run.busy} />
       {draftError ? (
         <p role="alert" className="learn-note">
           {draftError}

@@ -16,10 +16,9 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { SAYLINX_RBF_BYTES, type SaylinxBuildResult } from '../shared/saylinx-programming';
+import { quartusProjectFiles } from '../shared/saylinx-project';
 import type { Project } from '../shared/types';
-import { quartusProjectFiles } from '../src/lib/saylinx';
 import { environmentApiOptions, LOOPBACK_HOSTS, type ApiOptions } from './api-security';
-import { TERMINAL } from './job-constants';
 import { JobManager, type JobRecord } from './job-manager';
 import { captureTool, stopProcess } from './process-limits';
 import { BitstreamCache, bitstreamKey, type CachedBitstream } from './saylinx-cache';
@@ -330,8 +329,8 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
       result: {
         id,
         projectHash: key,
-        status: 'success',
-        stage: 'Битстрим Cyclone IV готов (без Quartus)',
+        status: 'queued',
+        stage: 'Сохранение битстрима Cyclone IV',
         startedAt: now,
         finishedAt: now,
         elapsedMs: 0,
@@ -340,7 +339,7 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
       },
     };
     this.records.set(id, record);
-    await this.save(record);
+    await this.finish(record, 'success', 'Битстрим Cyclone IV готов (без Quartus)');
     this.trimMemory(record);
     void this.retention.sweep();
     return structuredClone(record.result);
@@ -360,20 +359,23 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
     const release = this.scheduler.reserve();
     try {
       const { id, directory } = await this.prepareDirectory(sources, { 'logs.txt': '' });
-      return await this.enqueue({
-        directory,
-        key,
-        toolchainIdentity: toolchain.identity,
-        persistence: Promise.resolve(),
-        result: {
-          id,
-          projectHash: key,
-          status: 'queued',
-          stage: 'Ожидает сборки Quartus',
-          startedAt: new Date().toISOString(),
-          logs: '',
+      return await this.enqueue(
+        {
+          directory,
+          key,
+          toolchainIdentity: toolchain.identity,
+          persistence: Promise.resolve(),
+          result: {
+            id,
+            projectHash: key,
+            status: 'queued',
+            stage: 'Ожидает сборки Quartus',
+            startedAt: new Date().toISOString(),
+            logs: '',
+          },
         },
-      });
+        release,
+      );
     } finally {
       release();
     }
@@ -398,7 +400,7 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
       // An identical build, started earlier, is waited for and its file is taken from the cache.
       for (;;) {
         const hit = await this.cache.find(record.key);
-        if (TERMINAL.has(record.result.status)) return;
+        if (this.isFinishing(record)) return;
         if (hit) {
           await copyFile(hit.file, artifact);
           record.result.sha256 = hit.sha256;
@@ -421,13 +423,13 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
       record.result.stage = 'Сборка Quartus';
       const { root, identity } = await this.toolchain();
       if (record.toolchainIdentity !== identity) throw new RequestError(unavailable, 503);
-      if (TERMINAL.has(record.result.status)) return;
+      if (this.isFinishing(record)) return;
       await writeFile(artifact, '', { flag: 'wx' });
-      if (TERMINAL.has(record.result.status)) return;
+      if (this.isFinishing(record)) return;
       if (this.local) {
         const work = path.join(record.directory, 'work');
         await this.copyLocalSources(sources, work);
-        if (TERMINAL.has(record.result.status)) return;
+        if (this.isFinishing(record)) return;
         const bin = path.join(root, 'bin64');
         const env = this.quartusEnv(root, work);
         const failure = (tool: string, code: number | null) =>
@@ -438,7 +440,7 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
           ['--flow', 'compile', path.join(work, 'yosis')],
           { env, failure },
         );
-        if (TERMINAL.has(record.result.status)) return;
+        if (this.isFinishing(record)) return;
         await this.runTool(
           record,
           path.join(bin, 'quartus_cpf.exe'),
@@ -451,7 +453,7 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
           ],
           { env, failure },
         );
-        if (TERMINAL.has(record.result.status)) return;
+        if (this.isFinishing(record)) return;
         await copyFile(path.join(work, 'design.rbf'), artifact);
       } else {
         const args = quartusArguments(
@@ -468,16 +470,16 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
             ].join('\n'),
           ],
         );
-        if (TERMINAL.has(record.result.status)) return;
+        if (this.isFinishing(record)) return;
         await this.runTool(record, this.sandbox, args, {
           env: {},
           addressSpaceMb: 8192,
           failure: (_executable, code) => `Quartus: exit ${code ?? 'signal'}`,
         });
       }
-      if (TERMINAL.has(record.result.status)) return;
+      if (this.isFinishing(record)) return;
       if ((await this.toolchain()).identity !== identity) throw new RequestError(unavailable, 503);
-      if (TERMINAL.has(record.result.status)) return;
+      if (this.isFinishing(record)) return;
       const file = await open(
         artifact,
         constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
@@ -534,6 +536,13 @@ export class SaylinxBuildManager extends JobManager<SaylinxBuildResult, Record> 
     result.error = result.stage;
   }
 
+  protected readonly incompleteStage =
+    'Битстрим Saylinx повреждён или отсутствует. Повторите сборку.';
+  protected requiredArtifacts(result: SaylinxBuildResult) {
+    return [
+      { name: bitstream, min: SAYLINX_RBF_BYTES, max: SAYLINX_RBF_BYTES, sha256: result.sha256 },
+    ];
+  }
   protected async attachStored() {}
 
   protected cancelRecord(record: Record) {

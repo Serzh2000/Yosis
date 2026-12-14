@@ -173,10 +173,19 @@ interface CstPinEdit {
 export interface PinEdit extends CstPinEdit {
   pull: 'NONE' | 'UP' | 'DOWN';
 }
-function properties(directives: CstDirective[], signal: string): Map<string, string> {
+function isSignalName(name: string, signal: string, port?: PlannerSignal): boolean {
+  if (!port) return name === signal;
+  return name === port.name || (!port.name.endsWith(']') && name === `${port.name}[0]`);
+}
+
+function properties(
+  directives: CstDirective[],
+  signal: string,
+  port?: PlannerSignal,
+): Map<string, string> {
   const result = new Map<string, string>();
   for (const directive of directives.filter(
-    (value) => value.kind === 'IO_PORT' && value.signal === signal,
+    (value) => value.kind === 'IO_PORT' && isSignalName(value.signal, signal, port),
   )) {
     const matches = [...directive.value.matchAll(/([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([^\s]+)/g)];
     if (
@@ -202,9 +211,10 @@ function properties(directives: CstDirective[], signal: string): Map<string, str
 export function readPinProperties(
   directives: CstDirective[],
   signal: string,
+  port?: PlannerSignal,
 ): Record<string, string> {
   try {
-    return Object.fromEntries(properties(directives, signal));
+    return Object.fromEntries(properties(directives, signal, port));
   } catch {
     return {};
   }
@@ -215,18 +225,21 @@ export function constraintPort(name: string, signals: ReadonlyMap<string, Planne
   return signals.get(name) ?? (name.endsWith('[0]') ? signals.get(name.slice(0, -3)) : undefined);
 }
 
-function removePinDirectives(
+export function removePinDirectives(
   project: Project,
   directives: CstDirective[],
   signal: string,
   kinds: CstDirective['kind'][],
+  port?: PlannerSignal,
 ) {
   return project.files.map((file) => {
     let content = file.content;
     for (const command of directives
       .filter(
         (value) =>
-          value.file === file.name && value.signal === signal && kinds.includes(value.kind),
+          value.file === file.name &&
+          isSignalName(value.signal, signal, port) &&
+          kinds.includes(value.kind),
       )
       .sort((a, b) => b.start - a.start)) {
       const segment = content.slice(command.start, command.end);
@@ -264,7 +277,9 @@ function assertPinTarget(
   if (incompatible) throw new Error(incompatible);
   const occupied = directives.find(
     (value) =>
-      value.kind === 'IO_LOC' && value.signal !== signal && assignedPins([value]).includes(number),
+      value.kind === 'IO_LOC' &&
+      !isSignalName(value.signal, signal, port) &&
+      assignedPins([value]).includes(number),
   );
   if (occupied)
     throw new Error(
@@ -355,8 +370,13 @@ export function applyPinEdit(project: Project, signals: PlannerSignal[], edit: P
   if (!/\.cst$/i.test(edit.file)) throw new Error(t('Выберите файл .cst.'));
   if (!['NONE', 'UP', 'DOWN'].includes(edit.pull)) throw new Error(t('Неизвестная подтяжка.'));
   const directives = readCst(project);
+  const locations = directives.filter(
+    (value) => value.kind === 'IO_LOC' && isSignalName(value.signal, edit.signal, signal),
+  );
+  if (locations.length > 1)
+    throw new Error(t('{signal}: несколько IO_LOC.', { signal: edit.signal }));
   if (edit.pin !== null) assertPinTarget(directives, edit.signal, edit.pin, signal);
-  const attributes = properties(directives, edit.signal);
+  const attributes = properties(directives, edit.signal, signal);
   if (attributes.has('IO_TYPE') && !/^LVCMOS33$/i.test(attributes.get('IO_TYPE')!))
     throw new Error(
       t(
@@ -364,18 +384,13 @@ export function applyPinEdit(project: Project, signals: PlannerSignal[], edit: P
       ),
     );
   // Never turn an existing pair assignment into a single pin silently.
-  if (
-    directives.some(
-      (value) =>
-        value.kind === 'IO_LOC' && value.signal === edit.signal && !/^\d+$/.test(value.value),
-    )
-  )
+  if (locations.some((value) => !/^\d+$/.test(value.value)))
     throw new Error(t('Парное или символьное назначение редактируйте в тексте .cst.'));
   attributes.set('IO_TYPE', 'LVCMOS33');
   attributes.set('PULL_MODE', edit.pull);
   const replaceKinds: CstDirective['kind'][] =
     edit.pin === null ? ['IO_LOC'] : ['IO_LOC', 'IO_PORT'];
-  const files = removePinDirectives(project, directives, edit.signal, replaceKinds);
+  const files = removePinDirectives(project, directives, edit.signal, replaceKinds, signal);
   if (edit.pin !== null) {
     let file = files.find((value) => value.name === edit.file);
     if (!file) {
@@ -385,13 +400,22 @@ export function applyPinEdit(project: Project, signals: PlannerSignal[], edit: P
       };
       files.push(file);
     }
+    const newline = project.files
+      .find((value) => value.name === edit.file)
+      ?.content.includes('\r\n')
+      ? '\r\n'
+      : '\n';
     const clock =
       edit.pin === 4 &&
       signal.direction === 'input' &&
-      !directives.some((value) => value.kind === 'CLOCK_LOC' && value.signal === edit.signal)
-        ? `CLOCK_LOC "${edit.signal}" BUFG;\n`
+      !directives.some(
+        (value) => value.kind === 'CLOCK_LOC' && isSignalName(value.signal, edit.signal, signal),
+      )
+        ? `CLOCK_LOC "${edit.signal}" BUFG;${newline}`
         : '';
-    file.content += `${file.content.endsWith('\n') ? '' : '\n'}IO_LOC "${edit.signal}" ${edit.pin};\nIO_PORT "${edit.signal}" ${[...attributes].map(([key, value]) => `${key}=${value}`).join(' ')};\n${clock}`;
+    const separator = file.content && !file.content.endsWith('\n') ? newline : '';
+    const options = [...attributes].map(([key, value]) => `${key}=${value}`).join(' ');
+    file.content += `${separator}IO_LOC "${edit.signal}" ${edit.pin};${newline}IO_PORT "${edit.signal}" ${options};${newline}${clock}`;
   }
   return validateProject({ ...project, files });
 }

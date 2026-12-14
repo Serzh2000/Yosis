@@ -1,4 +1,4 @@
-import { request } from './api';
+import { ApiError, request } from './api';
 import { translateServerMessage } from './i18n';
 
 interface JobRecord {
@@ -18,6 +18,14 @@ type JobUpdate<T> = Partial<T> & {
 const rawLogs = new WeakMap<object, string>();
 
 const terminalStatuses = new Set(['success', 'error', 'cancelled']);
+
+export function jobUnavailable(cause: unknown): boolean {
+  return cause instanceof ApiError && (cause.status === 404 || cause.status === 410);
+}
+
+export function pollRetryDelay(failures: number): number {
+  return Math.min(10_000, 300 * 2 ** Math.min(failures, 6));
+}
 
 /** The server repeats every field on each poll: they are the same as far as the holder can tell. */
 function sameFields(current: object, metadata: object) {

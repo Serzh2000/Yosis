@@ -6,6 +6,12 @@ export const reservedWords = new Set(
   ),
 );
 
+export const MAX_VERILOG_IDENTIFIER_LENGTH = 128;
+
 export function validIdentifier(name: string): boolean {
-  return /^[A-Za-z_][A-Za-z0-9_$]{0,127}$/.test(name) && !reservedWords.has(name);
+  return (
+    name.length <= MAX_VERILOG_IDENTIFIER_LENGTH &&
+    /^[A-Za-z_][A-Za-z0-9_$]*$/.test(name) &&
+    !reservedWords.has(name)
+  );
 }

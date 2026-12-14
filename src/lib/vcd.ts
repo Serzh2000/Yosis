@@ -288,6 +288,13 @@ export function parseVcd(text: string): VcdTrace {
       data.changes.push({ time: currentTime, value: normalized });
     }
   };
+  const valueId = () => {
+    const id = tokens.next();
+    if (id === null || series.has(id) || ignoredIds.has(id)) return id;
+    // A declared identifier can resemble a time marker. Without that declaration,
+    // consuming a time marker here would silently discard part of a malformed trace.
+    return /^#\d+$/.test(id) || id === '$end' ? null : id;
+  };
   while ((token = tokens.next()) !== null) {
     if (token.startsWith('#')) {
       if (!/^#\d+$/.test(token))
@@ -340,14 +347,14 @@ export function parseVcd(text: string): VcdTrace {
         throw new Error(
           t('Некорректное двоичное значение VCD «{token}».', { token: token.slice(0, 60) }),
         );
-      const id = tokens.next();
+      const id = valueId();
       if (id === null)
         throw new Error(t('В VCD отсутствует идентификатор после двоичного значения.'));
       change(id, value, true);
       continue;
     }
     if (/^[rRsS]/.test(token)) {
-      const id = tokens.next();
+      const id = valueId();
       if (id === null)
         throw new Error(t('В VCD отсутствует идентификатор после real/string значения.'));
       change(id, token.slice(1), false);

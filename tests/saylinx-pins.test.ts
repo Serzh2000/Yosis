@@ -133,6 +133,19 @@ test('an invalid manual signal leaves the existing assignment intact', () => {
   assert.deepEqual(files, saylinxDemo.files);
 });
 
+test('assigning and releasing a Saylinx pin keeps untouched QSF lines byte-for-byte', () => {
+  const untouched = '# Heading  \r\n\r\nset_location_assignment PIN_F9 -to led[1]\r\n# End \r\n';
+  const files = [
+    {
+      name: 'board.qsf',
+      content: `set_location_assignment PIN_E10 -to led[0]\r\n${untouched}`,
+    },
+  ];
+  const { files: moved } = assignSaylinxPin(files, 'led[0]', 'T2');
+  assert.equal(moved[0].content, `${untouched}set_location_assignment PIN_T2 -to led[0]\r\n`);
+  assert.equal(releaseSaylinxPin(moved, 'led[0]')[0].content, untouched);
+});
+
 test('Quartus export rejects pin errors and accepts warnings', () => {
   for (const pin of ['N13', 'H4']) {
     const files = assignSaylinxPin(saylinxDemo.files, 'led[0]', pin).files;

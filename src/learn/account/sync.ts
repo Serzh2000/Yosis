@@ -124,10 +124,10 @@ export class ProgressSync {
   private dirty = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private running: Promise<void> | null = null;
-  private writes = new Set<Promise<void>>();
+  private writes = new Map<Promise<void>, string | null>();
   private unsaved = new Map<string, WireBook>();
   private generation = 0;
-  private listeners = new Set<(books: string[]) => void>();
+  private listeners = new Set<(books: string[], owner: string | null) => void>();
   /** Called when the server says the login is over. */
   onSignedOut: (() => void) | null = null;
 
@@ -139,12 +139,12 @@ export class ProgressSync {
   ) {}
 
   /** Subscribes to «these books changed in storage»; returns the way out. */
-  onApplied(listener: (books: string[]) => void): () => void {
+  onApplied(listener: (books: string[], owner: string | null) => void): () => void {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
   }
-  private emit(books: string[]) {
-    if (books.length) for (const listener of this.listeners) listener(books);
+  private emit(books: string[], owner: string | null) {
+    if (books.length) for (const listener of this.listeners) listener(books, owner);
   }
 
   private read(storage: StorageGetter, key: string): unknown {
@@ -165,7 +165,7 @@ export class ProgressSync {
     }
   }
   loadStamps(bookId: string, owner = this.userId): Stamps {
-    return this.snapshot(owner, bookId).stamps;
+    return fromWire(this.bookAt(owner, bookId, this.clock()).book).stamps;
   }
 
   private snapshot(owner: string | null, bookId: string) {
@@ -198,7 +198,7 @@ export class ProgressSync {
       () => apply(false),
       () => apply(false),
     );
-    this.writes.add(write);
+    this.writes.set(write, owner);
     void write.then(
       () => this.writes.delete(write),
       () => this.writes.delete(write),
@@ -271,7 +271,7 @@ export class ProgressSync {
     if (owner && this.userId === owner) this.touch(bookId);
     if (write)
       void write.then(
-        () => this.emit([bookId]),
+        () => this.emit([bookId], owner),
         () => {},
       );
   }
@@ -286,15 +286,17 @@ export class ProgressSync {
   /** End local sync only after the server confirms sign-out. */
   async signOut(logout = api.logout): Promise<void> {
     const userId = this.userId;
+    const generation = this.generation;
     await this.flush();
     await logout(userId ?? undefined);
-    if (this.userId === userId) this.detach();
+    if (this.generation === generation) this.detach();
   }
 
   /** The login is gone (expired, or another account took the cookie): stop sending, keep what is here. */
   detach() {
     this.generation++;
     this.userId = null;
+    this.running = null;
     this.dirty.clear();
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
@@ -315,13 +317,22 @@ export class ProgressSync {
   async flush(keepalive = false): Promise<void> {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    while (this.running || this.writes.size) {
+    const owner = this.userId;
+    const generation = this.generation;
+    while (this.generation === generation) {
+      const pending = [...this.writes]
+        .filter(([, writer]) => owner === null || writer === owner)
+        .map(([write]) => write);
       if (this.running) await this.running;
-      else await Promise.allSettled(this.writes);
+      else if (pending.length) await Promise.allSettled(pending);
+      else break;
     }
-    if (!this.userId || this.dirty.size === 0) return;
-    this.running = this.send(keepalive).finally(() => (this.running = null));
-    await this.running;
+    if (this.generation !== generation || !owner || this.dirty.size === 0) return;
+    const sending = this.send(keepalive).finally(() => {
+      if (this.running === sending) this.running = null;
+    });
+    this.running = sending;
+    await sending;
   }
 
   private async send(keepalive: boolean) {
@@ -356,7 +367,7 @@ export class ProgressSync {
         });
       }
       if (this.generation !== generation) return;
-      this.emit(changed);
+      this.emit(changed, userId);
       if (this.dirty.size) this.arm(DEBOUNCE_MS);
     } catch (error) {
       if (this.generation !== generation) return;

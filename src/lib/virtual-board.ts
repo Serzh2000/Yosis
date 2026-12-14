@@ -11,7 +11,7 @@ export interface BoardPort {
   upto?: number;
 }
 
-export function boardPorts(project: Project, rtl?: YosysNetlist): BoardPort[] {
+export function boardPorts(project: Pick<Project, 'top'>, rtl?: YosysNetlist): BoardPort[] {
   return Object.entries(rtl?.modules[project.top]?.ports ?? {}).map(([name, port]) => ({
     name,
     width: port.bits.length,

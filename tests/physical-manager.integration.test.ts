@@ -143,8 +143,14 @@ test('physical timeout leaves a terminal record while a shared tool probe is pen
   const manager = new PendingHealth(directory, new FixtureBuilds(), 20);
   try {
     const job = await manager.create(project, buildId, config);
-    await new Promise((resolve) => setTimeout(resolve, 80));
-    const result = await manager.get(job.id);
+    // The 20 ms deadline triggers cancellation, then the terminal state is written to disk.
+    const deadline = Date.now() + 5000;
+    let result = await manager.get(job.id);
+    while (result.status === 'queued' || result.status === 'running') {
+      assert.ok(Date.now() < deadline, 'the pending health probe must not block timeout cleanup');
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      result = await manager.get(job.id);
+    }
     assert.equal(result.status, 'error');
     assert.match(result.error!, /лимит времени/);
     const restored = await new PhysicalManager(directory, new FixtureBuilds()).get(job.id);

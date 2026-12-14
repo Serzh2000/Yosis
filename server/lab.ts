@@ -4,7 +4,7 @@ import type { Diagnostic, Project } from '../shared/types';
 import type { LabDesign } from '../shared/lab';
 import type { YosysRequest, YosysWorkerMessage } from '../shared/worker-protocol';
 import { cpus } from 'node:os';
-import { JobCache, sourceKey } from './job-cache';
+import { JobCache, sourceKey, type Produced } from './job-cache';
 import { JobQueue, executorCount } from './job-queue';
 import { SpareWorkers } from './spare-workers';
 import { parseDiagnostics } from './validation';
@@ -20,20 +20,11 @@ interface LabRecord {
   user: string;
   project: Project;
   finished: boolean;
-  /** The worker ended by itself, so the result is its own answer. */
-  final?: boolean;
   logs: string;
   design?: LabDesign;
   child?: ChildProcess;
-  resolve: (result: LabResult) => void;
-}
-
-function forkWorker(): ChildProcess {
-  return fork(runner, [], {
-    execArgv: ['--max-old-space-size=2048'],
-    windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-  });
+  resolve: (result: Produced<LabResult>) => void;
+  removeAbortListener: () => void;
 }
 
 /** Turns a project into plain gates and flip-flops for the laboratory's in-browser simulator. */
@@ -45,7 +36,7 @@ export class LabManager {
   );
   private cache = new JobCache<LabResult>();
   private spares = new SpareWorkers(
-    () => forkWorker(),
+    () => this.createWorker(),
     (child) => child.send({ warm: true } satisfies YosysRequest),
     this.concurrency,
   );
@@ -64,6 +55,13 @@ export class LabManager {
   prewarm() {
     this.spares.enable();
   }
+  protected createWorker(): ChildProcess {
+    return fork(runner, [], {
+      execArgv: ['--max-old-space-size=2048'],
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+    });
+  }
   /**
    * Set by the server: what a source check already found out about these sources. Text that
    * does not read cannot become a design, so the check's errors are the laboratory's too.
@@ -81,18 +79,21 @@ export class LabManager {
   private async submit(user: string, project: Project, signal: AbortSignal) {
     const release = this.queue.reserve();
     try {
-      let record!: LabRecord;
-      const result = new Promise<LabResult>((resolve) => {
-        record = { user, project, finished: false, logs: '', resolve };
+      return new Promise<Produced<LabResult>>((resolve) => {
+        const abort = () => this.finish(record, 'Подготовка отменена.');
+        const record: LabRecord = {
+          user,
+          project,
+          finished: false,
+          logs: '',
+          resolve,
+          removeAbortListener: () => signal.removeEventListener('abort', abort),
+        };
+        this.queue.enqueue(record, release);
         this.users.set(user, record);
-        signal.addEventListener('abort', () => this.finish(record, 'Подготовка отменена.'), {
-          once: true,
-        });
-        this.queue.enqueue(record);
-        if (signal.aborted) this.finish(record, 'Подготовка отменена.');
+        signal.addEventListener('abort', abort, { once: true });
+        if (signal.aborted) abort();
       });
-      const answer = await result;
-      return { result: answer, final: record.final === true };
     } finally {
       release();
     }
@@ -109,14 +110,13 @@ export class LabManager {
     }
     let child: ChildProcess;
     try {
-      child = this.spares.take() ?? forkWorker();
+      child = this.spares.take() ?? this.createWorker();
     } catch (error) {
       this.finish(record, error instanceof Error ? error.message : String(error));
       return;
     }
     record.child = child;
-    let success = false,
-      error: string | undefined;
+    let answer: Extract<YosysWorkerMessage, { type: 'success' | 'failure' }> | undefined;
     const log = (text: string) => {
       if (record.finished) return;
       if (Buffer.byteLength(record.logs) + Buffer.byteLength(text) > 1024 * 1024) {
@@ -128,8 +128,7 @@ export class LabManager {
     const onMessage = (value: YosysWorkerMessage) => {
       if (value.type === 'log') log(value.text ?? '');
       else if (value.type === 'lab') record.design = value.design;
-      else if (value.type === 'success') success = true;
-      else if (value.type === 'failure') error = value.error;
+      else if (value.type === 'success' || value.type === 'failure') answer = value;
       else if (value.type === 'idle') done(0, true);
     };
     child.on('message', onMessage);
@@ -142,20 +141,25 @@ export class LabManager {
     const done = (code: number | null, reusable: boolean) => {
       child.off('message', onMessage);
       child.off('error', onError);
+      child.off('close', onClose);
       child.stdout?.off('data', onData);
       child.stderr?.off('data', onData);
       record.child = undefined;
-      record.final = !record.finished;
+      if (record.finished) {
+        this.queue.complete(record);
+        return;
+      }
+      const success = code === 0 && answer?.type === 'success' && !!record.design;
+      const failure = answer?.type === 'failure' ? answer : undefined;
       this.finish(
         record,
-        code === 0 && success && record.design
-          ? undefined
-          : (error ?? 'Не удалось подготовить схему для лаборатории.'),
+        success ? undefined : (failure?.error ?? 'Не удалось подготовить схему для лаборатории.'),
+        success || ((code === 1 || code === 0) && failure?.diagnostic === true),
       );
-      this.queue.complete(record);
-      if (reusable && !this.spares.give(child)) child.kill();
+      if (reusable && (!success || !this.spares.give(child))) child.kill();
     };
-    child.once('close', (code) => done(code, false));
+    const onClose = (code: number | null) => done(code, false);
+    child.once('close', onClose);
     child.send(
       { project: record.project, lab: true, reuse: true } satisfies YosysRequest,
       (cause) => {
@@ -163,19 +167,20 @@ export class LabManager {
       },
     );
   }
-  private finish(record: LabRecord, error?: string) {
+  private finish(record: LabRecord, error?: string, final = false) {
     if (record.finished) return;
     record.finished = true;
+    record.removeAbortListener();
     if (this.users.get(record.user) === record) this.users.delete(record.user);
     const diagnostics = parseDiagnostics(record.logs);
     if (error && !diagnostics.some((item) => item.severity === 'error'))
       diagnostics.push({ severity: 'error', message: error });
     record.resolve({
-      ...(error ? { error } : { design: record.design }),
-      diagnostics,
+      result: { ...(error ? { error } : { design: record.design }), diagnostics },
+      final,
     });
-    if (record.child && record.child.exitCode === null && record.child.signalCode === null)
-      record.child.kill();
-    else this.queue.complete(record);
+    if (record.child) {
+      if (record.child.exitCode === null && record.child.signalCode === null) record.child.kill();
+    } else this.queue.complete(record);
   }
 }

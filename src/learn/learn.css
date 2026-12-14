@@ -401,8 +401,17 @@
   font-weight: 600;
 }
 .lc-count {
+  flex: none;
   color: var(--ink-3);
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-width: 360px) {
+  .lc-foot {
+    gap: 6px;
+    padding-inline: 12px;
+  }
 }
 .lc.is-folded .lc-route,
 .lc.is-folded .lc-body,
@@ -756,6 +765,15 @@
   flex: 1;
   min-height: 0;
   min-width: 0;
+}
+.learn-sim-bar[role='alert'] {
+  flex-wrap: wrap;
+  height: auto;
+  padding-block: 8px;
+}
+.learn-sim-bar[role='alert'] .learn-note {
+  flex: 1 1 240px;
+  overflow-wrap: anywhere;
 }
 .learn-sim-bar {
   flex: none;

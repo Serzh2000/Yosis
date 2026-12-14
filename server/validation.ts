@@ -74,6 +74,9 @@ export function parseDiagnostics(
   return diagnostics;
 }
 
+// A full-width binary literal also needs its 0b prefix.
+const MAX_LITERAL_CHARS = 4096 + 2;
+
 export function validateSimulationConfig(value: unknown): SimulationConfig {
   if (!value || typeof value !== 'object')
     throw new RequestError('Параметры симуляции не переданы.');
@@ -117,7 +120,7 @@ export function validateSimulationConfig(value: unknown): SimulationConfig {
       if (
         !/^[A-Za-z_][A-Za-z0-9_$]{0,127}$/.test(name) ||
         typeof value !== 'string' ||
-        value.length > 1024 ||
+        value.length > MAX_LITERAL_CHARS ||
         !/^(?:\d+|0x[\da-f]+|0b[01]+)$/i.test(value)
       )
         throw new RequestError(
@@ -184,7 +187,7 @@ export function validateSimulationConfig(value: unknown): SimulationConfig {
       if (ps > durationPs) throw new RequestError('Проверка выходит за длительность запуска.');
       if (typeof entry.signal !== 'string' || !/^[A-Za-z_][A-Za-z0-9_$]{0,127}$/.test(entry.signal))
         throw new RequestError('Укажите имя проверяемого порта.');
-      if (typeof entry.value !== 'string' || entry.value.length > 1024)
+      if (typeof entry.value !== 'string' || entry.value.length > MAX_LITERAL_CHARS)
         throw new RequestError('Некорректное ожидаемое значение.');
       expectedValueBits(entry.value, 4096);
       return { timeNs: ps / 1000, signal: entry.signal, value: entry.value };

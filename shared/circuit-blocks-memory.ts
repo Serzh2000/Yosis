@@ -623,8 +623,8 @@ const sync2: BlockDef = {
     'end',
   ],
   init: () => ({ meta: 0n, q: 0n }),
-  outputs: (c) => ({ Q: c.state.q ?? 0n }),
-  next: (c) => ({ meta: c.in('D'), q: c.state.meta ?? 0n }),
+  outputs: (c) => ({ Q: c.state.q === undefined ? 0n : c.state.q }),
+  next: (c) => ({ meta: c.in('D'), q: c.state.meta === undefined ? 0n : c.state.meta }),
 };
 const edge: BlockDef = {
   kind: 'edge',
@@ -661,11 +661,12 @@ const edge: BlockDef = {
   init: () => ({ prev: 0n }),
   outputs: (c) => {
     const d = c.in('D');
-    if (d === null) return { P: null };
-    const prev = c.state.prev ?? 0n;
-    return { P: c.p.mode === 'rising' ? d & (prev ^ 1n) : (d ^ 1n) & prev };
+    const prev = c.state.prev === undefined ? 0n : c.state.prev;
+    const [positive, inverted] = c.p.mode === 'rising' ? [d, prev] : [prev, d];
+    if (positive === 0n || inverted === 1n) return { P: 0n };
+    return { P: positive === null || inverted === null ? null : 1n };
   },
-  next: (c) => ({ prev: need(c, 'D') }),
+  next: (c) => ({ prev: c.in('D') }),
 };
 const debounceCycles = (p: Params) =>
   Math.max(1, Math.round((num(p, 'ms') / 1000) * num(p, 'clockHz')));

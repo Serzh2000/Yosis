@@ -1,5 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 
+async function clickClipboardTool(page: Page, name: string) {
+  const toolbar = page.getByRole('toolbar', { name: 'Инструменты конструктора' });
+  const tool = toolbar.getByRole('button', { name, exact: true });
+  if (!(await tool.isVisible())) {
+    await toolbar.getByRole('button', { name: 'Ещё инструменты' }).click();
+  }
+  await tool.click();
+}
+
 async function accounts(page: Page, owner = () => null as string | null) {
   await page.route('**/api/auth/me', (route) => {
     const id = owner();
@@ -143,10 +152,10 @@ test('delayed schematic paste includes intervening edits and stops after switchi
   });
   await page.goto('/learn/schematic/circuit-not');
   await page.getByRole('button', { name: /^Элемент a:/ }).press('Enter');
-  await page.getByRole('button', { name: 'Копировать (Ctrl+C)' }).click();
+  await clickClipboardTool(page, 'Копировать (Ctrl+C)');
   const nodes = page.locator('.circuit-node');
   const count = await nodes.count();
-  const paste = () => page.getByRole('button', { name: 'Вставить (Ctrl+V)' }).click();
+  const paste = () => clickClipboardTool(page, 'Вставить (Ctrl+V)');
   const finish = () => page.evaluate(() => window.dispatchEvent(new Event('finish-clipboard')));
   await paste();
   await expect(page.locator('html')).toHaveAttribute('data-clipboard-pending', 'true');
@@ -232,9 +241,8 @@ test('delayed schematic cut keeps a wire added after copying the selected node',
   const wire = page.getByRole('button', { name: /^Провод a\./ });
   await expect(wire).toHaveCount(0);
   await selected.press('Enter');
-  const cut = page.getByRole('button', { name: 'Вырезать (Ctrl+X)' });
   const html = page.locator('html');
-  await cut.click();
+  await clickClipboardTool(page, 'Вырезать (Ctrl+X)');
   await expect(html).toHaveAttribute('data-cut-pending', 'true');
   await page.locator('.circuit-terminal[aria-label^="a.Y:"]').press('Enter');
   await page.locator('.circuit-terminal[aria-label^="y.A:"]').press('Enter');

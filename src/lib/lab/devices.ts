@@ -106,7 +106,11 @@ export abstract class Device {
         return;
       }
       const high = this.host.high(probe);
-      this.duty[pin] = elapsed > 0 ? (high - this.lastHigh[pin]) / elapsed : probe.level;
+      this.duty[pin] = probe.conflict
+        ? 0
+        : elapsed > 0
+          ? (high - this.lastHigh[pin]) / elapsed
+          : probe.level;
       this.lastHigh[pin] = high;
     });
     this.update(cycle, elapsed);
@@ -114,7 +118,7 @@ export abstract class Device {
   protected update(_cycle: number, _elapsed: number): void {}
   /** How lit an input is, taking the part's polarity into account. Unwired pins are dark. */
   protected lit(pin: number): number {
-    if (!this.probes[pin]) return 0;
+    if (!this.probes[pin] || this.probes[pin].conflict) return 0;
     return this.activeLow ? 1 - this.duty[pin] : this.duty[pin];
   }
   /** Frequency on a pin in hertz of board time; 0 when it has stopped toggling. */
@@ -154,11 +158,16 @@ class Scan extends Device {
     for (let select = 0; select < this.selects; select++) {
       if (
         !this.probes[this.lines + select] ||
+        this.probes[this.lines + select]?.conflict ||
         this.levels[this.lines + select] !== this.selectActive
       )
         continue;
       for (let line = 0; line < this.lines; line++)
-        if (this.probes[line] && this.levels[line] === this.lineActive)
+        if (
+          this.probes[line] &&
+          !this.probes[line]?.conflict &&
+          this.levels[line] === this.lineActive
+        )
           this.glow[select * this.lines + line] += span;
     }
   }
@@ -173,16 +182,19 @@ class Scan extends Device {
       const row: number[] = [];
       for (let line = 0; line < this.lines; line++) {
         const index = select * this.lines + line;
+        const conflict = this.probes[line]?.conflict || this.probes[this.lines + select]?.conflict;
         // A fully scanned display shows each element 1/selects of the time at full brightness.
         row.push(
-          elapsed > 0
-            ? Math.min(1, (this.glow[index] / elapsed) * this.selects)
-            : this.probes[line] &&
-                this.probes[this.lines + select] &&
-                this.levels[line] === this.lineActive &&
-                this.levels[this.lines + select] === this.selectActive
-              ? 1
-              : 0,
+          conflict
+            ? 0
+            : elapsed > 0
+              ? Math.min(1, (this.glow[index] / elapsed) * this.selects)
+              : this.probes[line] &&
+                  this.probes[this.lines + select] &&
+                  this.levels[line] === this.lineActive &&
+                  this.levels[this.lines + select] === this.selectActive
+                ? 1
+                : 0,
         );
         this.glow[index] = 0;
       }
@@ -213,7 +225,8 @@ class Bicolor extends Device {
     this.since = this.host.cycle();
   }
   private activeColor() {
-    if (this.levels[0] === this.levels[1]) return -1;
+    if (this.probes.some((probe) => probe?.conflict) || this.levels[0] === this.levels[1])
+      return -1;
     return this.levels[0] ? 0 : 1;
   }
   private collect(cycle: number) {
@@ -227,9 +240,10 @@ class Bicolor extends Device {
   }
   protected update(cycle: number, elapsed: number) {
     this.collect(cycle);
+    const conflict = this.probes.some((probe) => probe?.conflict);
     this.view = {
       b: this.litCycles.map((cycles, color) =>
-        elapsed > 0 ? cycles / elapsed : Number(this.activeColor() === color),
+        conflict ? 0 : elapsed > 0 ? cycles / elapsed : Number(this.activeColor() === color),
       ),
     };
     this.litCycles.fill(0);
@@ -451,10 +465,14 @@ class ShiftOut extends Device {
   }
   pinChanged(pin: number, level: 0 | 1) {
     if (!level) return;
+    const shiftClock = this.probes[1]?.net;
+    const clocksTied = shiftClock !== undefined && shiftClock === this.probes[2]?.net;
     if (pin === 1) {
+      // A shared edge latches the old shift register before accepting the new bit.
+      if (clocksTied) this.latch = this.register;
       this.register = ((this.register << 1) | this.level(0)) & 0xff;
       this.host.out(this, 3, ((this.register >> 7) & 1) as 0 | 1);
-    } else if (pin === 2) this.latch = this.register;
+    } else if (pin === 2 && !clocksTied) this.latch = this.register;
   }
   protected update() {
     this.view = { latch: this.latch, register: this.register };

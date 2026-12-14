@@ -62,6 +62,7 @@ export interface BuildRequest {
 export type BuildStatus = 'queued' | 'running' | 'success' | 'error' | 'cancelled';
 export interface BuildResult {
   id: string;
+  board?: BoardId;
   status: BuildStatus;
   stage: string;
   startedAt: string;

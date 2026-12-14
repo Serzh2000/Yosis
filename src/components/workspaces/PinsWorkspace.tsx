@@ -57,6 +57,7 @@ export function PinsWorkspace({
               busy={busy}
               onSynthesize={onSynthesize}
               activeFile={constraintsSource?.name}
+              onSelectFile={onSelectFile}
               initialSignal={plannerSignal}
               onChange={setProject}
               renderEditor={(source, line?: number) => (

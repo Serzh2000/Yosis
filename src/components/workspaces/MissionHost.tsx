@@ -63,6 +63,7 @@ export function MissionHost({
         physicalFresh={
           physical.result?.status === 'success' &&
           physical.result.bitstreamAvailable &&
+          physical.configMatches &&
           physical.snapshot === projectSnapshot
         }
         boardIdentified={hardware.boardIdentified}

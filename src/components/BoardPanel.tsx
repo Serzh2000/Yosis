@@ -26,6 +26,8 @@ type SerialNavigator = Navigator & { serial?: BrowserSerial; usb?: unknown };
 export function BoardPanel({
   project,
   physical,
+  cstFile,
+  configMatches,
   physicalSnapshot = '',
   onOpenChip,
   onIdentity,
@@ -33,6 +35,8 @@ export function BoardPanel({
 }: {
   project: Project;
   physical?: PhysicalResult | null;
+  cstFile: string;
+  configMatches: boolean;
   physicalSnapshot?: string;
   onOpenChip?: () => void;
   onIdentity?: (identity: import('../lib/gowin-jtag').JtagIdentity | null) => void;
@@ -55,7 +59,7 @@ export function BoardPanel({
   const mounted = useRef(true);
   const receive = useRef<Promise<void> | null>(null);
   const writePending = useRef<Promise<void> | null>(null);
-  const pins = parseCstPins(project.files);
+  const pins = parseCstPins(project.files.filter((file) => file.name === cstFile));
 
   async function closePort(strict = false) {
     const port = portRef.current;
@@ -236,6 +240,7 @@ export function BoardPanel({
                 onOpenSetup={() => setView('maintenance')}
                 project={project}
                 physical={physical}
+                configMatches={configMatches}
                 physicalSnapshot={physicalSnapshot}
                 uartConnected={connected}
                 uartBusy={busy}

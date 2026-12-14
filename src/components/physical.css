@@ -162,6 +162,7 @@
 }
 .physical-job-status small {
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 .physical-job-status.status-error {
   color: #c57676;

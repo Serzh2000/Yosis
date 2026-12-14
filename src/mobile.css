@@ -313,13 +313,7 @@
 
     /* ---- Constructor ---- */
     .circuit-toolbar {
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      scrollbar-width: none;
       padding: 4px 8px;
-    }
-    .circuit-toolbar > * {
-      flex: none;
     }
     .circuit-columns > .circuit-palette,
     .circuit-columns > .circuit-inspector {
@@ -556,8 +550,7 @@
       padding: var(--safe-top) 8px 0;
       gap: 8px;
     }
-    .learn-book-title,
-    .learn-brand span {
+    .learn-book-title {
       display: none;
     }
     .learn-views button {
@@ -690,6 +683,26 @@
 /* The narrowest phones: the build log keeps its first label whole; the second tab is a mark and
    the count (the button is still named "Диагностика" for assistive technology). */
 @media (max-width: 360px) {
+  :root:root {
+    .learn-top {
+      gap: 4px;
+      padding-inline: 4px;
+    }
+    .learn-brand {
+      justify-content: center;
+      width: var(--tap);
+    }
+    .learn-brand strong {
+      display: none;
+    }
+    .learn-views button {
+      min-width: var(--tap);
+      padding-inline: 6px;
+    }
+    .learn-top-actions {
+      gap: 4px;
+    }
+  }
   .log-tab-diagnostics .log-tab-label {
     display: none;
   }

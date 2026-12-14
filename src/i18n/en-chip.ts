@@ -1,5 +1,14 @@
 /** Английские тексты области «chip»: кристалл, RTL, выводы платы. Ключ — русская фраза из кода. */
 export const chip: Record<string, string> = {
+  'Сборка больше недоступна. Запустите синтез заново.':
+    'This build is no longer available. Run synthesis again.',
+  'Размещение больше недоступно. Запустите размещение заново.':
+    'This placement is no longer available. Run placement again.',
+  'Файл ограничений или частота изменились. Повторите размещение.':
+    'The constraints file or frequency has changed. Run placement again.',
+  'Сборка использует другие ограничения или частоту':
+    'This build used different constraints or frequency',
+  'Собрано с {file} · {frequency} МГц': 'Built with {file} · {frequency} MHz',
   // Планировщик выводов
   Вход: 'Input',
   Выход: 'Output',
@@ -519,6 +528,7 @@ export const chip: Record<string, string> = {
   Параметры: 'Parameters',
   'Исходная запись: {raw}': 'Original value: {raw}',
   'Исходный код': 'Source code',
+  'Код управляемого регистра': 'Source of the controlled register',
   'Указан источник в библиотеке Yosys. Ссылка на Verilog проекта для этого элемента не сохранилась.':
     'The source is in the Yosys library. A link to your project Verilog was not kept for this element.',
   'Синтез не сохранил ссылку на исходный код для этого элемента.':

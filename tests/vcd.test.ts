@@ -179,6 +179,26 @@ test('unsupported real/string signals and undeclared ids produce bounded warning
   assert.match(many.warnings.at(-1)!, /опущены/);
 });
 
+test('a vector cannot consume a time marker as its missing identifier', () => {
+  const definitions = header('$var wire 2 ! data $end');
+  assert.throws(() => parseVcd(definitions + '#0 b00 ! b10 #25'), /идентификатор/);
+  assert.throws(() => parseVcd(definitions + '#0 $dumpvars b00 $end'), /идентификатор/);
+
+  const trace = parseVcd(definitions + '#0 b00 ! b10 unknown #25');
+  assert.equal(trace.endTime, 25);
+  assert.match(trace.warnings[0], /необъявленного сигнала/);
+});
+
+test('a declared vector identifier may have the same spelling as a time marker', () => {
+  const trace = parseVcd(header('$var wire 2 #25 data $end') + '#0 b01 #25 #25 b10 #25 #50');
+  assert.deepEqual(trace.signals[0].changes, [
+    { time: 0, value: '01' },
+    { time: 25, value: '10' },
+  ]);
+  assert.equal(trace.endTime, 50);
+  assert.deepEqual(trace.warnings, []);
+});
+
 test('malformed data, alias widths and unsafe/decreasing timestamps fail with readable errors', () => {
   assert.throws(() => parseVcd(''), /VCD пуст/);
   assert.throws(() => parseVcd('$scope module top $end'), /\$enddefinitions/);

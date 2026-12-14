@@ -12,7 +12,7 @@ export function RestoreDraftButton({
   disabled: boolean;
 }) {
   if (!draft.hasRecovery()) return null;
-  const hasDraft = draft.load() !== null;
+  const hasDraft = draft.open() !== null;
   return (
     <button
       type="button"
@@ -29,7 +29,7 @@ export function RestoreDraftButton({
           return;
         const value = draft.recover();
         if (value === null) return;
-        if (draft.load() === null) onRestore(value);
+        if (draft.open() === null && draft.load() === null) onRestore(value);
         else downloadText(draft.recoveryFilename, value, 'text/plain');
       }}
     >

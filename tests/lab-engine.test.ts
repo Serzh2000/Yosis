@@ -163,9 +163,10 @@ test('the ticks of a design at rest change nothing a probe can see', () => {
     const { design, inputs, pad } = randomDesign();
     const timed: [number, number, number][] = [];
     const pulls: [number, number, 0 | 1 | null][] = [];
-    for (let i = 0; i < 12; i++) timed.push([roll() % 900, pick(inputs), chance(0.5) ? 1 : 0]);
+    for (let i = 0; i < 12; i++)
+      timed.push([(roll() % 3600) / 4, pick(inputs), chance(0.5) ? 1 : 0]);
     for (let i = 0; i < 6 && pad >= 0; i++)
-      pulls.push([roll() % 900, pad, pick([0, 1, null] as const)]);
+      pulls.push([(roll() % 3600) / 4, pad, pick([0, 1, null] as const)]);
     const lengths = [1, 37, 256, 257, 400, 130];
     const direct = lengths.map(() => [pick(inputs), chance(0.5) ? 1 : 0]);
 

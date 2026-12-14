@@ -77,6 +77,20 @@ export function previewSetInput(
 ): PreviewState {
   return { ...state, [nodeId]: { v: value & mask(width) } };
 }
+
+/** Changing the period discards the elapsed ticks of each accelerated block. */
+export function previewChangeSpeed(
+  doc: CircuitDocument,
+  state: PreviewState,
+  options: PreviewOptions,
+): PreviewState {
+  const updated = { ...state };
+  for (const node of doc.nodes) {
+    if (node.kind === 'divider' || node.kind === 'debounce')
+      updated[node.id] = { ...updated[node.id], cnt: 0n };
+  }
+  return previewSettle(doc, updated, options).state;
+}
 function context(
   doc: CircuitDocument,
   node: CircuitNode,
@@ -173,51 +187,83 @@ export function previewSettle(
       : t('Превышен предел расчёта асинхронных сигналов.'),
   };
 }
-/** Узлы-входы, от которых работают триггеры: можно «подавать такт». */
-export function previewClockSources(doc: CircuitDocument): string[] {
-  const result = new Set<string>();
+const clockWires = new WeakMap<CircuitDocument, Map<string, CircuitNode[]>>();
+function clockTargets(doc: CircuitDocument): Map<string, CircuitNode[]> {
+  const cached = clockWires.get(doc);
+  if (cached) return cached;
+  const nodes = new Map(doc.nodes.map((node) => [node.id, node]));
+  const result = new Map<string, CircuitNode[]>(
+    doc.nodes.filter((node) => node.kind === 'clock27').map((node) => [node.id, []]),
+  );
   for (const wire of doc.wires) {
-    const target = doc.nodes.find((node) => node.id === wire.to.node);
-    if (!target || !circuitPins(target).some((pin) => pin.name === wire.to.pin && pin.clock))
+    const target = nodes.get(wire.to.node);
+    if (
+      !target ||
+      !blocks[target.kind].next ||
+      !circuitPins(target).some((pin) => pin.name === wire.to.pin && pin.clock)
+    )
       continue;
     const origin = resolveSource(doc, wire.from);
-    if (origin) result.add(origin.node);
+    const source = origin && nodes.get(origin.node);
+    if (
+      !source ||
+      blocks[source.kind].port?.direction !== 'input' ||
+      circuitPins(source)[0].width !== 1
+    )
+      continue;
+    const targets = result.get(source.id);
+    if (targets) {
+      if (!targets.includes(target)) targets.push(target);
+    } else result.set(source.id, [target]);
   }
-  return [...result];
+  clockWires.set(doc, result);
+  return result;
 }
-/** Один положительный фронт такта: новые состояния считаются по значениям до фронта. */
-export function previewStep(
+/** Узлы-входы, на которые можно подать такт. */
+export function previewClockSources(doc: CircuitDocument): string[] {
+  return [...clockTargets(doc).keys()];
+}
+
+/** Update an input and sample the receivers of its rising edge together. */
+export function previewDriveInput(
   doc: CircuitDocument,
   state: PreviewState,
-  clockNode?: string,
+  nodeId: string,
+  value: bigint,
+  width: number,
   options: PreviewOptions = {},
 ): PreviewState {
-  const { state: settled, values, error } = previewSettle(doc, state, options);
-  if (error) return state;
-  const sources = new Map(
-    doc.wires.map((wire) => [
-      `${wire.to.node}.${wire.to.pin}`,
-      `${wire.from.node}.${wire.from.pin}`,
-    ]),
-  );
-  const updated: PreviewState = { ...settled };
-  for (const node of doc.nodes) {
-    const def = blocks[node.kind];
-    if (!def.next) continue;
-    const wire = doc.wires.find((value) => value.to.node === node.id && value.to.pin === 'CLK');
-    if (!wire) continue;
-    if (clockNode && resolveSource(doc, wire.from)?.node !== clockNode) continue;
-    const ctx = context(doc, node, settled, values, options, sources);
+  const driven = previewSetInput(state, nodeId, value, width);
+  const targets = clockTargets(doc).get(nodeId);
+  if (!targets?.length || driven[nodeId].v !== 1n || (state[nodeId]?.v ?? 0n) !== 0n)
+    return previewSettle(doc, driven, options).state;
+
+  // The new input level is visible as data, while each register still reads the old register state.
+  const { values, sources } = evaluate(doc, driven, options);
+  const updated: PreviewState = { ...driven };
+  for (const node of targets) {
+    const ctx = context(doc, node, driven, values, options, sources);
     try {
-      updated[node.id] = { ...(settled[node.id] ?? {}), ...def.next(ctx) };
+      updated[node.id] = { ...ctx.state, ...blocks[node.kind].next!(ctx) };
     } catch (error) {
       if (!(error instanceof Unknown)) throw error;
-      updated[node.id] = Object.fromEntries(
-        Object.keys(settled[node.id] ?? {}).map((key) => [key, null]),
-      );
+      updated[node.id] = Object.fromEntries(Object.keys(ctx.state).map((key) => [key, null]));
     }
   }
   return previewSettle(doc, updated, options).state;
+}
+
+/** Send a complete low–high–low pulse to a single external clock. */
+export function previewStep(
+  doc: CircuitDocument,
+  state: PreviewState,
+  clockNode = previewClockSources(doc)[0],
+  options: PreviewOptions = {},
+): PreviewState {
+  if (!clockNode || !clockTargets(doc).has(clockNode)) return state;
+  const low = previewDriveInput(doc, state, clockNode, 0n, 1, options);
+  const high = previewDriveInput(doc, low, clockNode, 1n, 1, options);
+  return previewDriveInput(doc, high, clockNode, 0n, 1, options);
 }
 export function previewValues(
   doc: CircuitDocument,

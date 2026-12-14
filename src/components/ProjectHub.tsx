@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { BuildResult, Project } from '../../shared/types';
 import { downloadText, type ProjectSummary } from '../lib/projects';
+import { projectBackup } from '../lib/project-bench';
 import { Dialog } from './Dialog';
 import { ExamplesDialog } from './ExamplesDialog';
 import { ProjectCreateChoices } from './ProjectCreateChoices';
@@ -25,6 +26,7 @@ import './project-hub.css';
 import { t } from '../lib/i18n';
 
 export type ProjectHubView = 'create' | 'examples' | 'library';
+type ReportSection = 'save' | 'export' | 'backup';
 
 export interface ProjectHubProps {
   renderSync: (onBusyChange: (busy: boolean) => void) => ReactNode;
@@ -40,7 +42,7 @@ export interface ProjectHubProps {
   onOpen: (id: string) => Promise<void>;
   onRename: (id: string, name: string) => Promise<void>;
   onDuplicate: (id: string, name: string) => Promise<void>;
-  onDelete: (id: string, revision: string) => Promise<void>;
+  onDelete: (project: ProjectSummary) => Promise<void>;
   onImport: () => void;
   /** Open a folder with a Gowin EDA project or plain Verilog files. */
   onImportFolder?: () => void;
@@ -58,7 +60,7 @@ export function ProjectHub(props: ProjectHubProps) {
   const [name, setName] = useState<string | null>(null);
   // A report stays in the section whose button caused it, under that button.
   const [report, setReport] = useState<{
-    section: 'save' | 'export';
+    section: ReportSection;
     text: string;
     failed: boolean;
   } | null>(null);
@@ -94,7 +96,7 @@ export function ProjectHub(props: ProjectHubProps) {
     restoreFocus.current = true;
     setCatalog(visible);
   }
-  async function run(action: () => Promise<void>, success: string, section: 'save' | 'export') {
+  async function run(action: () => Promise<void>, success: string, section: ReportSection) {
     setBusy(true);
     setReport(null);
     try {
@@ -110,7 +112,7 @@ export function ProjectHub(props: ProjectHubProps) {
       setBusy(false);
     }
   }
-  const reportOf = (section: 'save' | 'export') =>
+  const reportOf = (section: ReportSection) =>
     report?.section === section && (
       <p
         className={report.failed ? 'dialog-error' : 'hub-message'}
@@ -353,7 +355,15 @@ export function ProjectHub(props: ProjectHubProps) {
                       aria-label={t('Экспорт проекта JSON')}
                       disabled={busy}
                       onClick={() =>
-                        downloadText(`${exportName}.json`, JSON.stringify(props.project, null, 2))
+                        void run(
+                          async () =>
+                            downloadText(
+                              `${exportName}.json`,
+                              JSON.stringify(await projectBackup(props.project)),
+                            ),
+                          t('Копия проекта скачана.'),
+                          'backup',
+                        )
                       }
                     >
                       <span className="hub-action-icon" aria-hidden="true">
@@ -362,7 +372,9 @@ export function ProjectHub(props: ProjectHubProps) {
                       <span className="hub-action-text">
                         <strong>{t('Экспорт проекта JSON')}</strong>
                         <small>
-                          {t('Исходники, назначения выводов и настройки в одном файле.')}
+                          {t(
+                            'Исходники, назначения выводов, настройки и стол лаборатории в одном файле.',
+                          )}
                         </small>
                       </span>
                       <ChevronRight size={17} className="hub-action-arrow" aria-hidden="true" />
@@ -392,6 +404,23 @@ export function ProjectHub(props: ProjectHubProps) {
                       <ChevronRight size={17} className="hub-action-arrow" aria-hidden="true" />
                     </button>
                   </div>
+                  {reportOf('backup')}
+                  {report?.section === 'backup' && report.failed && (
+                    <button
+                      type="button"
+                      className="button subtle"
+                      disabled={busy}
+                      onClick={() =>
+                        downloadText(
+                          `${exportName}-sources.json`,
+                          JSON.stringify(props.project, null, 2),
+                        )
+                      }
+                    >
+                      <Download size={16} aria-hidden="true" />
+                      {t('Скачать исходники без стола лаборатории')}
+                    </button>
+                  )}
                   <div className="hub-group">
                     <p className="hub-group-title">
                       <FileCode2 size={17} aria-hidden="true" />

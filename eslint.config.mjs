@@ -68,6 +68,22 @@ export default tseslint.config(
     },
   },
   {
+    files: ['server/**/*.{ts,mjs}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/src/**'],
+              message: 'Сервер не зависит от клиента. Вынесите общий код в shared.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Все запросы к серверу идут через src/lib/api.ts: он ждёт установления гостевой сессии.
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/lib/api.ts'],

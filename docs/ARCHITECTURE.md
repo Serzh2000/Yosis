@@ -51,6 +51,12 @@ tests/    node:test; e2e/ — Playwright
 лету — `POST /api/syntax` (`SyntaxManager`). Обе операции используют `JobQueue`, но ничего не
 пишут на диск.
 
+Панели сверяют результат с исходными данными перед использованием.
+«Диаграммы» ждут актуальный RTL и заново вычисляют автоматический перебор при изменении сброса.
+Лаборатория останавливает прежнюю модель при изменении исходников.
+Для Tang Nano 20K планировщик выводов, лаборатория и размещение используют один выбранный файл
+`.cst`. «Подключение» предлагает битстрим сборки, только когда совпадают проект, файл и частота.
+
 ## Протокол заданий
 
 Три менеджера с диском (`builds`, `simulations`, `physical`) наследуют общий класс
@@ -63,6 +69,11 @@ tests/    node:test; e2e/ — Playwright
 - Статус: `GET /api/<вид>/:id/status?logOffset=N` возвращает метаданные без тяжёлых полей,
   кусок журнала начиная с `logOffset`, `nextLogOffset` и `logReset`. Статусы:
   `queued` → `running` → `success` | `error` | `cancelled`.
+- Менеджер публикует `success` после записи артефактов и итоговых метаданных. При постановке
+  в очередь задание занимает уже зарезервированное место. Кэш проверки синтаксиса и лаборатории
+  хранит готовые результаты и ошибки исходного кода. Сбой воркера допускает повторную попытку.
+- Если при опросе или отмене синтеза или размещения сервер отвечает 404 или 410, клиент снимает
+  блокировку и удаляет ссылку на задание. При временных ошибках интервал опроса увеличивается.
 - Артефакты: `GET /api/<вид>/:id/artifacts/:name` из белого списка имён.
 - Отмена: `POST /api/<вид>/:id/cancel`.
 - Хранение: `JobRetention` удаляет старые задания по числу, возрасту и объёму, справедливо между
@@ -110,14 +121,21 @@ tests/    node:test; e2e/ — Playwright
 | `yosis.current.v1`                 | localStorage   | старый текущий проект (читается только при переносе)       | `lib/projects.ts`                     |
 | `yosis.build.v1`                   | sessionStorage | последняя сборка вкладки: `{id, snapshot}`                 | `lib/projects.ts`                     |
 | `yosis.physical.v1`                | sessionStorage | последнее размещение: `{id, project}`                      | `ChipPanel`                           |
+| `yosis.physical-config.v1.<id>`    | sessionStorage | выбранный файл .cst и частота проекта в этой вкладке       | `useHardwareState`                    |
 | `yosis.lessons.v1`                 | localStorage   | пройденные уроки (идентификаторы)                          | `LessonsPanel`                        |
 | `yosis.learning-course.v1`         | localStorage   | прогресс курса «Обучение»                                  | `LearningPanel`, `lib/server-sync.ts` |
 | `yosis.learning-drafts.v1`         | localStorage   | черновики решений курса                                    | `LearningPanel`, `lib/server-sync.ts` |
 | `yosis.first-mission.v1`           | localStorage   | прогресс первой миссии                                     | `MissionTour`                         |
 | `yosis.stale-example.dismissed.v1` | localStorage   | скрытые напоминания об устаревших копиях: `{проект: хэш}`  | `lib/example-origin.ts`               |
-| `yosis.lab.v1.<проект>`            | localStorage   | стол лаборатории проекта                                   | `lib/lab/runtime.ts`                  |
-| `yosis.projects.v2`                | IndexedDB      | проекты ученика: хранилища `projects`, `summaries`, `meta` | `lib/projects.ts`                     |
+| `yosis.lab.v1.<проект>`            | localStorage   | старые столы проектов и отдельные столы учебника            | `lib/lab/runtime.ts`                  |
+| `yosis.projects.v2`                | IndexedDB      | схема 3, `projects`, `summaries`, `meta`, `benches`          | `lib/projects.ts`                     |
 | `yosis.debugger-backups`           | IndexedDB      | резервные копии прошивки отладчика                         | `lib/debugger-backups.ts`             |
+
+Исходники и стол проекта имеют независимые ревизии. Перемещение детали не сбрасывает синтез.
+При первом чтении старый стол переносится в `benches`. Старый ключ удаляется после завершения
+транзакции. Копирование, выгрузка JSON и сохранение на сервере включают стол через `ProjectBackup`.
+При конфликте вкладок или ошибке записи редактор хранит черновик в памяти и предлагает его скачать.
+Перед сменой языка студия дожидается сохранения исходников и стола.
 
 ## Брейкпоинты CSS
 

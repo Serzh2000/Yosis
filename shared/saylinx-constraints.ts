@@ -1,5 +1,5 @@
-import { t } from '../../shared/i18n';
-import type { Project } from '../../shared/types';
+import { t } from './i18n';
+import type { Project } from './types';
 
 const signalName = String.raw`[\w$]+(?:\[\d+\])?`;
 export const saylinxSignalName = new RegExp(`^${signalName}$`);

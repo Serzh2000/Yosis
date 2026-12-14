@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type { BuildResult, Project } from '../../shared/types';
 import { ApiError, request } from '../lib/api';
-import { pollJob } from '../lib/job-client';
+import { jobUnavailable, pollJob, pollRetryDelay } from '../lib/job-client';
 import {
   clearLastBuild,
   getProjectSnapshot,
@@ -39,6 +39,18 @@ export function useBuild({
   callbacks.current = { onError, onStart, onResult };
   const busy = submitting || (!!build && !terminalStatuses.has(build.status));
 
+  const releaseMissingBuild = useCallback((id: string) => {
+    const current = latestBuild.current;
+    if (current?.id !== id || terminalStatuses.has(current.status)) return;
+    generation.current++;
+    clearLastBuild();
+    latestBuild.current = null;
+    setBuild(null);
+    setBuildSnapshot('');
+    setPollError('');
+    callbacks.current.onError(t('Сборка больше недоступна. Запустите синтез заново.'));
+  }, []);
+
   useEffect(() => {
     if (!ready) return;
     const saved = loadLastBuild(projectRef.current);
@@ -55,7 +67,7 @@ export function useBuild({
       })
       .catch((cause) => {
         if (controller.signal.aborted || run !== generation.current) return;
-        if (cause instanceof ApiError && (cause.status === 400 || cause.status === 404))
+        if (jobUnavailable(cause) || (cause instanceof ApiError && cause.status === 400))
           clearLastBuild();
       });
     return () => controller.abort();
@@ -67,6 +79,7 @@ export function useBuild({
     const run = generation.current;
     const controller = new AbortController();
     let timer: number;
+    let failures = 0;
     const poll = async () => {
       try {
         const latest = latestBuild.current;
@@ -74,6 +87,7 @@ export function useBuild({
         const result = await pollJob(`/api/builds/${current.id}`, latest, controller.signal);
         if (controller.signal.aborted || run !== generation.current) return;
         latestBuild.current = result;
+        failures = 0;
         setBuild(result);
         setPollError('');
         if (terminalStatuses.has(result.status)) {
@@ -82,11 +96,16 @@ export function useBuild({
         }
       } catch (cause) {
         if (controller.signal.aborted || run !== generation.current) return;
+        if (jobUnavailable(cause)) {
+          releaseMissingBuild(current.id);
+          return;
+        }
+        failures++;
         setPollError(
           cause instanceof Error ? cause.message : t('Не удалось получить состояние сборки.'),
         );
       }
-      timer = window.setTimeout(poll, 300);
+      timer = window.setTimeout(poll, pollRetryDelay(failures));
     };
     // Polls that bring nothing new return the same object, so the faster pace adds no redraws.
     timer = window.setTimeout(poll, 300);
@@ -94,7 +113,7 @@ export function useBuild({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [build?.id, build?.status]);
+  }, [build?.id, build?.status, releaseMissingBuild]);
 
   useEffect(() => {
     if (!busy) return;
@@ -169,12 +188,18 @@ export function useBuild({
       if (latestBuild.current?.id !== current.id) return;
       latestBuild.current = result;
       setBuild(result);
+      setPollError('');
     } catch (cause) {
+      if (latestBuild.current?.id !== current.id) return;
+      if (jobUnavailable(cause)) {
+        releaseMissingBuild(current.id);
+        return;
+      }
       callbacks.current.onError(
         cause instanceof Error ? cause.message : t('Не удалось отменить сборку.'),
       );
     }
-  }, []);
+  }, [releaseMissingBuild]);
   const elapsed = build ? (build.elapsedMs ?? Math.max(0, clock - Date.parse(build.startedAt))) : 0;
   return {
     build,

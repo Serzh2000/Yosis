@@ -133,6 +133,38 @@ endmodule`);
   assert.equal((read(sim, value, 'slow') - before + 4) % 4, 1);
 });
 
+test('a rising clock is high when sampled as data, while flip-flops still update together', async () => {
+  const source = `module top(input clk, output reg board_sample = 0,
+      output reg derived_sample = 0, output reg phase = 0, output reg pipeline = 0);
+    always @(posedge clk) begin
+      board_sample <= clk;
+      phase <= ~phase;
+      pipeline <= phase;
+    end
+    always @(posedge phase) derived_sample <= phase;
+  endmodule`;
+  const value = await design(source);
+  const stdout = await runVerilog(`${source}
+    module tb;
+      reg clk=0;
+      wire board_sample, derived_sample, phase, pipeline;
+      top dut(.*);
+      initial repeat (4) begin
+        #1; clk=1; #1; clk=0; #1;
+        $display("%b%b%b%b", board_sample, derived_sample, phase, pipeline);
+      end
+    endmodule`);
+  const expected = stdout.trim().split(/\r?\n/);
+  assert.deepEqual(expected, ['1110', '1101', '1110', '1101']);
+  const sim = new LabSim(value, port(value, 'clk').bits[0]);
+  const names = ['board_sample', 'derived_sample', 'phase', 'pipeline'];
+  const actual = expected.map(() => {
+    sim.run(1);
+    return names.map((name) => read(sim, value, name)).join('');
+  });
+  assert.deepEqual(actual, expected);
+});
+
 test('a reset pulse between clock edges keeps the reset value, as in Icarus', async () => {
   const source = `module top(input clk, rst, d, output reg q = 0);
     always @(posedge clk or posedge rst) if (rst) q <= 0; else q <= d;

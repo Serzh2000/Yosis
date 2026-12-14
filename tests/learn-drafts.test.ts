@@ -84,6 +84,44 @@ test('unowned v1 drafts are retained and require explicit, signed-in recovery', 
   }
 });
 
+test('stale exercise editors cannot overwrite or remove a newer draft', () => {
+  for (const kind of ['draft', 'circuit'] as const) {
+    const store = new Store();
+    const active = exerciseDraft(kind, 'page', 'alice', store);
+    const stale = exerciseDraft(kind, 'page', 'alice', store);
+    assert.equal(active.save('new version'), 'saved');
+    assert.equal(stale.save('local edit'), 'conflict');
+    assert.equal(stale.clear(), false);
+    assert.equal(stale.load(), 'new version');
+    assert.equal(stale.open(), 'local edit');
+    const reopened = exerciseDraft(kind, 'page', 'alice', store);
+    assert.equal(reopened.issue(), 'conflict');
+    assert.equal(reopened.open(), 'local edit');
+    assert.equal(reopened.save('more local edits'), 'conflict');
+    assert.equal(reopened.discard(), true);
+    assert.equal(reopened.open(), 'new version');
+    assert.equal(reopened.save('resolved'), 'saved');
+  }
+});
+
+test('unsaved edits survive a remount, remain isolated and can be retried', () => {
+  const store = new Store();
+  const draft = exerciseDraft('draft', 'page', 'alice', store);
+  draft.save('old');
+  store.blocked = true;
+  assert.equal(draft.save('work'), 'unavailable');
+  const reopened = exerciseDraft('draft', 'page', 'alice', store);
+  assert.equal(reopened.open(), 'work');
+  assert.equal(reopened.load(), 'old');
+  assert.equal(exerciseDraft('draft', 'page', 'bob', store).open(), null);
+  assert.equal(exerciseDraft('draft', 'elsewhere', 'alice', store).open(), null);
+  assert.equal(exerciseDraft('circuit', 'page', 'alice', store).open(), null);
+  store.blocked = false;
+  assert.equal(reopened.save(reopened.open()!), 'saved');
+  assert.equal(draft.load(), 'work');
+  assert.equal(reopened.issue(), null);
+});
+
 test('oversized or failed writes leave the previous draft intact', () => {
   const store = new Store();
   for (const [kind, limit] of [
@@ -127,6 +165,44 @@ test('offline sign-out keeps scoped progress and can be retried', async () => {
     ).done,
     [],
   );
+});
+
+test('a stalled sync for the previous account does not delay or overwrite the new account', async (t) => {
+  const store = new Store();
+  let replyToAlice!: (result: { books: WireProgress }) => void;
+  const aliceReply = new Promise<{ books: WireProgress }>((resolve) => (replyToAlice = resolve));
+  let replyToBob!: (result: { books: WireProgress }) => void;
+  const bobReply = new Promise<{ books: WireProgress }>((resolve) => (replyToBob = resolve));
+  const sent: (string | undefined)[] = [];
+  const sync = new ProgressSync(
+    ['book'],
+    {
+      sync: async (books, _, owner) => {
+        sent.push(owner);
+        if (owner === 'alice') return aliceReply;
+        if (sent.length === 2) return bobReply;
+        return { books };
+      },
+    },
+    () => store,
+  );
+  t.after(() => sync.detach());
+  const alice = sync.start('alice');
+  const bob = sync.start('bob');
+  assert.deepEqual(sent, ['alice', 'bob']);
+  replyToAlice({
+    books: { book: { done: { alice: { at: 1, by: 'student' } }, skipped: {}, quiz: {} } },
+  });
+  await alice;
+  sync.recordChange('bob', 'book', emptyProgress(), { ...emptyProgress(), done: ['bob'] });
+  const flushing = sync.flush();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.deepEqual(sent, ['alice', 'bob']);
+  replyToBob({ books: {} });
+  await Promise.all([bob, flushing]);
+  assert.deepEqual(sent, ['alice', 'bob', 'bob']);
+  assert.deepEqual(sync.loadBookProgress('alice', 'book').done, []);
+  assert.deepEqual(sync.loadBookProgress('bob', 'book').done, ['bob']);
 });
 
 test('two tabs keep edits and migrated timestamps with their respective owners', async () => {
@@ -214,11 +290,12 @@ test('a page change is durable before its cross-tab lock is acquired', async (co
   context.after(() => Reflect.deleteProperty(navigator, 'locks'));
   const area = new Store();
   const storage = () => area;
-  const a = new ProgressSync(['book'], undefined, storage);
-  const b = new ProgressSync(['book'], undefined, storage);
+  const a = new ProgressSync(['book'], undefined, storage, () => 42);
+  const b = new ProgressSync(['book'], undefined, storage, () => 100);
   a.recordChange('alice', 'book', emptyProgress(), { ...emptyProgress(), done: ['page'] });
   assert.equal(pending.length, 1);
   assert.deepEqual(b.loadBookProgress('alice', 'book').done, ['page']);
+  assert.deepEqual(b.loadStamps('book', 'alice').done, { page: 42 });
   assert.deepEqual(b.loadBookProgress('bob', 'book').done, []);
   pending[0]();
   await a.flush();

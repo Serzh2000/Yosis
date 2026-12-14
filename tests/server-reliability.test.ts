@@ -39,13 +39,13 @@ test('shared queue reserves before awaited creation, limits concurrency, cancels
     () => queue.reserve(),
     (error) => error instanceof RequestError && error.status === 429,
   );
-  queue.enqueue(1);
+  queue.enqueue(1, release1);
   release1();
-  queue.enqueue(2);
+  queue.enqueue(2, release2);
   release2();
   await new Promise<void>((resolve) => setImmediate(resolve));
   assert.deepEqual(started, [1, 2]);
-  queue.enqueue(3);
+  queue.enqueue(3, queue.reserve());
   queue.complete(3);
   await new Promise((resolve) => setTimeout(resolve, 35));
   assert.deepEqual(timedOut, [1, 2]);

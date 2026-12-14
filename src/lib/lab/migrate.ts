@@ -4,6 +4,7 @@ import { LED_COLORS, partById, partPins, partSupplyPins } from './catalog';
 import type { Options } from './devices';
 import type { LabLayout, LabPart, LabWire, Turn } from './runtime';
 import { t } from '../../../shared/i18n';
+import { LAB_LAYOUT_VERSION } from '../../../shared/project-backup';
 import { analogSensors } from './analog-sensors';
 import { circuitPart, resolveConnections, toProject } from '../../components/lab/reference/bridge';
 import {
@@ -20,7 +21,7 @@ import {
 import { dockedHoles } from '../../components/lab/reference/src/mcu/scene/layout';
 import { freeSpot, terminalOwner, terminalPin } from './layout-ops';
 
-export const LAB_LAYOUT_VERSION = 5;
+export { LAB_LAYOUT_VERSION };
 
 const color = (name: string) => LED_COLORS.find((item) => item.label === t(name))!.value;
 const CAPS = { red: '#e5484d', green: '#30a46c', blue: '#3e63dd', yellow: '#f5c518' };

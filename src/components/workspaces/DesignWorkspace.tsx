@@ -10,6 +10,7 @@ import { t } from '../../lib/i18n';
 export function DesignWorkspace({
   project,
   circuitSource,
+  constraintsFile,
   busy,
   setProject,
   schematicPlan,
@@ -19,6 +20,7 @@ export function DesignWorkspace({
 }: {
   project: Project;
   circuitSource: SourceFile | undefined;
+  constraintsFile?: string;
   busy: boolean;
   setProject: Dispatch<SetStateAction<Project>>;
   schematicPlan: SchematicAdditionPlan;
@@ -35,6 +37,7 @@ export function DesignWorkspace({
               key={`${project.id}:${circuitSource.name}`}
               project={project}
               source={circuitSource}
+              constraintsFile={constraintsFile}
               busy={busy}
               onChange={setProject}
               onPins={onPins}

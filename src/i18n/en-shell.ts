@@ -200,8 +200,8 @@ export const shell: Record<string, string> = {
   'Переименовать проект': 'Rename project',
   'Проверьте название.': 'Check the name.',
   'Не удалось изменить проект.': 'Could not change the project.',
-  'Исходники этого проекта будут удалены из библиотеки браузера.':
-    "This project's sources will be removed from the browser library.",
+  'Исходники и стол лаборатории этого проекта будут удалены из браузера.':
+    "This project's source files and lab bench will be removed from the browser.",
   'Новый файл': 'New file',
   'Переименовать файл': 'Rename file',
   'Создать файл': 'Create file',

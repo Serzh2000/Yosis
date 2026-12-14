@@ -34,6 +34,9 @@ export class BusBench implements BusHost {
     const targets = pinTargets(design, project);
     const clock = targets.get(CLOCK_PIN);
     this.sim = new LabSim(design, clock?.direction === 'input' ? clock.net : null);
+    for (const target of targets.values())
+      if (target.pull && target.direction !== 'output')
+        this.sim.setPull(target.net, target.pull === 'UP' ? 1 : 0);
     this.pads = new PadWiring(this.sim);
     parts.forEach((part, index) => {
       const device = createBusDevice(part.def, part.opts ?? {}, this);

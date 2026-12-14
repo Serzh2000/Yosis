@@ -1,4 +1,15 @@
-import { Cable, Package, RotateCw, SlidersHorizontal, Tag, Trash2, X, Zap } from 'lucide-react';
+import {
+  Cable,
+  ChevronRight,
+  HelpCircle,
+  Package,
+  RotateCw,
+  SlidersHorizontal,
+  Tag,
+  Trash2,
+  Usb,
+  Zap,
+} from 'lucide-react';
 import type { Connections } from './reference/bridge';
 import { pinLink, wireFpga, wirePins } from '../../lib/lab/wire-info';
 import { headerByFpga } from '../../lib/lab/pads';
@@ -90,7 +101,7 @@ export function SidePanel({
   const part = parts.length === 1 ? parts[0] : undefined;
   const def = part && partDef(part);
   return (
-    <aside className="lab-side">
+    <aside className="lab-side" aria-label={t('Детали стола')}>
       <section className="lab-card" aria-label={t('Выбранное')}>
         {wire ? (
           (() => {
@@ -104,6 +115,21 @@ export function SidePanel({
               ? partPins(ownerDef, owner.opts).find((pin) => pin[0] === joined.pin)?.[2] === 'in'
               : false;
             const rail = joined && headerByFpga.get(joined.fpga)?.rail;
+            const net = connections.wireNets.get(wire.id) ?? [];
+            const directions = net.flatMap((terminal) => {
+              const at = terminal.indexOf(':');
+              const item = layout.parts.find((part) => part.uid === terminal.slice(0, at));
+              return item
+                ? (partPins(partDef(item), item.opts).find(
+                    ([pin]) => pin === terminal.slice(at + 1),
+                  )?.[2] ?? [])
+                : [];
+            });
+            const direct =
+              fpga === undefined &&
+              !rail &&
+              directions.some((dir) => dir === 'out' || dir === 'io') &&
+              directions.filter((dir) => dir === 'in' || dir === 'out' || dir === 'io').length > 1;
             const analog =
               !joined &&
               [...connections.nets.values()].some(
@@ -119,19 +145,30 @@ export function SidePanel({
                   {terminalText(wire.from, layout, partDef)} ↔{' '}
                   {terminalText(wire.to, layout, partDef)}
                 </p>
+                {state === 'conflict' && (
+                  <p className="lab-warn">
+                    {t(
+                      'Этот провод соединяет источники с разными уровнями. У цепи нет определённого сигнала.',
+                    )}
+                  </p>
+                )}
                 {state === 'analog' && (
                   <p className="lab-warn">
                     {t('Соедините AO с входом CH0–CH7 АЦП отдельным проводом.')}
                   </p>
                 )}
-                {!joined && state !== 'analog' && (
-                  <p className={analog ? 'lab-ok' : 'lab-warn'}>
+                {!joined && (state === 'ok' || state === 'unassigned') && (
+                  <p className={analog || (direct && state === 'ok') ? 'lab-ok' : 'lab-warn'}>
                     {analog
                       ? t('Аналоговый сигнал идёт на вход АЦП.')
-                      : t('Провод пока не доходит до вывода детали: подключите второй конец.')}
+                      : direct
+                        ? state === 'ok'
+                          ? t('Цифровой сигнал передаётся между деталями.')
+                          : t('Проверьте питание деталей и наличие источника сигнала.')
+                        : t('Провод пока не доходит до вывода детали: подключите второй конец.')}
                   </p>
                 )}
-                {joined && rail && state !== 'analog' && (
+                {joined && rail && state === 'ok' && (
                   <p className="lab-ok">
                     {t('Питание {rail}: вывод {pin} детали «{part}».', {
                       rail,
@@ -152,7 +189,20 @@ export function SidePanel({
                     {input ? t('идёт из схемы в деталь.') : t('идёт от детали в схему.')}
                   </p>
                 )}
-                {joined && state === 'direction' && (
+                {state === 'power' && (
+                  <p className="lab-warn">
+                    {t('Неверное подключение питания. Проверьте выводы VCC и GND детали.')}
+                  </p>
+                )}
+                {target?.pull === 'NONE' && target.direction !== 'output' && (
+                  <p>{t('Без подтяжки свободный вход в лаборатории читается как 0.')}</p>
+                )}
+                {joined && rail && state === 'direction' && (
+                  <p className="lab-warn">
+                    {t('Этот контакт питания предназначен для выводов VCC и GND.')}
+                  </p>
+                )}
+                {joined && !rail && state === 'direction' && (
                   <p className="lab-warn">
                     {t('На контакте {fpga} — {kind} схемы', {
                       fpga: fpga ?? '',
@@ -221,16 +271,19 @@ export function SidePanel({
                 const signal =
                   wired && !rail ? runtime?.targets.get(wired.fpga)?.signal : undefined;
                 const analog = pin[2] === 'analog-in' || pin[2] === 'analog-out';
-                const analogNet =
-                  analog &&
-                  Array.from(connections.nets.values()).find((net) =>
-                    net.includes(`${part.uid}:${pin[0]}`),
-                  );
-                const peer =
-                  analogNet &&
-                  analogNet.find((terminal) =>
-                    pin[2] === 'analog-in' ? terminal.endsWith(':AO') : /:CH[0-7]$/.test(terminal),
-                  );
+                const terminal = `${part.uid}:${pin[0]}`;
+                const net = connections.terminalNets.get(terminal);
+                const peer = analog
+                  ? net?.find((node) =>
+                      pin[2] === 'analog-in' ? node.endsWith(':AO') : /:CH[0-7]$/.test(node),
+                    )
+                  : net?.find(
+                      (node) =>
+                        node !== terminal &&
+                        layout.parts.some(
+                          (part) => part.def !== 'breadboard' && node.startsWith(`${part.uid}:`),
+                        ),
+                    );
                 return (
                   <li key={pin[0]} className={analog ? 'lab-analog-pin' : undefined}>
                     <b>{pin[1]}</b>
@@ -248,13 +301,15 @@ export function SidePanel({
                                 : t('двунаправл.')}
                     </span>
                     <em>
-                      {peer
-                        ? terminalText(peer, layout, partDef)
-                        : wired
-                          ? rail
-                            ? t('питание {rail}', { rail })
-                            : `${t('контакт {fpga}', { fpga: wired.fpga })}${signal ? ` · ${signal}` : ''}`
-                          : t('не подключён')}
+                      {runtime?.wireState(terminal) === 'conflict'
+                        ? t('конфликт уровней')
+                        : peer && (analog || !wired)
+                          ? terminalText(peer, layout, partDef)
+                          : wired
+                            ? rail
+                              ? t('питание {rail}', { rail })
+                              : `${t('контакт {fpga}', { fpga: wired.fpga })}${signal ? ` · ${signal}` : ''}`
+                            : t('не подключён')}
                     </em>
                   </li>
                 );
@@ -291,67 +346,85 @@ export function SidePanel({
           </>
         ) : (
           <>
-            <h3>{t('Как пользоваться')}</h3>
-            <ol className="lab-howto">
-              <li>
-                <Package size={16} aria-hidden="true" />
-                <span>
-                  {t(
-                    'Нажмите деталь в списке слева — она встанет на макетную плату, или перетащите её на стол.',
-                  )}
-                </span>
-              </li>
-              <li>
-                <Zap size={16} aria-hidden="true" />
-                <span>
-                  {t(
-                    'У каждой детали есть плюс и минус: соедините VCC с 3V3 (или 5V), а GND — с GND платы проводами. Без питания деталь не работает.',
-                  )}
-                </span>
-              </li>
-              <li>
-                <Cable size={16} aria-hidden="true" />
-                <span>
-                  {t(
-                    'Потяните от вывода детали, отверстия макетки или контакта платы к другому контакту — появится провод.',
-                  )}
-                </span>
-              </li>
-              <li>
-                <Tag size={16} aria-hidden="true" />
-                <span>
-                  {t(
-                    'Если контакт ещё не назначен сигналу, выберите сигнал: в этой панели или у места, куда упал провод.',
-                  )}
-                </span>
-              </li>
-            </ol>
-            <p className="lab-keys-help">
-              {t(
-                'Q и E поворачивают стол, колесо меняет масштаб, 0 показывает весь стол. Правая кнопка мыши открывает меню.',
-              )}
-            </p>
+            <h3>{t('Ничего не выбрано')}</h3>
+            <p>{t('Выберите деталь или провод на столе, чтобы увидеть свойства.')}</p>
           </>
         )}
       </section>
-      <details className="lab-card lab-board-uart">
-        <summary>{t('USB-терминал платы')}</summary>
-        <p>{t('Выводы 69 (TX схемы) и 70 (RX схемы), как у настоящего USB-разъёма.')}</p>
-        {terminal && (
-          <PartBody
-            device={terminal}
-            version={terminal.viewVersion}
-            title={t('USB-терминал платы')}
-            muted
-            act={actTerminal}
-          />
+      <div className="lab-side-tools">
+        {!wire && !parts.length && (
+          <details className="lab-card lab-side-disclosure">
+            <summary>
+              <HelpCircle size={16} aria-hidden="true" />
+              <span>{t('Как пользоваться')}</span>
+              <ChevronRight className="lab-disclosure-chevron" size={14} aria-hidden="true" />
+            </summary>
+            <div>
+              <ol className="lab-howto">
+                <li>
+                  <Package size={16} aria-hidden="true" />
+                  <span>
+                    {t(
+                      'Нажмите деталь в списке слева — она встанет на макетную плату, или перетащите её на стол.',
+                    )}
+                  </span>
+                </li>
+                <li>
+                  <Zap size={16} aria-hidden="true" />
+                  <span>
+                    {t(
+                      'У каждой детали есть плюс и минус: соедините VCC с 3V3 (или 5V), а GND — с GND платы проводами. Без питания деталь не работает.',
+                    )}
+                  </span>
+                </li>
+                <li>
+                  <Cable size={16} aria-hidden="true" />
+                  <span>
+                    {t(
+                      'Потяните от вывода детали, отверстия макетки или контакта платы к другому контакту — появится провод.',
+                    )}
+                  </span>
+                </li>
+                <li>
+                  <Tag size={16} aria-hidden="true" />
+                  <span>
+                    {t(
+                      'Если контакт ещё не назначен сигналу, выберите сигнал: в этой панели или у места, куда упал провод.',
+                    )}
+                  </span>
+                </li>
+              </ol>
+              <p className="lab-keys-help">
+                {t(
+                  'Q и E поворачивают стол, колесо меняет масштаб, 0 показывает весь стол. Правая кнопка мыши открывает меню.',
+                )}
+              </p>
+            </div>
+          </details>
         )}
-      </details>
-      {!!layout.parts.length && (
-        <button type="button" className="lab-link" onClick={onClear}>
-          <X size={13} /> {t('Убрать всё со стола')}
-        </button>
-      )}
+        <details className="lab-card lab-side-disclosure lab-board-uart">
+          <summary>
+            <Usb size={16} aria-hidden="true" />
+            <span>{t('USB-терминал платы')}</span>
+            <ChevronRight className="lab-disclosure-chevron" size={14} aria-hidden="true" />
+          </summary>
+          <p>{t('Выводы 69 (TX схемы) и 70 (RX схемы), как у настоящего USB-разъёма.')}</p>
+          {terminal && (
+            <PartBody
+              device={terminal}
+              version={terminal.viewVersion}
+              title={t('USB-терминал платы')}
+              muted
+              act={actTerminal}
+            />
+          )}
+        </details>
+        {!!layout.parts.length && (
+          <button type="button" className="button subtle lab-clear-bench" onClick={onClear}>
+            <Trash2 size={15} aria-hidden="true" /> {t('Убрать всё со стола')}
+          </button>
+        )}
+      </div>
     </aside>
   );
 }

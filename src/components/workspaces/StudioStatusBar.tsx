@@ -1,6 +1,7 @@
 import type { BuildResult, ToolchainStatus } from '../../../shared/types';
 import { boards, type BoardId } from '../../../shared/boards';
 import { t } from '../../lib/i18n';
+import type { BenchSaveState } from '../../lib/project-bench';
 
 const stages: Record<string, string> = {
   queued: t('Подготовка'),
@@ -19,6 +20,7 @@ export function StudioStatusBar({
   busy,
   build,
   saveState,
+  benchSaveState,
   top,
   board,
 }: {
@@ -27,6 +29,7 @@ export function StudioStatusBar({
   busy: boolean;
   build: BuildResult | null;
   saveState: 'saving' | 'saved' | 'error';
+  benchSaveState?: BenchSaveState;
   top: string;
   board: BoardId;
 }) {
@@ -45,11 +48,15 @@ export function StudioStatusBar({
         <span>
           {busy
             ? `${stages[build?.stage || 'queued'] || build?.stage || t('Синтез')}…`
-            : saveState === 'saved'
-              ? t('Изменения сохранены в браузере')
-              : saveState === 'saving'
-                ? t('Сохраняем…')
-                : t('Ошибка сохранения')}
+            : benchSaveState === 'conflict' || benchSaveState === 'error'
+              ? t('Стол лаборатории не сохранён')
+              : saveState === 'error'
+                ? t('Ошибка сохранения')
+                : saveState === 'saving' || benchSaveState === 'saving'
+                  ? t('Сохраняем…')
+                  : benchSaveState === 'loading'
+                    ? t('Открываем стол лаборатории…')
+                    : t('Изменения сохранены в браузере')}
         </span>
       </div>
       <div>

@@ -1,12 +1,13 @@
 import { t, translateServerMessage } from './i18n';
 import type { Project } from '../../shared/types';
+import { validateProjectBackup, type ProjectBackup } from '../../shared/project-backup';
 import type { CourseProgress } from './learning-course';
 import type { LearningDrafts } from './learning-session';
 import { parseCourseProgress } from './learning-course';
 import { parseLearningDrafts } from './learning-session';
 import { localStore, STORAGE_KEYS } from './storage';
 import { request, requestRaw, requestVoid } from './api';
-import { validateProject } from './projects';
+import { flushProjectBench, projectBackup } from './project-bench';
 
 export interface ServerProjectSummary {
   id: string;
@@ -17,7 +18,7 @@ export interface ServerProjectSummary {
   revision: string;
 }
 export interface ServerProject {
-  project: Project;
+  project: ProjectBackup;
   revision: string;
   updatedAt: string;
 }
@@ -31,14 +32,15 @@ export async function serverProjects(): Promise<ServerProjectSummary[]> {
 }
 export async function serverProject(id: string): Promise<ServerProject> {
   const value = await request<ServerProject>(`/api/projects/${id}`);
-  return { ...value, project: validateProject(value.project) };
+  return { ...value, project: validateProjectBackup(value.project) };
 }
 export async function uploadProject(project: Project, revision?: string): Promise<ServerProject> {
   if (!project.id) throw new Error(t('Сначала сохраните проект в браузере.'));
+  await flushProjectBench(project.id);
   return request(`/api/projects/${project.id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...(revision ? { 'If-Match': revision } : {}) },
-    body: JSON.stringify({ project: validateProject(project) }),
+    body: JSON.stringify({ project: await projectBackup(project) }),
   });
 }
 export async function removeServerProject(id: string, revision: string): Promise<void> {
@@ -87,15 +89,14 @@ export async function downloadCourse(): Promise<CourseBackup> {
   return parseCourseBackup(value);
 }
 export function restoreCourse(backup: CourseBackup): void {
-  const progress = localStore.getItem(STORAGE_KEYS.learningCourse),
-    drafts = localStore.getItem(STORAGE_KEYS.learningDrafts);
+  // Если данные недоступны для чтения, не заменяем их и не принимаем отказ за пустой ключ.
+  localStore.getItemStrict(STORAGE_KEYS.learningCourse);
+  const drafts = localStore.getItemStrict(STORAGE_KEYS.learningDrafts);
+  localStore.setItemStrict(STORAGE_KEYS.learningDrafts, JSON.stringify(backup.drafts));
   try {
-    localStore.setItemStrict(STORAGE_KEYS.learningDrafts, JSON.stringify(backup.drafts));
     localStore.setItemStrict(STORAGE_KEYS.learningCourse, JSON.stringify(backup.course));
   } catch (cause) {
-    // Откат лучшим усилием: пользователю сообщается исходная ошибка.
-    if (progress === null) localStore.removeItem(STORAGE_KEYS.learningCourse);
-    else localStore.setItem(STORAGE_KEYS.learningCourse, progress);
+    // Неудачная запись прогресса не меняет его. Откатываем только первую запись.
     if (drafts === null) localStore.removeItem(STORAGE_KEYS.learningDrafts);
     else localStore.setItem(STORAGE_KEYS.learningDrafts, drafts);
     throw cause;

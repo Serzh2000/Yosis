@@ -1,4 +1,5 @@
 import { t } from '../../lib/i18n';
+import { localStore } from '../../lib/storage';
 import {
   createContext,
   useCallback,
@@ -36,6 +37,11 @@ export interface Account {
 }
 
 const AccountContext = createContext<Account | null>(null);
+const SESSION_CHANGE_KEY = 'yosis.learn.v3.session-change';
+
+function notifySessionChange() {
+  localStore.setItem(SESSION_CHANGE_KEY, crypto.getRandomValues(new Uint32Array(4)).join('-'));
+}
 
 export function useAccount(): Account {
   const account = useContext(AccountContext);
@@ -53,6 +59,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [attemptNotice, setAttemptNotice] = useState(false);
   const loggingOut = useRef(false);
   const userRef = useRef<PublicUser | null>(null);
+  const sessionRead = useRef(0);
   const attemptOwner = user?.role === 'student' ? user.id : null;
   const attempts = useMemo(
     () => (attemptOwner ? new AttemptQueue(attemptOwner) : null),
@@ -70,6 +77,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
   const adopt = useCallback(
     (next: PublicUser) => {
+      const previous = userRef.current;
       userRef.current = next;
       setExpectedUser(next.id);
       setUserState(next);
@@ -77,36 +85,63 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       setNotice('');
       setLogoutError('');
       // Only a student keeps progress on the server.
-      if (next.role === 'student') void sync.start(next.id);
-      else sync.detach();
+      if (next.id !== previous?.id || next.role !== previous?.role) {
+        setAuthOpen(false);
+        setAttemptNotice(false);
+        if (next.role === 'student') void sync.start(next.id);
+        else sync.detach();
+      }
     },
     [sync],
   );
 
+  const clearUser = useCallback(() => {
+    sync.detach();
+    userRef.current = null;
+    setExpectedUser(null);
+    setUserState(null);
+    setStatus('guest');
+    setAttemptNotice(false);
+  }, [sync]);
+
   useEffect(() => {
     let alive = true;
-    api
-      .me()
-      .then(({ user: found }) => {
-        if (!alive) return;
-        if (found) adopt(found);
-        else setStatus('guest');
-      })
-      .catch(() => {
-        if (alive) setStatus('off');
-      });
+    const refresh = () => {
+      const read = ++sessionRead.current;
+      void api
+        .me()
+        .then(({ user: found }) => {
+          if (!alive || read !== sessionRead.current) return;
+          if (found) adopt(found);
+          else clearUser();
+        })
+        .catch(() => {
+          if (alive && read === sessionRead.current)
+            setStatus((current) => (current === 'loading' ? 'off' : current));
+        });
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === SESSION_CHANGE_KEY) refresh();
+    };
+    const onRestore = (event: PageTransitionEvent) => {
+      if (event.persisted) refresh();
+    };
+    refresh();
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('pageshow', onRestore);
     return () => {
       alive = false;
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('pageshow', onRestore);
     };
-  }, [adopt]);
+  }, [adopt, clearUser]);
 
   // The server ended the login (two hours of silence, or another account in this browser).
   useEffect(() => {
     sync.onSignedOut = () => {
-      userRef.current = null;
-      setExpectedUser(null);
-      setUserState(null);
-      setStatus('guest');
+      clearUser();
       setNotice(
         t(
           'Вход закончился. Прогресс сохранён в этом браузере; войди снова, и он синхронизируется.',
@@ -116,7 +151,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     return () => {
       sync.onSignedOut = null;
     };
-  }, [sync]);
+  }, [sync, clearUser]);
 
   // Leaving the page sends what is waiting.
   useEffect(() => {
@@ -133,14 +168,20 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     async (login: string, password: string) => {
-      adopt((await api.login(login, password)).user);
+      const { user: next } = await api.login(login, password);
+      sessionRead.current++;
+      adopt(next);
+      notifySessionChange();
       setAuthOpen(false);
     },
     [adopt],
   );
   const signUp = useCallback(
     async (login: string, displayName: string, password: string) => {
-      adopt((await api.register(login, displayName, password)).user);
+      const { user: next } = await api.register(login, displayName, password);
+      sessionRead.current++;
+      adopt(next);
+      notifySessionChange();
       setAuthOpen(false);
     },
     [adopt],
@@ -153,19 +194,15 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     try {
       if (previous?.role === 'student') await sync.signOut(() => api.logout(previous.id));
       else await api.logout(previous?.id);
-      userRef.current = null;
-      setExpectedUser(null);
-      setUserState(null);
-      setStatus('guest');
+      sessionRead.current++;
+      clearUser();
+      notifySessionChange();
       setNotice('');
       return true;
     } catch (error) {
+      if (userRef.current && userRef.current.id !== previous?.id) return false;
       if (error instanceof ApiError && error.status === 401) {
-        sync.detach();
-        userRef.current = null;
-        setExpectedUser(null);
-        setUserState(null);
-        setStatus('guest');
+        clearUser();
         setLogoutError(error.message);
         return true;
       }
@@ -174,8 +211,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     } finally {
       loggingOut.current = false;
     }
-  }, [sync]);
+  }, [sync, clearUser]);
   const setUser = useCallback((next: PublicUser) => {
+    if (userRef.current?.id !== next.id) return;
+    sessionRead.current++;
     userRef.current = next;
     setUserState(next);
   }, []);

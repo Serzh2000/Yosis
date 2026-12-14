@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pollJob } from '../src/lib/job-client';
+import { jobUnavailable, pollJob, pollRetryDelay } from '../src/lib/job-client';
+import { ApiError } from '../src/lib/api';
+
+test('expired jobs are terminal and retry delays are bounded for transient errors', () => {
+  assert.equal(jobUnavailable(new ApiError('gone', 404)), true);
+  assert.equal(jobUnavailable(new ApiError('gone', 410)), true);
+  assert.equal(jobUnavailable(new ApiError('busy', 503)), false);
+  assert.equal(jobUnavailable(new TypeError('offline')), false);
+  assert.deepEqual([0, 1, 2, 3, 50].map(pollRetryDelay), [300, 600, 1200, 2400, 10000]);
+});
 
 const running = { id: 'id', status: 'running', logs: 'first\n', stage: 'synthesis' };
 
