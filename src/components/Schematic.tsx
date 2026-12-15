@@ -598,8 +598,7 @@ export function Schematic({
                       <path d={path} className="schematic-edge-clearance" />
                       <path
                         d={path}
-                        className="schematic-edge-line"
-                        style={{ strokeWidth: data.width > 1 ? 2.1 : 1.3 }}
+                        className={`schematic-edge-line${data.width > 1 ? ' is-bus' : ''}`}
                       />
                     </g>
                   ))}

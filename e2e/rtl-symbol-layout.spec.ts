@@ -93,9 +93,10 @@ for (const lang of ['ru', 'en'] as const) {
     const sheet = symbols.map(renderSymbol).join('');
     setLanguage('ru');
     await page.setContent(`<style>${styles}${drawing}${latin}${cyrillic}</style>
+      <body id="panel-rtl">
       <svg class="schematic-canvas" width="1280" height="${Math.ceil(symbols.length / 4) * 210}">
         <g>${sheet}</g>
-      </svg>`);
+      </svg></body>`);
     const { issues } = await page.evaluate(inspectSchematic);
     const violations = await page.locator('.schematic-node').evaluateAll((nodes) => {
       const failures: string[] = [];
