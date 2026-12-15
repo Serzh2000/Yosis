@@ -1,16 +1,19 @@
 import { t } from '../../shared/i18n';
+import { boards, tangBoardIds, type BoardId, type TangBoardId } from '../../shared/boards';
 import { reservedWords } from '../../shared/verilog-identifiers';
 import type { Project } from '../../shared/types';
-import { examples } from './examples';
+import { examples, type Example } from './examples';
 import { moduleDeclarations } from './verilog-modules';
 import { cloneProject, validateProject } from './projects';
 import { markExampleOrigin } from './example-origin';
 import { emptyCircuit } from '../../shared/schematic';
 import { assignSchematicPins } from './circuit-board';
 import { saylinxDemo } from './saylinx';
+import { tangStarter } from './tang-starter';
 
 export interface WizardSettings {
   start: string;
+  board?: BoardId;
   name: string;
   top: string;
 }
@@ -20,96 +23,64 @@ export interface WizardErrors {
   top?: string;
 }
 
-const blankProject: Project = {
-  name: 'my-first-fpga',
-  top: 'top',
-  board: 'tangnano20k',
-  files: [
+function schematicProject(board: TangBoardId): Project {
+  const content = JSON.stringify(emptyCircuit(), null, 2);
+  return assignSchematicPins(
     {
-      name: 'top.v',
-      content: `// ${t('Заготовка для своего устройства на Tang Nano 20K.')}
-// ${t('Назначьте физические выводы портам во вкладке «Выводы».')}
-// ${t('Начните с комбинационной связи assign или добавьте регистр с always.')}
-module top (
-    input wire clk,
-    input wire reset,
-    output wire [5:0] led_n
-);
-    // ${t('Начальное значение всех шести выходов — 1.')}
-    assign led_n = 6'b111111;
-endmodule
-`,
+      name: 'my-circuit',
+      top: 'top',
+      board,
+      files: [
+        { name: 'top.ysch', content },
+        {
+          name: 'board.cst',
+          content: `// ${t('Выводы платы для элементов схемы назначает Конструктор: правьте их во вкладке «Выводы».')}\n`,
+        },
+      ],
     },
-    {
-      name: 'board.cst',
-      content: `// ${t('Назначьте физические выводы портам во вкладке «Выводы».')}\n`,
-    },
-  ],
-};
+    content,
+  );
+}
 
-/** То же устройство на SystemVerilog: `logic` вместо `wire` и `reg`, регистр — в `always_ff`. */
-const blankSvProject: Project = {
-  name: 'my-first-fpga',
-  top: 'top',
-  board: 'tangnano20k',
-  files: [
-    {
-      name: 'top.sv',
-      content: `// ${t('Заготовка для своего устройства на Tang Nano 20K на SystemVerilog.')}
-// ${t('В SystemVerilog и провода, и регистры объявляют одинаково: logic.')}
-// ${t('Комбинационную логику пишут через assign или в always_comb, память — в always_ff.')}
-module top (
-    input  logic clk,
-    input  logic reset,
-    output logic [5:0] led_n
-);
-    // ${t('Начальное значение всех шести выходов — 1.')}
-    assign led_n = '1;
-endmodule
-`,
-    },
-    {
-      name: 'board.cst',
-      content: `// ${t('Назначьте физические выводы портам во вкладке «Выводы».')}\n`,
-    },
-  ],
-};
+/** Only templates generated for a board may switch models. Examples carry fixed wiring. */
+type WizardStarter = Example & { forBoard?: (board: TangBoardId) => Project };
 
-export const wizardStartingPoints = [
-  {
-    id: 'schematic',
-    title: t('Конструктор логических элементов'),
-    description: t(
-      'Чистое поле: берите элементы из библиотеки и соединяйте их без ручного Verilog.',
+function tangTemplate(
+  id: string,
+  title: string,
+  description: string,
+  forBoard: (board: TangBoardId) => Project,
+): WizardStarter {
+  return { id, title, description, forBoard, project: forBoard('tangnano20k') };
+}
+
+export const wizardStartingPoints: WizardStarter[] = [
+  tangTemplate(
+    'schematic',
+    t('Конструктор логических элементов'),
+    t('Чистое поле: берите элементы из библиотеки и соединяйте их без ручного Verilog.'),
+    schematicProject,
+  ),
+  tangTemplate(
+    'blank',
+    t('Своя схема'),
+    t('Заготовка Verilog. Выводы платы назначаете сами.'),
+    (board) => tangStarter(board, 'verilog', false),
+  ),
+  tangTemplate(
+    'blank-sv',
+    t('Своя схема на SystemVerilog'),
+    t('Заготовка SystemVerilog. Выводы платы назначаете сами.'),
+    (board) => tangStarter(board, 'systemverilog', false),
+  ),
+  ...(['verilog', 'systemverilog'] as const).map((hdl) =>
+    tangTemplate(
+      hdl === 'verilog' ? 'tang-blink' : 'sv-tang-blink',
+      t('Мигание светодиодов'),
+      t('Светодиоды меняют состояние каждые полсекунды.'),
+      (board) => tangStarter(board, hdl, true),
     ),
-    project: assignSchematicPins(
-      {
-        name: 'my-circuit',
-        top: 'top',
-        board: 'tangnano20k',
-        files: [
-          { name: 'top.ysch', content: JSON.stringify(emptyCircuit(), null, 2) },
-          {
-            name: 'board.cst',
-            content: `// ${t('Выводы платы для элементов схемы назначает Конструктор: правьте их во вкладке «Выводы».')}\n`,
-          },
-        ],
-      } as Project,
-      JSON.stringify(emptyCircuit()),
-    ),
-  },
-  {
-    id: 'blank',
-    title: t('Своя схема'),
-    description: t('Заготовка Verilog. Выводы платы назначаете сами.'),
-    project: blankProject,
-  },
-  {
-    id: 'blank-sv',
-    title: t('Своя схема на SystemVerilog'),
-    description: t('Заготовка SystemVerilog. Выводы платы назначаете сами.'),
-    project: blankSvProject,
-  },
+  ),
   {
     id: 'saylinx',
     title: 'Saylinx Cyclone IV',
@@ -128,6 +99,14 @@ export function validateWizardFields(
     top = settings.top.trim();
   const start = wizardStartingPoints.find((item) => item.id === settings.start);
   if (!start) errors.start = t('Выберите заготовку или встроенный пример.');
+  else if (
+    settings.board !== undefined &&
+    settings.board !== start.project.board &&
+    (!start.forBoard || settings.board === 'saylinx' || !tangBoardIds.includes(settings.board))
+  )
+    errors.start = t('Эта заготовка рассчитана на плату {name}.', {
+      name: boards[start.project.board].name,
+    });
   if (!name || name.length > 100) errors.name = t('Введите название от 1 до 100 символов.');
   else if (
     existingNames.some(
@@ -174,9 +153,11 @@ export function createWizardProject(
   const errors = validateWizardFields(settings, existingNames);
   const error = errors.start || errors.name || errors.top;
   if (error) throw new Error(error);
-  const project = cloneProject(
-    wizardStartingPoints.find((item) => item.id === settings.start)!.project,
-  );
+  const template = wizardStartingPoints.find((item) => item.id === settings.start)!;
+  const project =
+    template.forBoard && settings.board && settings.board !== 'saylinx'
+      ? template.forBoard(settings.board)
+      : cloneProject(template.project);
   const top = settings.top.trim();
   if (top !== project.top && !project.files.some((file) => file.name.endsWith('.ysch'))) {
     const declarations = project.files.flatMap((file, fileIndex) =>

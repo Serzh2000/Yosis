@@ -12,7 +12,17 @@ import {
   X,
 } from 'lucide-react';
 import type { Project } from '../../shared/types';
-import { boards, isConstraintsFile } from '../../shared/boards';
+import {
+  boards,
+  isConstraintsFile,
+  isBoardId,
+  isRgb,
+  ledConnector,
+  tangBoardIds,
+  tangIoType,
+  pinNumber,
+  type TangBoardId,
+} from '../../shared/boards';
 import {
   createWizardProject,
   suggestWizardName,
@@ -21,6 +31,7 @@ import {
 } from '../lib/project-wizard';
 import type { WizardErrors } from '../lib/project-wizard';
 import { parseCstPins } from '../lib/physical';
+import { packagePinsFor } from '../lib/tang-pins';
 import { isSvExample, svExampleId } from '../lib/examples';
 import { useHdl } from '../hooks/useHdl';
 import { readSaylinxConstraints, saylinxPins } from '../lib/saylinx';
@@ -42,26 +53,22 @@ export interface ProjectWizardProps {
   error?: string;
   embedded?: boolean;
   initialStart?: string;
+  initialTang?: TangBoardId;
   initialStep?: number;
   onBusyChange?: (busy: boolean) => void;
 }
 
 const steps = [t('Начало'), t('Проект и плата'), t('Проверка')];
-const beginnerIds = ['blank', 'blank-sv', 'schematic', 'button', 'logic', 'counter', 'saylinx'];
-const pinLabels: Record<string, string> = {
-  '4': t('Генератор 27 МГц'),
-  '87': t('Кнопка на выводе 87 · нажата = 1'),
-  '88': t('Кнопка на выводе 88 · нажата = 1'),
-  '70': t('UART_RX от USB-UART'),
-};
-function pinLabel(pin: string): string {
-  return (
-    pinLabels[pin] ||
-    (Number(pin) >= 15 && Number(pin) <= 20
-      ? t('LED{n} · светится при 0', { n: Number(pin) - 15 })
-      : t('Вывод FPGA'))
-  );
-}
+const beginnerIds = [
+  'blank',
+  'blank-sv',
+  'schematic',
+  'button',
+  'logic',
+  'counter',
+  'tang-blink',
+  'saylinx',
+];
 
 export function ProjectWizard({
   onCreate,
@@ -72,11 +79,19 @@ export function ProjectWizard({
   error,
   embedded = false,
   initialStart = 'button',
+  initialTang = 'tangnano20k',
   initialStep = 0,
   onBusyChange,
 }: ProjectWizardProps) {
+  const [hdl] = useHdl();
+  const sv = hdl === 'systemverilog';
   const [step, setStep] = useState(initialStep);
-  const [start, setStart] = useState(initialStart);
+  const [start, setStart] = useState(() => {
+    if (sv && initialStart === 'blank') return 'blank-sv';
+    if (sv && initialStart === 'tang-blink') return 'sv-tang-blink';
+    return initialStart;
+  });
+  const [tang, setTang] = useState(initialTang);
   const [name, setName] = useState(() => suggestWizardName(existingNames, initialName));
   const [top, setTop] = useState('top');
   const [fieldErrors, setFieldErrors] = useState<WizardErrors>({});
@@ -85,9 +100,6 @@ export function ProjectWizard({
   const dialogRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const busy = submitting || disabled;
-  const settings = { start, name, top };
-  const [hdl] = useHdl();
-  const sv = hdl === 'systemverilog';
   // The quick starts and the list of examples follow the language of the studio: an example has a
   // twin in the other language under the id `sv-…`.
   const baseOf = (id: string) => (isSvExample(id) ? id.slice(3) : id);
@@ -97,27 +109,35 @@ export function ProjectWizard({
   };
   const isQuick = (id: string) => beginnerIds.includes(baseOf(id));
   const selected = wizardStartingPoints.find((item) => item.id === start)!;
-  const board = selected.project.board;
+  const board = selected.forBoard ? tang : selected.project.board;
+  const settings = { start, name, top, board };
   const isSaylinx = board === 'saylinx';
+  const canPickBoard = !!selected.forBoard || isSaylinx;
+  const externalLoader = !isSaylinx && board !== 'tangnano20k';
   // Either empty starter: the pins are chosen after the project exists.
   const blank = start === 'blank' || start === 'blank-sv';
+  const blink = baseOf(start) === 'tang-blink';
   const preview = useMemo(() => {
     if (step !== 2) return { project: null, error: '' };
     try {
-      return { project: createWizardProject({ start, name, top }, existingNames), error: '' };
+      return {
+        project: createWizardProject({ start, name, top, board }, existingNames),
+        error: '',
+      };
     } catch (value) {
       return {
         project: null,
         error: value instanceof Error ? value.message : t('Проверьте настройки проекта.'),
       };
     }
-  }, [step, start, name, top, existingNames]);
+  }, [step, start, name, top, board, existingNames]);
   const pins = preview.project
     ? isSaylinx
       ? readSaylinxConstraints(preview.project.files).pins
       : parseCstPins(preview.project.files)
     : [];
-  const hasClock = pins.some((pin) => pin.signal === 'clk' && pin.pin === '4');
+  const hasClock =
+    !isSaylinx && pins.some((pin) => pin.signal === 'clk' && pin.pin === boards[board].clock);
 
   useEffect(() => {
     if (step > 0) headingRef.current?.focus();
@@ -302,6 +322,22 @@ export function ProjectWizard({
                     </div>
                   </header>
                   <div className="wizard-fields">
+                    {(blank || blink) && (
+                      <div>
+                        <label htmlFor="wizard-hdl">{t('Язык проекта')}</label>
+                        <select
+                          id="wizard-hdl"
+                          value={start}
+                          disabled={busy}
+                          onChange={(event) => setStart(event.target.value)}
+                        >
+                          <option value={blink ? 'tang-blink' : 'blank'}>Verilog</option>
+                          <option value={blink ? 'sv-tang-blink' : 'blank-sv'}>
+                            SystemVerilog
+                          </option>
+                        </select>
+                      </div>
+                    )}
                     <div>
                       <label htmlFor="wizard-project-name">{t('Название проекта')}</label>
                       <input
@@ -328,7 +364,9 @@ export function ProjectWizard({
                       )}
                     </div>
                     <div>
-                      <label htmlFor="wizard-top-name">{t('Верхний модуль Verilog')}</label>
+                      <label htmlFor="wizard-top-name">
+                        {blink || blank ? t('Верхний модуль') : t('Верхний модуль Verilog')}
+                      </label>
                       <input
                         id="wizard-top-name"
                         value={top}
@@ -363,9 +401,13 @@ export function ProjectWizard({
                     <div>
                       <h4 id="wizard-card-board">{t('Плата')}</h4>
                       <p>
-                        {blank
-                          ? t('Назначения выводов выбираются после создания проекта')
-                          : t('Для неё готовы выводы и параметры сборки')}
+                        {!canPickBoard
+                          ? t('Эта заготовка рассчитана на плату {name}.', {
+                              name: boards[board].name,
+                            })
+                          : blank || start === 'schematic'
+                            ? t('Назначения выводов выбираются после создания проекта')
+                            : t('Для неё готовы выводы и параметры сборки')}
                       </p>
                     </div>
                   </header>
@@ -375,13 +417,26 @@ export function ProjectWizard({
                   <select
                     id="wizard-board"
                     value={board}
-                    disabled={busy}
+                    disabled={busy || !canPickBoard}
                     onChange={(event) => {
-                      setStart(event.target.value === 'saylinx' ? 'saylinx' : 'blank');
+                      const next = event.target.value;
+                      if (!isBoardId(next)) return;
+                      if (next === 'saylinx') setStart('saylinx');
+                      else {
+                        setTang(next);
+                        if (isSaylinx) setStart(sv ? 'blank-sv' : 'blank');
+                      }
                       setFieldErrors({});
                     }}
                   >
-                    <option value="tangnano20k">Sipeed Tang Nano 20K</option>
+                    {tangBoardIds
+                      .filter((id) => canPickBoard || id === board)
+                      .map((id) => (
+                        <option key={id} value={id}>
+                          Sipeed {boards[id].name}
+                          {id === 'tangnano' ? ' · GW1N-1' : ''}
+                        </option>
+                      ))}
                     {(blank || isSaylinx) && <option value="saylinx">{boards.saylinx.name}</option>}
                   </select>
                   <div className="wizard-board-info">
@@ -390,12 +445,60 @@ export function ProjectWizard({
                       <strong>{boards[board].device}</strong>
                     </div>
                     <ul className="wizard-spec-chips" aria-label={t('Параметры платы')}>
-                      <li>{isSaylinx ? t('50 МГц') : t('27 МГц')}</li>
-                      <li>{isSaylinx ? t('4 светодиода') : t('6 светодиодов')}</li>
-                      <li>{isSaylinx ? t('4 кнопки') : t('2 кнопки')}</li>
-                      <li>{t('уровни 3,3 В')}</li>
+                      <li>
+                        {isSaylinx ? t('50 МГц') : t('{mhz} МГц', { mhz: boards[board].clockMHz })}
+                      </li>
+                      <li>
+                        {isSaylinx
+                          ? t('4 светодиода')
+                          : isRgb(board)
+                            ? t('1 RGB-светодиод')
+                            : board === 'tangmega138k'
+                              ? t('8 светодиодов на PMOD0')
+                              : board === 'tangconsole138k'
+                                ? t('5 светодиодов на PMOD1')
+                                : board === 'tangprimer20klite'
+                                  ? t('2 светодиода на PMOD J8')
+                                  : board === 'tangprimer25k'
+                                    ? t('1 светодиод READY')
+                                    : boards[board].leds.length === 1
+                                      ? t('1 светодиод')
+                                      : t('6 светодиодов')}
+                      </li>
+                      <li>
+                        {isSaylinx
+                          ? t('4 кнопки')
+                          : boards[board].buttons.length === 5
+                            ? t('5 кнопок')
+                            : boards[board].buttons.length === 3
+                              ? t('3 кнопки')
+                              : t('2 кнопки')}
+                      </li>
+                      <li>{isSaylinx ? t('уровни 3,3 В') : boards[board].package}</li>
                     </ul>
                     {isSaylinx && <small>{t('PIAX301-V2 · сборка в Quartus Prime Lite')}</small>}
+                    {ledConnector(board) && (
+                      <small>
+                        {t(
+                          'Для мигания подключите внешний модуль светодиодов к {port}. В лаборатории он уже установлен.',
+                          { port: ledConnector(board)! },
+                        )}
+                      </small>
+                    )}
+                    {board === 'tangprimer20k' && (
+                      <small>
+                        {t(
+                          'Для Dock до V3714. Начиная с V3714 кнопка S4 перезапускает конфигурацию ПЛИС.',
+                        )}
+                      </small>
+                    )}
+                    {externalLoader && (
+                      <small>
+                        {t(
+                          'Проверить схему можно в 3D-лаборатории. Для загрузки файла .fs на плату используйте Gowin Programmer.',
+                        )}
+                      </small>
+                    )}
                   </div>
                 </section>
               </div>
@@ -432,7 +535,7 @@ export function ProjectWizard({
                               <code>{file.name}</code>
                               <small>
                                 {isConstraintsFile(file.name, board)
-                                  ? blank
+                                  ? blank || start === 'schematic'
                                     ? t('Файл для будущих назначений')
                                     : t('Выводы и электрические уровни')
                                   : t('Схема с комментариями')}
@@ -448,7 +551,7 @@ export function ProjectWizard({
                             {isSaylinx
                               ? t('Такт 50 МГц → clk')
                               : hasClock
-                                ? t('Такт 27 МГц → clk')
+                                ? t('Такт {mhz} МГц → clk', { mhz: boards[board].clockMHz })
                                 : t('Схема без тактового сигнала')}
                           </strong>
                           <p>
@@ -456,13 +559,20 @@ export function ProjectWizard({
                               ? t('Генератор платы подключён к E1. В board.sdc задан период 20 нс.')
                               : hasClock
                                 ? t(
-                                    'Генератор платы подключён к выводу 4. В .cst задан глобальный буфер BUFG.',
+                                    'Генератор платы подключён к выводу {pin}. В .cst задан глобальный буфер BUFG.',
+                                    { pin: boards[board].clock },
                                   )
                                 : t(
                                     'Выход меняется вслед за входами. Такт для этого примера не нужен.',
                                   )}
                           </p>
-                          <small>{isSaylinx ? '3.3-V LVTTL' : t('Уровни LVCMOS33 · 3,3 В')}</small>
+                          <small>
+                            {isSaylinx
+                              ? '3.3-V LVTTL'
+                              : [...new Set(pins.map(({ pin }) => tangIoType(board, pin)))].join(
+                                  ' · ',
+                                )}
+                          </small>
                         </div>
                       )}
                     </div>
@@ -496,7 +606,8 @@ export function ProjectWizard({
                                     <td>
                                       {isSaylinx
                                         ? saylinxPins.find((item) => item.pin === pin.pin)?.label
-                                        : pinLabel(pin.pin)}
+                                        : (packagePinsFor(board)[pinNumber(board, pin.pin) - 1]
+                                            ?.label ?? t('Вывод FPGA'))}
                                     </td>
                                   </tr>
                                 ))}
@@ -523,13 +634,17 @@ export function ProjectWizard({
                       ? t(
                           'В «Подключении» можно скачать проект Quartus и загрузить его через USB-Blaster.',
                         )
-                      : start === 'schematic'
+                      : externalLoader
                         ? t(
-                            'После создания откроется конструктор. Затем можно синтезировать схему, запустить диаграммы или виртуальную плату.',
+                            'Проверьте схему в «Диаграммах». В разделе «Кристалл» можно собрать и скачать файл .fs.',
                           )
-                        : t(
-                            'После создания откроется код. Затем можно синтезировать схему, запустить диаграммы или виртуальную плату.',
-                          )}
+                        : start === 'schematic'
+                          ? t(
+                              'После создания откроется конструктор. Затем можно синтезировать схему, запустить диаграммы или виртуальную плату.',
+                            )
+                          : t(
+                              'После создания откроется код. Затем можно синтезировать схему, запустить диаграммы или виртуальную плату.',
+                            )}
                   </p>
                 </>
               ) : (

@@ -58,6 +58,10 @@
   white-space: nowrap;
   pointer-events: none;
 }
+/* At wiring distance the contacts can occupy the whole bench, including the hint area. */
+.bench:has(.bench-pin-labels.has-labels) .bench-hint {
+  display: none;
+}
 .bench-hint kbd {
   min-width: 20px;
   padding: 1px 5px;

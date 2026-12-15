@@ -640,6 +640,18 @@
   gap: 16px;
   align-items: start;
 }
+.tang-download .programming-artifact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block: 16px;
+  overflow-wrap: anywhere;
+}
+.tang-download a.button {
+  text-decoration: none;
+}
 .board-single-workspace .programming-panel {
   padding: 20px 24px 8px;
   gap: 0;

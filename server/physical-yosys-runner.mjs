@@ -1,6 +1,7 @@
 // @ts-check
 import { TextDecoder, stripVTControlCharacters } from 'node:util';
 import { createWorkerChannel, loadYosys } from './worker-ipc.mjs';
+import { gowinSynthesisFlags } from './gowin-target.mjs';
 
 const { send, disconnect } =
   /** @type {ReturnType<typeof createWorkerChannel<import('../shared/worker-protocol').FlattenWorkerMessage>>} */ (
@@ -17,7 +18,12 @@ const output = (/** @type {Uint8Array | null} */ data) => {
 process.once(
   'message',
   async (
-    /** @type {import('../shared/worker-protocol').FlattenRequest} */ { technology, rtl, top },
+    /** @type {import('../shared/worker-protocol').FlattenRequest} */ {
+      board = 'tangnano20k',
+      technology,
+      rtl,
+      top,
+    },
   ) => {
     try {
       const runYosys = await loadYosys();
@@ -44,7 +50,7 @@ endmodule
           // With the RTL at hand the physical netlist is its own flat synthesis: a tri-state buffer
           // inside a submodule only reaches TBUF/IOBUF when pads are mapped after flattening.
           rtl
-            ? `read_json rtl.json; synth_gowin -family gw2a -nowidelut -top ${top}; techmap -map aliases.v t:$buf t:$_BUF_; delete t:$scopeinfo; opt_clean; write_json flat.json`
+            ? `read_json rtl.json; synth_gowin ${gowinSynthesisFlags(board)} -nowidelut -top ${top}; techmap -map aliases.v t:$buf t:$_BUF_; delete t:$scopeinfo; opt_clean; write_json flat.json`
             : `read_json technology.json; flatten -noscopeinfo ${top}; techmap -map aliases.v t:$buf t:$_BUF_; opt_clean; write_json flat.json`,
         ],
         rtl

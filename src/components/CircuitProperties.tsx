@@ -1,7 +1,9 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Trash2 } from 'lucide-react';
+import { boards, isRgb, ledConnector, type BoardId } from '../../shared/boards';
 import {
   blocks,
+  boardClockTitle,
   dividerPlan,
   formatHz,
   formatSeconds,
@@ -13,9 +15,15 @@ import { normalizeParams } from '../../shared/circuit-edit';
 import { t } from '../lib/i18n';
 
 /** Что сделает блок с такими настройками: показывается сразу, до применения. */
-export function previewText(node: Pick<CircuitNode, 'kind' | 'params'>): string[] {
+export function previewText(
+  node: Pick<CircuitNode, 'kind' | 'params'>,
+  board: BoardId = 'tangnano20k',
+): string[] {
   const def = blocks[node.kind],
-    lines = [def.describe(node.params)];
+    lines = [node.kind === 'clock27' ? boardClockTitle(board) : def.describe(node.params)];
+  const connector = ledConnector(board);
+  if ((node.kind === 'led' || node.kind === 'ledbank') && connector)
+    lines.push(t('Подключите внешний модуль светодиодов к разъёму {connector}.', { connector }));
   if (node.kind === 'divider') {
     const plan = dividerPlan(node.params);
     if (plan.error) lines.push(plan.error);
@@ -118,6 +126,11 @@ function Field({
             });
           }}
         >
+          {!spec.options.some(([key]) => key === String(value)) && (
+            <option disabled value={String(value)}>
+              {t('Выберите доступный вариант')}
+            </option>
+          )}
           {spec.options.map(([key, title]) => (
             <option key={key} value={key}>
               {title}
@@ -224,6 +237,7 @@ function Field({
 }
 
 export function CircuitProperties({
+  board = 'tangnano20k',
   node,
   disabled,
   problems,
@@ -231,6 +245,7 @@ export function CircuitProperties({
   onDelete,
   onPins,
 }: {
+  board?: BoardId;
   node: CircuitNode;
   disabled: boolean;
   problems: string[];
@@ -239,6 +254,31 @@ export function CircuitProperties({
   onPins?: () => void;
 }) {
   const def = blocks[node.kind];
+  const specs: readonly ParamSpec[] =
+    node.kind === 'led'
+      ? [
+          {
+            key: 'index',
+            type: 'select',
+            label: t('Канал светодиода'),
+            options: boards[board === 'saylinx' ? 'tangnano20k' : board].leds.map((pin, index) => [
+              String(index),
+              `${isRgb(board) ? 'RGB'[index] : 'LED' + index} · ${t('Вывод')} ${pin}`,
+            ]),
+          },
+        ]
+      : node.kind === 'button'
+        ? [
+            {
+              key: 'which',
+              type: 'select',
+              label: t('Кнопка'),
+              options: boards[board === 'saylinx' ? 'tangnano20k' : board].buttons.map(
+                (pin, index) => ['s' + (index + 1), `S${index + 1} · ${t('Вывод')} ${pin}`],
+              ),
+            },
+          ]
+        : def.params;
   const [name, setName] = useState(node.name),
     [params, setParams] = useState<Params>(node.params),
     [error, setError] = useState('');
@@ -265,7 +305,7 @@ export function CircuitProperties({
       <p>{def.help}</p>
       <div className="prop-preview" aria-live="polite">
         <b>{t('Что получится')}</b>
-        {previewText(draft).map((line) => (
+        {previewText(draft, board).map((line) => (
           <p key={line}>{line}</p>
         ))}
         {problems.map((line) => (
@@ -286,7 +326,7 @@ export function CircuitProperties({
           onChange={(event) => setName(event.target.value)}
         />
       </label>
-      {def.params
+      {specs
         .filter((spec) => !spec.when || spec.when(params))
         .map((spec) => (
           <Field key={spec.key} spec={spec} params={params} setParams={change} />

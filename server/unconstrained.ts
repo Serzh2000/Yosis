@@ -5,6 +5,15 @@
  * a constant zero. Nothing then appears on a pin the pupil did not choose.
  */
 import { blankComments } from '../shared/text-scan';
+import {
+  boards,
+  pinNumber,
+  isBga,
+  isMega,
+  isPrimer,
+  tangIoType,
+  type TangBoardId,
+} from '../shared/boards';
 
 interface Cell {
   type: string;
@@ -26,21 +35,23 @@ const PADS: Record<string, { pad: string; fabric?: string }> = {
 /**
  * The constraints nextpnr reads. Comments are removed (nextpnr does not know block comments and
  * would read the lines inside them), the pin list of a pair becomes one pin for P with its own line
- * for N, and a pin without IO_TYPE gets LVCMOS33: left alone, gowin_pack picks LVCMOS18 for it and
- * then refuses a bank shared with a 3.3 V neighbour.
+ * for N, and a pin without IO_TYPE gets the mounted board's bank voltage.
  */
-function withPairs(text: string, pairs: string): string {
+function withPairs(text: string, pairs: string, board: TangBoardId): string {
   const typed = new Set(
     [...text.matchAll(/\bIO_PORT\s+"([^"]+)"([^;]*)/gi)]
       .filter((match) => /\bIO_TYPE\s*=/i.test(match[2]))
       .map((match) => match[1]),
   );
-  const untyped = [...text.matchAll(/\bIO_LOC\s+"([^"]+)"/gi)]
-    .map((match) => match[1])
-    .filter((name, index, all) => !typed.has(name) && all.indexOf(name) === index);
+  const defaults: string[] = [];
+  for (const [, name, pin] of text.matchAll(/\bIO_LOC\s+"([^"]+)"\s+([A-Z]{0,2}\d+)/gi)) {
+    if (typed.has(name)) continue;
+    defaults.push(`\nIO_PORT "${name}" IO_TYPE=${tangIoType(board, pin)};`);
+    typed.add(name);
+  }
   return (
-    text.replace(/(\bIO_LOC\s+"[^"]+"\s+\d+)\s*,\s*\d+/gi, '$1') +
-    untyped.map((name) => `\nIO_PORT "${name}" IO_TYPE=LVCMOS33;`).join('') +
+    text.replace(/(\bIO_LOC\s+"[^"]+"\s+[A-Z]{0,2}\d+)\s*,\s*[A-Z]{0,2}\d+/gi, '$1') +
+    defaults.join('') +
     pairs
   );
 }
@@ -61,8 +72,10 @@ export function canonicalCst(cst: string): string {
       const match = /^(IO_LOC|IO_PORT|CLOCK_LOC|INS_LOC)\s+"([^"\n]+)"\s+(\S[\s\S]*)$/i.exec(
         piece.trim(),
       );
-      if (match)
+      if (match) {
+        if (match[1].toUpperCase() === 'IO_LOC') match[3] = match[3].toUpperCase();
         out.push(`${match[1].toUpperCase()} "${match[2]}" ${match[3].replace(/\s+/g, ' ')};`);
+      }
     }
   return out.join('\n');
 }
@@ -71,6 +84,7 @@ export function dropUnconstrainedPads(
   flatJson: string,
   cst: string,
   top: string,
+  board: TangBoardId = 'tangnano20k',
 ): { json: string; dropped: string[]; cst: string } {
   const netlist = JSON.parse(flatJson) as { modules: Record<string, Module> };
   const module = netlist.modules[top];
@@ -112,7 +126,9 @@ export function dropUnconstrainedPads(
     if (typeof pad === 'number' && typeof inner === 'number') padOf.set(inner, pad);
   }
   const portName = (net: number) => nameOfNet.get(net) ?? nameOfNet.get(padOf.get(net) ?? -1);
-  for (const match of text.matchAll(/\bIO_LOC\s+"([^"]+)"\s+(\d+)\s*,\s*(\d+)/gi)) {
+  for (const match of text.matchAll(
+    /\bIO_LOC\s+"([^"]+)"\s+([A-Z]{0,2}\d+)\s*,\s*([A-Z]{0,2}\d+)/gi,
+  )) {
     for (const cell of Object.values(module.cells)) {
       if (!/LVDS/.test(cell.type)) continue;
       for (const [positive, negative] of [
@@ -138,7 +154,7 @@ export function dropUnconstrainedPads(
   for (const [name, port] of Object.entries(module.ports)) {
     // The GW2AR's on-package SDRAM is wired by nextpnr from the port names (O_sdram_*, IO_sdram_*),
     // not from the .cst: such a port needs no pin and must not be thrown away.
-    if (/^(?:O|IO)_sdram_/.test(name)) continue;
+    if (board === 'tangnano20k' && /^(?:O|IO)_sdram_/.test(name)) continue;
     const width = port.bits.length;
     const bitName = (bit: number) =>
       width === 1 && !port.offset
@@ -155,7 +171,7 @@ export function dropUnconstrainedPads(
       }
     if (free.length === width) delete module.ports[name];
   }
-  if (!loose.size) return { json: flatJson, dropped: [], cst: withPairs(text, pairs) };
+  if (!loose.size) return { json: flatJson, dropped: [], cst: withPairs(text, pairs, board) };
   const zero = new Set<number>();
   for (const [name, cell] of Object.entries(module.cells)) {
     const pins = PADS[cell.type];
@@ -184,38 +200,51 @@ export function dropUnconstrainedPads(
           if (typeof bit === 'number' && zero.has(bit)) bits[index] = '0';
         });
   }
-  return { json: JSON.stringify(netlist), dropped, cst: withPairs(text, pairs) };
+  return { json: JSON.stringify(netlist), dropped, cst: withPairs(text, pairs, board) };
 }
 
-/** Does the constraint file put a port on one of the pins 52-57 shared with SSPI/flash configuration? */
-export function usesConfigurationPins(cst: string): boolean {
-  const text = canonicalCst(cst);
-  return [...text.matchAll(/\bIO_LOC\s+"[^"]+"\s+(\d+)/gi)].some(
-    (match) => Number(match[1]) >= 52 && Number(match[1]) <= 57,
-  );
+function* assignedPins(cst: string, board: TangBoardId) {
+  for (const [, port, pin, pair] of canonicalCst(cst).matchAll(
+    /\bIO_LOC\s+"([^"]+)"\s+([^,;\s]+)(?:\s*,\s*([^,;\s]+))?/gi,
+  )) {
+    yield { port, pin: pinNumber(board, pin), location: pin };
+    if (pair) yield { port, pin: pinNumber(board, pair), location: pair };
+  }
 }
 
-/** Pins the configuration of the board owns: JTAG (5-8), RECONFIG_N (9) and the flash (59-62). */
-const CONFIGURATION_PINS: Record<number, string> = {
-  5: 'JTAG TMS',
-  6: 'JTAG TCK',
-  7: 'JTAG TDI',
-  8: 'JTAG TDO',
-  9: 'RECONFIG_N',
-  59: 'flash CLK',
-  60: 'flash CS',
-  61: 'flash MOSI',
-  62: 'flash MISO',
-};
+/** Does the design use pins shared with the SSPI configuration interface? */
+export function usesConfigurationPins(cst: string, board: TangBoardId = 'tangnano20k'): boolean {
+  for (const { pin } of assignedPins(cst, board)) if (boards[board].sspi.includes(pin)) return true;
+  return false;
+}
 
-/** Ports the constraint file puts on a pin that belongs to the board's configuration. */
-export function reservedPinsUsed(cst: string): { port: string; pin: number; role: string }[] {
-  const text = canonicalCst(cst);
-  return [...text.matchAll(/\bIO_LOC\s+"([^"]+)"\s+(\d+)/gi)]
-    .filter((match) => Number(match[2]) in CONFIGURATION_PINS)
-    .map((match) => ({
-      port: match[1],
-      pin: Number(match[2]),
-      role: CONFIGURATION_PINS[Number(match[2])],
+/** Reclaim only the shared configuration pins used by this design. */
+export function configurationFlags(cst: string, board: TangBoardId): string[] {
+  const flags = usesConfigurationPins(cst, board) ? ['--sspi_as_gpio'] : [];
+  if (isMega(board)) return [...flags, '--cpu_as_gpio'];
+  if (!isPrimer(board)) return flags;
+  const used = new Set(Array.from(assignedPins(cst, board), (p) => p.location));
+  if (board === 'tangprimer25k') {
+    flags.push('--cpu_as_gpio');
+    if (used.has('E8')) flags.push('--ready_as_gpio');
+  } else {
+    if (used.has('C13')) flags.push('--done_as_gpio');
+    if (used.has('A13')) flags.push('--ready_as_gpio');
+  }
+  return flags;
+}
+
+/** Unavailable pins. A missing role indicates a pin outside this package. */
+export function reservedPinsUsed(
+  cst: string,
+  board: TangBoardId = 'tangnano20k',
+): { port: string; pin: number | string; role?: string }[] {
+  const { reserved, pinCount } = boards[board];
+  return [...assignedPins(cst, board)]
+    .filter(({ pin }) => !Number.isInteger(pin) || pin < 1 || pin > pinCount || pin in reserved)
+    .map(({ port, pin, location }) => ({
+      port,
+      pin: isBga(board) || !Number.isInteger(pin) ? location : pin,
+      role: reserved[pin],
     }));
 }

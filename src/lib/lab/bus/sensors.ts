@@ -1,4 +1,4 @@
-import { BusDevice, option, ms, us } from './base';
+import { BusDevice, option } from './base';
 import { t } from '../../../../shared/i18n';
 
 function reading(value: unknown, fallback: number, min: number, max: number) {
@@ -25,9 +25,9 @@ export class HcSr04 extends BusDevice {
     }
     const rose = this.rose;
     this.rose = null;
-    if (rose === null || cycle - rose < us(10) || cycle < this.busyUntil) return;
-    const begin = cycle + us(200);
-    const end = begin + us(this.distance(this.opts.distance) * 58);
+    if (rose === null || cycle - rose < this.us(10) || cycle < this.busyUntil) return;
+    const begin = cycle + this.us(200);
+    const end = begin + this.us(this.distance(this.opts.distance) * 58);
     this.host.out(this, 1, 1, begin);
     this.host.out(this, 1, 0, end);
     this.busyUntil = end;
@@ -75,17 +75,17 @@ export class Dht11 extends BusDevice {
     // The host let go after a long enough low pulse: answer.
     const fell = this.fell;
     this.fell = null;
-    if (fell !== null && cycle - fell >= ms(18)) this.respond(cycle);
+    if (fell !== null && cycle - fell >= this.ms(18)) this.respond(cycle);
   }
   private respond(cycle: number) {
     const humidity = Math.round(dhtHumidity(this.opts.humidity));
     const temp = Math.round(dhtTemperature(this.opts.temp));
     const bytes = [humidity, 0, temp, 0, (humidity + temp) & 0xff];
     this.lastFrame = bytes;
-    let at = cycle + us(30);
+    let at = cycle + this.us(30);
     const step = (low: 0 | 1, microseconds: number) => {
       this.pad(0, low, at);
-      at += us(microseconds);
+      at += this.us(microseconds);
     };
     step(0, 80);
     step(1, 80);
@@ -113,8 +113,6 @@ export class Dht11 extends BusDevice {
   }
 }
 
-/** The 562.5 us unit of the NEC infrared protocol. */
-const NEC_UNIT = us(562.5);
 export const REMOTE_KEYS: { id: string; label: string; code: number }[] = [
   { id: 'power', label: '⏻', code: 0x45 },
   { id: 'vol+', label: 'VOL+', code: 0x15 },
@@ -152,10 +150,11 @@ export class IrReceiver extends BusDevice {
     if (name !== 'press') return;
     const command = REMOTE_KEYS.find((key) => key.id === value)?.code ?? Number(value);
     const address = option(this.opts, 'address', 0);
+    const unit = this.us(562.5);
     let at = Math.max(this.host.cycle() + 2, this.free);
     const mark = (low: boolean, units: number) => {
       this.host.out(this, 0, low ? 0 : 1, at);
-      at += Math.round(units * NEC_UNIT);
+      at += units * unit;
     };
     mark(true, 16);
     mark(false, 8);
@@ -170,7 +169,7 @@ export class IrReceiver extends BusDevice {
     }
     mark(true, 1);
     this.host.out(this, 0, 1, at);
-    this.free = at + ms(40);
+    this.free = at + this.ms(40);
     this.last = command;
     this.presses++;
   }
@@ -239,17 +238,17 @@ export class Ps2Keyboard extends BusDevice {
     // Send only on an idle bus: both lines released and the host not inhibiting.
     if (!this.queue.length || cycle < this.busyUntil || !this.line(0) || !this.line(1)) return;
     const byte = this.queue[0];
-    let at = cycle + us(50);
+    let at = cycle + this.us(50);
     const parity = (countBits(byte) & 1) === 0 ? 1 : 0;
     const bits = [0, ...Array.from({ length: 8 }, (_, i) => (byte >> i) & 1), parity, 1];
     for (const bit of bits) {
       this.pad(1, bit ? null : 0, at);
-      this.pad(0, 0, at + us(20));
-      this.pad(0, null, at + us(60));
-      at += us(80);
+      this.pad(0, 0, at + this.us(20));
+      this.pad(0, null, at + this.us(60));
+      at += this.us(80);
     }
     this.pad(1, null, at);
-    this.busyUntil = at + us(400);
+    this.busyUntil = at + this.us(400);
     this.host.after(at, () => {
       this.queue.shift();
       this.sent.push(byte);

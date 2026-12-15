@@ -1,4 +1,6 @@
 import { RequestError } from './errors';
+import { isBoardId, type BoardId, type TangBoardId } from './boards';
+import { terminalPad } from './tang-headers';
 import { validateProject } from './project-validation';
 import { MAX_BENCH_BYTES } from './project-limits';
 import type { Project } from './types';
@@ -26,6 +28,8 @@ export interface LabWire {
 }
 
 export interface LabLayout {
+  /** Omitted by the original 20K format. Numbered pins are specific to this board. */
+  board?: TangBoardId;
   version?: number;
   parts: LabPart[];
   wires: LabWire[];
@@ -45,6 +49,7 @@ function object(value: unknown): value is Record<string, unknown> {
 export function validateLabBench(value: unknown): LabLayout {
   if (
     !object(value) ||
+    (value.board !== undefined && (!isBoardId(value.board) || value.board === 'saylinx')) ||
     value.version !== LAB_LAYOUT_VERSION ||
     !Array.isArray(value.parts) ||
     !Array.isArray(value.wires) ||
@@ -80,11 +85,28 @@ export function validateLabBench(value: unknown): LabLayout {
     throw new RequestError('Некорректный или неподдерживаемый формат стола лаборатории.');
   if (new TextEncoder().encode(JSON.stringify(value)).length > MAX_BENCH_BYTES)
     throw new RequestError('Стол лаборатории превышает 512 КБ.', 413);
-  return value as unknown as LabLayout;
+  const layout = value as unknown as LabLayout;
+  for (const { from, to } of layout.wires) {
+    for (const end of [from, to]) {
+      if (end.startsWith('board:') && !terminalPad(end, layout.board))
+        throw new RequestError('В макете есть провод к недоступному контакту платы.');
+    }
+  }
+  return layout;
+}
+
+/** Never reinterpret a saved pin number as the same signal on a different board. */
+export function bindLabBoard(layout: LabLayout, board: BoardId): LabLayout {
+  // Before profiles existed the only lab was the 20K. A bare layout is always its layout.
+  if ((layout.board ?? 'tangnano20k') !== board)
+    throw new RequestError('Макет лаборатории создан для другой платы.');
+  return layout;
 }
 
 export function validateProjectBackup(value: unknown): ProjectBackup {
   const project = validateProject(value);
   const labBench = (value as Record<string, unknown>).labBench;
-  return labBench === undefined ? project : { ...project, labBench: validateLabBench(labBench) };
+  return labBench === undefined
+    ? project
+    : { ...project, labBench: bindLabBoard(validateLabBench(labBench), project.board) };
 }

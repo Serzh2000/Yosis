@@ -1,7 +1,10 @@
 // Physical layout of the bench in millimetres. Pure data, no three.js, so it can be unit-tested.
 // World axes: x to the right, y up, z towards the viewer. Project coordinates (part.x/part.y)
 // keep their historic units; PX converts them to millimetres on the table.
-import { HEADER as TANG_HEADER, padTerminal } from '../../../../../../lib/lab/pads';
+import { boardNet, headerTerminals, isTangBoard } from '../../../../../../lib/lab/pads';
+import { megaContact } from './mega-layout';
+import { isPrimer, isCarrier } from '../../../../../../../shared/boards';
+import { primerContact } from './primer-layout';
 import { headerPins } from '../../../shared/pin-layout';
 import { partPinNames, partSize, type PartKind, lookOf } from '../../../shared/catalog';
 import {
@@ -128,14 +131,10 @@ export function boardLayout(board: McuBoardId, shift?: Vec3): BoardLayout {
   const anchor = boardBox(board),
     center = { x: anchor.x + (shift?.x ?? 0), y: shift?.y ?? 0, z: anchor.z + (shift?.z ?? 0) },
     y = (shift?.y ?? 0) + STANDOFF + PCB + (board === 'uno' ? HEADER : MALE_BASE + 6);
-  const spot = (label: string, x: number, z: number, fpga?: number): PinSpot => {
-    // A board exposes one terminal per signal; repeated GND holes stay decorative.
+  const spot = (label: string, x: number, z: number, contact?: string): PinSpot => {
+    // Tang headers distinguish physical contacts even when several share a rail.
     const terminal =
-      fpga !== undefined
-        ? padTerminal(fpga)
-        : known.has(label) && !claimed.has(label)
-          ? boardTerminal(label)
-          : '';
+      contact ?? (known.has(label) && !claimed.has(label) ? boardTerminal(label) : '');
     if (terminal) claimed.add(label);
     return {
       terminal,
@@ -159,7 +158,23 @@ export function boardLayout(board: McuBoardId, shift?: Vec3): BoardLayout {
   }
   const { width, depth, spacing, first, direction } = boardPackages[board],
     layout = headerPins[board],
+    contacts = isTangBoard(board) ? headerTerminals(board) : undefined,
     printed = decorativeHeaders[board];
+  if (isCarrier(board)) {
+    const pins: PinSpot[] = [];
+    for (const side of ['left', 'right'] as const) {
+      layout[side].forEach((label, i) => {
+        const contact = isPrimer(board)
+          ? primerContact(board, side, i)
+          : megaContact(board, side, i);
+        if (!contact) return;
+        const pin = spot(label, contact.x, contact.z, contacts![side][i]);
+        if (contact.socket) pin.insertion = 0;
+        pins.push(pin);
+      });
+    }
+    return { board, width, depth, center, rotation: BOARD_ROTATION, pins };
+  }
   return {
     board,
     width,
@@ -172,7 +187,7 @@ export function boardLayout(board: McuBoardId, shift?: Vec3): BoardLayout {
           label || printed?.left[i] || '',
           first + direction * i * PITCH,
           spacing / 2,
-          board === 'tangnano20k' ? TANG_HEADER[i]?.fpga : undefined,
+          contacts?.left[i],
         ),
       ),
       ...layout.right.map((label, i) =>
@@ -180,7 +195,7 @@ export function boardLayout(board: McuBoardId, shift?: Vec3): BoardLayout {
           label || printed?.right[i] || '',
           first + direction * i * PITCH,
           -spacing / 2,
-          board === 'tangnano20k' ? TANG_HEADER[layout.left.length + i]?.fpga : undefined,
+          contacts?.right[i],
         ),
       ),
     ],
@@ -538,47 +553,65 @@ export function benchLayout(project: McuProject, moved?: Moved) {
   return layouts;
 }
 
-/**
- * Where the board stands when it is plugged into a breadboard: its two rows of pins go into the
- * holes b and h of the strips, the first pin in `dock.column`, and it floats over the breadboard
- * on its pins. Undefined when it is not docked, or the breadboard is gone.
- */
+/** Center the header rows across the breadboard trench. The 7-, 8- and 9-pitch
+ * boards occupy c/h, b/h and b/i respectively, leaving both outer rows free. */
+function dockRows(board: McuBoardId) {
+  const span = Math.round(boardPackages[board].spacing / PITCH);
+  return { left: span === 9 ? 'i' : 'h', right: span === 7 ? 'c' : 'b' };
+}
+
+/** Breadboard centre relative to the board centre on a single breadboard, in mm. */
+export function dockOffsetZ(board: McuBoardId) {
+  const row = breadboardRows.indexOf(dockRows(board).left);
+  return boardPackages[board].spacing / 2 - rowInPitches(row) * PITCH;
+}
+
+/** The first pin of the board stands in `dock.column`. Undefined if the breadboard is gone. */
 export function dockShift(project: Pick<McuProject, 'board' | 'parts' | 'dock'>): Vec3 | undefined {
+  if (isCarrier(project.board)) return undefined;
   const dock = project.dock,
     breadboard = dock && project.parts.find((part) => part.id === dock.on);
   if (!dock || !breadboard || lookOf(breadboard.kind) !== 'breadboard') return undefined;
-  const base = boardLayout(project.board),
+  const base = boardBox(project.board),
     pack = boardPackages[project.board],
     geometry = breadboardGeometry(breadboard.value),
     placed = partLayout(breadboard),
     holeX = placed.center.x + (dock.column - (geometry.columns + 1) / 2) * PITCH,
-    holeZ = placed.center.z + geometry.offsetZ(0) + 3.81 + 2 * PITCH;
+    boardZ = placed.center.z + geometry.offsetZ(0) - dockOffsetZ(project.board);
   return {
-    x: holeX - (base.center.x + pack.first),
+    x: holeX - (base.x + pack.first),
     y: MOUNT_LIFT,
-    z: holeZ - pack.spacing / 2 - base.center.z,
+    z: boardZ - base.z,
   };
 }
-/** The holes a docked board's pins stand in: `[terminal of the pin, hole of the breadboard]`. */
-export function dockLinks(
-  project: Pick<McuProject, 'board' | 'parts' | 'dock'>,
-): [string, string][] {
+type DockProject = Pick<McuProject, 'board' | 'parts' | 'dock'>;
+
+/** Physical occupancy includes pins with no electrical terminal. */
+function dockPins(project: DockProject): [string, string][] {
+  if (isCarrier(project.board)) return [];
   const dock = project.dock;
-  if (!dock || !dockShift(project)) return [];
-  const known = new Set(mcuBoards[project.board].pins.map((pin) => pin.id)),
+  const breadboard = dock && project.parts.find((part) => part.id === dock.on);
+  if (!dock || !breadboard || lookOf(breadboard.kind) !== 'breadboard') return [];
+  const rows = dockRows(project.board),
     pack = boardPackages[project.board],
-    { columns } = breadboardSize(project.parts.find((part) => part.id === dock.on)!.value),
+    { columns } = breadboardSize(breadboard.value),
     layout = headerPins[project.board],
+    contacts = isTangBoard(project.board) ? headerTerminals(project.board) : undefined,
+    known = new Set(mcuBoards[project.board].pins.map((pin) => pin.id)),
     links: [string, string][] = [];
-  const row = (labels: readonly string[], hole: string) =>
-    labels.forEach((label, i) => {
+  for (const side of ['left', 'right'] as const) {
+    layout[side].forEach((label, i) => {
       const column = dock.column + pack.direction * i;
-      if (!known.has(label) || column < 1 || column > columns) return;
-      links.push([boardTerminal(label), `${dock.on}:${hole}${column}`]);
+      if (column < 1 || column > columns) return;
+      const terminal = contacts?.[side][i] ?? (known.has(label) ? boardTerminal(label) : '');
+      links.push([terminal, `${dock.on}:${rows[side]}${column}`]);
     });
-  row(layout.left, 'h');
-  row(layout.right, 'b');
+  }
   return links;
+}
+/** Electrical contacts as `[terminal of the pin, hole of the breadboard]`. */
+export function dockLinks(project: DockProject): [string, string][] {
+  return dockPins(project).filter(([terminal]) => terminal !== '');
 }
 /**
  * The pad of the docked board that a hole of the breadboard is one with, if any: a hole shares its
@@ -597,21 +630,13 @@ export function padOfHole(
       (hole) => `${dock.on}:${hole}`,
     ),
   );
-  return dockLinks(project)
-    .find(([, hole]) => strip.has(hole))?.[0]
-    .slice('board:'.length);
+  const contact = dockLinks(project).find(([, hole]) => strip.has(hole))?.[0];
+  if (!contact) return undefined;
+  const net = isTangBoard(project.board) ? boardNet(contact, project.board) : contact;
+  return net.slice('board:'.length);
 }
 /** Holes of a docked board that its pins take, as `{breadboard}:{hole}` names. */
-export const dockedHoles = (project: Pick<McuProject, 'board' | 'parts' | 'dock'>) => {
-  const dock = project.dock;
-  if (!dock || !dockShift(project)) return [];
-  const pack = boardPackages[project.board],
-    layout = headerPins[project.board];
-  return [
-    ...layout.left.map((_, i) => `${dock.on}:h${dock.column + pack.direction * i}`),
-    ...layout.right.map((_, i) => `${dock.on}:b${dock.column + pack.direction * i}`),
-  ];
-};
+export const dockedHoles = (project: DockProject) => dockPins(project).map(([, hole]) => hole);
 
 export function terminalSpots(project: McuProject, layouts = benchLayout(project)) {
   const spots = new Map<string, PinSpot>();

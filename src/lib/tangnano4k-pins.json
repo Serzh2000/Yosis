@@ -1,0 +1,243 @@
+{
+  "device": "GW1NSR-LV4CQN48PC6/I5",
+  "package": "QFN48P",
+  "source": "Apycula 0.35 GW1NS-4.msgpack.xz: pinout[GW1NSR-4C][QFN48P], pin_bank",
+  "sourceSha256": "c21d2f9eccac5d168ccfbec6812006dc06b418a0e242b6908de877d954ac4c9f",
+  "reference": "https://github.com/YosysHQ/apicula/blob/master/examples/tangnano4k.cst",
+  "pins": [
+    {
+      "number": 1,
+      "io": "IOT10A",
+      "bank": 0,
+      "functions": ["MCLK", "D4"]
+    },
+    {
+      "number": 2,
+      "io": "IOT10B",
+      "bank": 0,
+      "functions": ["MCS_N", "D5"]
+    },
+    {
+      "number": 3,
+      "io": "IOT2A",
+      "bank": 0,
+      "functions": ["TDI"]
+    },
+    {
+      "number": 4,
+      "io": "IOT2B",
+      "bank": 0,
+      "functions": ["TDO"]
+    },
+    {
+      "number": 6,
+      "io": "IOT3A",
+      "bank": 0,
+      "functions": ["TMS"]
+    },
+    {
+      "number": 7,
+      "io": "IOT3B",
+      "bank": 0,
+      "functions": ["TCK"]
+    },
+    {
+      "number": 8,
+      "io": "IOT4B",
+      "bank": 0,
+      "functions": ["JTAGSEL_N"]
+    },
+    {
+      "number": 9,
+      "io": "IOT5B",
+      "bank": 0,
+      "functions": ["DONE"]
+    },
+    {
+      "number": 10,
+      "io": "IOT7A",
+      "bank": 0,
+      "functions": ["MODE1"]
+    },
+    {
+      "number": 13,
+      "io": "IOB4A",
+      "bank": 3,
+      "functions": []
+    },
+    {
+      "number": 14,
+      "io": "IOB4B",
+      "bank": 3,
+      "functions": []
+    },
+    {
+      "number": 15,
+      "io": "IOB5A",
+      "bank": 3,
+      "functions": []
+    },
+    {
+      "number": 16,
+      "io": "IOB6A",
+      "bank": 3,
+      "functions": []
+    },
+    {
+      "number": 17,
+      "io": "IOB6B",
+      "bank": 3,
+      "functions": []
+    },
+    {
+      "number": 18,
+      "io": "IOB13A",
+      "bank": 3,
+      "functions": []
+    },
+    {
+      "number": 19,
+      "io": "IOB13B",
+      "bank": 3,
+      "functions": []
+    },
+    {
+      "number": 20,
+      "io": "IOB16A",
+      "bank": 3,
+      "functions": ["GCLKT_5"]
+    },
+    {
+      "number": 21,
+      "io": "IOB16B",
+      "bank": 3,
+      "functions": ["GCLKC_5"]
+    },
+    {
+      "number": 22,
+      "io": "IOB22A",
+      "bank": 3,
+      "functions": ["GCLKT_4"]
+    },
+    {
+      "number": 23,
+      "io": "IOB22B",
+      "bank": 3,
+      "functions": ["GCLKC_4"]
+    },
+    {
+      "number": 27,
+      "io": "IOR17B",
+      "bank": 2,
+      "functions": []
+    },
+    {
+      "number": 28,
+      "io": "IOR17A",
+      "bank": 2,
+      "functions": []
+    },
+    {
+      "number": 29,
+      "io": "IOR15B",
+      "bank": 2,
+      "functions": []
+    },
+    {
+      "number": 30,
+      "io": "IOR15A",
+      "bank": 2,
+      "functions": []
+    },
+    {
+      "number": 31,
+      "io": "IOR11B",
+      "bank": 2,
+      "functions": ["GCLKC_3"]
+    },
+    {
+      "number": 32,
+      "io": "IOR11A",
+      "bank": 2,
+      "functions": ["GCLKT_3"]
+    },
+    {
+      "number": 33,
+      "io": "IOR9B",
+      "bank": 2,
+      "functions": ["GCLKC_2"]
+    },
+    {
+      "number": 34,
+      "io": "IOR2B",
+      "bank": 2,
+      "functions": ["RPLL_C_IN"]
+    },
+    {
+      "number": 35,
+      "io": "IOR2A",
+      "bank": 2,
+      "functions": ["RPLL_T_IN"]
+    },
+    {
+      "number": 39,
+      "io": "IOT26A",
+      "bank": 1,
+      "functions": []
+    },
+    {
+      "number": 40,
+      "io": "IOT26B",
+      "bank": 1,
+      "functions": []
+    },
+    {
+      "number": 41,
+      "io": "IOT20A",
+      "bank": 1,
+      "functions": ["GCLKT_1"]
+    },
+    {
+      "number": 42,
+      "io": "IOT20B",
+      "bank": 1,
+      "functions": ["GCLKC_1"]
+    },
+    {
+      "number": 43,
+      "io": "IOT17A",
+      "bank": 1,
+      "functions": ["GCLKT_0"]
+    },
+    {
+      "number": 44,
+      "io": "IOT17B",
+      "bank": 1,
+      "functions": ["GCLKC_0"]
+    },
+    {
+      "number": 45,
+      "io": "IOT13A",
+      "bank": 1,
+      "functions": ["LPLL_T_IN"]
+    },
+    {
+      "number": 46,
+      "io": "IOT13B",
+      "bank": 1,
+      "functions": ["LPLL_C_IN"]
+    },
+    {
+      "number": 47,
+      "io": "IOT11B",
+      "bank": 1,
+      "functions": ["MI", "D7"]
+    },
+    {
+      "number": 48,
+      "io": "IOT11A",
+      "bank": 1,
+      "functions": ["MO", "D6"]
+    }
+  ]
+}

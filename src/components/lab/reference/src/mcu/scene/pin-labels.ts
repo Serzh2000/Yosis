@@ -12,6 +12,8 @@ export interface LabelPin extends Vec3 {
   rank: number;
   /** Stripe colour, for names that are not pins (board components). */
   tone?: string;
+  /** Keep a live indicator or button visible beneath the text layer. */
+  keepClear?: boolean;
 }
 interface Rect {
   x: number;
@@ -54,6 +56,7 @@ export class PinLabels {
     const g = this.context;
     g.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
     g.clearRect(0, 0, size.width, size.height);
+    this.canvas.classList.toggle('has-labels', this.enabled && pins.length > 0);
     if (!this.enabled || !pins.length) return;
     g.font = FONT;
     g.textBaseline = 'middle';
@@ -67,11 +70,15 @@ export class PinLabels {
       sum.n++;
       centre.set(pin.owner, sum);
     }
-    const placed: Rect[] = [];
+    // Project across the two header rows. Radial offsets from the centre would push
+    // labels at the ends along the row, covering neighbouring contacts and LEDs.
+    const rows = new Set(pins.filter((pin) => pin.owner === 'board').map((pin) => pin.z));
+    const midZ = rows.size === 2 ? (Math.min(...rows) + Math.max(...rows)) / 2 : undefined;
+    const placed: Rect[] = screen
+      .filter(({ pin }) => pin.keepClear)
+      .map(({ at }) => ({ x: at.x - 9, y: at.y - 8, w: 18, h: 16 }));
     const ordered = screen
-      .filter(
-        ({ at }) => at.x > -30 && at.y > -30 && at.x < size.width + 30 && at.y < size.height + 30,
-      )
+      .filter(({ at }) => at.x >= 0 && at.y >= 0 && at.x <= size.width && at.y <= size.height)
       .sort(
         (a, b) =>
           Number(focus.has(b.pin.owner)) - Number(focus.has(a.pin.owner)) ||
@@ -80,8 +87,9 @@ export class PinLabels {
     for (const { pin, at } of ordered) {
       const mid = centre.get(pin.owner)!,
         focused = focus.has(pin.owner);
-      let dx = at.x - mid.x / mid.n,
-        dy = at.y - mid.y / mid.n;
+      const row = pin.owner === 'board' && midZ !== undefined ? project({ ...pin, z: midZ }) : null;
+      let dx = at.x - (row?.x ?? mid.x / mid.n),
+        dy = at.y - (row?.y ?? mid.y / mid.n);
       const length = Math.hypot(dx, dy) || 1;
       dx /= length;
       dy /= length;
@@ -89,16 +97,21 @@ export class PinLabels {
         h = 15;
       // Outwards first, then straight up and down, then sideways, with longer reach each round.
       const tries: [number, number][] = [];
-      for (const reach of [13, 26, 40])
-        tries.push(
-          [dx * reach, dy * reach - 3],
-          [0, -reach],
-          [0, reach * 0.8],
-          [reach, -4],
-          [-reach, -4],
-        );
+      if (row) {
+        for (const reach of [23, 50, 77]) tries.push([dx * reach, dy * reach]);
+      } else
+        for (const reach of [13, 26, 40])
+          tries.push(
+            [dx * reach, dy * reach - 3],
+            [0, -reach],
+            [0, reach * 0.8],
+            [reach, -4],
+            [-reach, -4],
+          );
       for (const [ox, oy] of tries) {
         const rect = { x: at.x + ox - w / 2, y: at.y + oy - h / 2, w, h };
+        if (rect.x < 1 || rect.y < 1 || rect.x + w >= size.width || rect.y + h >= size.height)
+          continue;
         if (placed.some((other) => hit(rect, other))) continue;
         placed.push(rect);
         // Leader from the pin to the chip, so a name is never mistaken for its neighbour's.

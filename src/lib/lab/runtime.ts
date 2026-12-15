@@ -1,13 +1,14 @@
+import { boards, pinNumber, type TangBoardId } from '../../../shared/boards';
 import type { LabDesign } from '../../../shared/lab';
 import type { LabLayout } from '../../../shared/project-backup';
 import type { Project } from '../../../shared/types';
-import { BUTTON_PINS, CLOCK_PIN, LED_PINS, UART_RX_PIN, UART_TX_PIN } from '../board-parts';
 import { readCst, readPinProperties } from '../pin-planner';
 import { withActiveConstraints } from '../physical-config';
 import { partById, partPins, type PartDef, type PinDir } from './catalog';
 import { analogSensors, sensorStimulus } from './analog-sensors';
 import { partPower } from './supply';
 import { defaultBench } from './bench';
+import { boardKeys } from './board-keys';
 import { LAB_LAYOUT_VERSION, migrateLayout } from './migrate';
 import { resolveConnections, type Connections } from '../../components/lab/reference/bridge';
 import type { Turn } from '../../components/lab/reference/shared/mount';
@@ -58,55 +59,59 @@ interface DigitalLine {
 export const BOARD_LEDS = '@leds';
 export const BOARD_BUTTONS = '@buttons';
 export const BOARD_UART = '@uart';
-const builtinDefs: Record<string, PartDef> = {
-  [BOARD_LEDS]: {
-    id: BOARD_LEDS,
-    title: t('Светодиоды платы'),
-    group: 'Светодиоды',
-    kind: 'light',
-    shape: 'board',
-    activeLow: true,
-    pins: LED_PINS.map((_, index) => [`LED${index}`, `LED${index}`, 'in'] as const),
-    note: '',
-  },
-  [BOARD_BUTTONS]: {
-    id: BOARD_BUTTONS,
-    title: t('Кнопки платы'),
-    group: 'Кнопки и переключатели',
-    kind: 'switch',
-    shape: 'board',
-    pins: [
-      ['S1', 'S1', 'out'],
-      ['S2', 'S2', 'out'],
-    ],
-    params: { keys: ['S1', 'S2'], momentary: true },
-    note: '',
-  },
-  [BOARD_UART]: {
-    id: BOARD_UART,
-    title: t('USB-терминал платы'),
-    group: 'Приборы',
-    kind: 'uart',
-    shape: 'uart',
-    pins: [
-      ['RX', 'RX', 'in'],
-      ['TX', 'TX', 'out'],
-    ],
-    note: '',
-  },
-};
-const builtinWires: ResolvedWire[] = [
-  ...LED_PINS.map((fpga, index) => ({
-    id: `@led${index}`,
-    part: BOARD_LEDS,
-    pin: `LED${index}`,
-    fpga,
-  })),
-  { id: '@s1', part: BOARD_BUTTONS, pin: 'S1', fpga: BUTTON_PINS.S1 },
-  { id: '@s2', part: BOARD_BUTTONS, pin: 'S2', fpga: BUTTON_PINS.S2 },
-  { id: '@rx', part: BOARD_UART, pin: 'RX', fpga: UART_TX_PIN },
-  { id: '@tx', part: BOARD_UART, pin: 'TX', fpga: UART_RX_PIN },
-];
+function labBoard(project: Project): TangBoardId {
+  return project.board === 'saylinx' ? 'tangnano20k' : project.board;
+}
+
+/** Keep the order of the LEDs and buttons in sync with the 3D model, not the numeric pin order. */
+function onboardDevices(board: TangBoardId) {
+  const { leds, ledsActiveLow, buttons, buttonsActiveLow, uart } = boards[board];
+  const keys = boardKeys.slice(0, buttons.length);
+  const defs: PartDef[] = [
+    {
+      id: BOARD_LEDS,
+      title: t('Светодиоды платы'),
+      group: 'Светодиоды',
+      kind: 'light',
+      shape: 'board',
+      activeLow: ledsActiveLow,
+      pins: leds.map((_, index) => [`LED${index}`, `LED${index}`, 'in'] as const),
+      note: '',
+    },
+    {
+      id: BOARD_BUTTONS,
+      title: t('Кнопки платы'),
+      group: 'Кнопки и переключатели',
+      kind: 'switch',
+      shape: 'board',
+      activeLow: buttonsActiveLow,
+      pins: keys.map((name) => [name, name, 'out'] as const),
+      params: { keys, momentary: true },
+      note: '',
+    },
+  ];
+  const bindings = new Map<string, string>();
+  leds.forEach((pin, index) => bindings.set(`board:${pin}`, `${BOARD_LEDS}:LED${index}`));
+  buttons.forEach((pin, index) => bindings.set(`board:${pin}`, `${BOARD_BUTTONS}:${keys[index]}`));
+  if (uart) {
+    defs.push({
+      id: BOARD_UART,
+      title: t('USB-терминал платы'),
+      group: 'Приборы',
+      kind: 'uart',
+      shape: 'uart',
+      pins: [
+        ['RX', 'RX', 'in'],
+        ['TX', 'TX', 'out'],
+      ],
+      note: '',
+    });
+    // The FPGA's transmit line feeds the terminal's receiver and vice versa.
+    bindings.set(`board:${uart.tx}`, `${BOARD_UART}:RX`);
+    bindings.set(`board:${uart.rx}`, `${BOARD_UART}:TX`);
+  }
+  return { defs, bindings };
+}
 
 /** Which bit of the design sits on each FPGA pin, according to the project's .cst. */
 export function pinTargets(design: LabDesign, project: Project): Map<number, PinTarget> {
@@ -119,11 +124,12 @@ export function pinTargets(design: LabDesign, project: Project): Map<number, Pin
       if (port.bits.length === 1) bits.set(port.name, target);
     });
   const result = new Map<number, PinTarget>();
+  const board = labBoard(project);
   const directives = readCst(withActiveConstraints(project));
   for (const directive of directives) {
     if (directive.kind !== 'IO_LOC') continue;
     const target = bits.get(directive.signal);
-    const pin = Number(directive.value.split(',')[0].trim());
+    const pin = pinNumber(board, directive.value.split(',')[0].trim());
     if (!target || !Number.isInteger(pin)) continue;
     const alias = directive.signal.endsWith('[0]')
       ? directive.signal.slice(0, -3)
@@ -144,6 +150,8 @@ export function pinTargets(design: LabDesign, project: Project): Map<number, Pin
 
 /** A design running on the bench: the simulator, the parts and the wires between them. */
 export class LabRuntime implements DeviceHost {
+  readonly board: TangBoardId;
+  readonly clockHz: number;
   readonly sim: LabSim;
   readonly targets: Map<number, PinTarget>;
   readonly devices = new Map<string, Device>();
@@ -166,18 +174,23 @@ export class LabRuntime implements DeviceHost {
 
   constructor(design: LabDesign, project: Project, bench: LabLayout) {
     // Wires, breadboards and plugs all come down to: this pin is on that contact of the board.
-    this.connections = resolveConnections(bench);
+    this.board = labBoard(project);
+    this.clockHz = boards[this.board].clockMHz * 1e6;
+    this.connections = resolveConnections(
+      bench.board === this.board ? bench : { ...bench, board: this.board },
+    );
     const layout = { parts: bench.parts, wires: this.connections.wires };
     this.targets = pinTargets(design, project);
-    const clock = this.targets.get(CLOCK_PIN);
+    const clock = this.targets.get(pinNumber(this.board, boards[this.board].clock));
     this.hasClock = clock?.direction === 'input';
     this.sim = new LabSim(design, this.hasClock ? clock!.net : null, this.connections.nets.size);
     for (const target of this.targets.values())
       if (target.pull && target.direction !== 'output')
         this.sim.setPull(target.net, target.pull === 'UP' ? 1 : 0);
     this.pads = new PadWiring(this.sim);
+    const { defs, bindings: builtins } = onboardDevices(this.board);
     const parts: { uid: string; def: PartDef; opts: Options }[] = [
-      ...Object.entries(builtinDefs).map(([uid, def]) => ({ uid, def, opts: {} })),
+      ...defs.map((def) => ({ uid: def.id, def, opts: {} })),
       ...layout.parts.flatMap((part) => {
         const def = partById.get(part.def);
         return def ? [{ uid: part.uid, def, opts: part.opts }] : [];
@@ -190,9 +203,9 @@ export class LabRuntime implements DeviceHost {
     }
     const powerWires = layout.wires.filter(({ id }) => {
       const net = this.connections.terminalNets.get(id);
-      return !net || net.filter((terminal) => terminalPad(terminal)?.rail).length <= 1;
+      return !net || net.filter((terminal) => terminalPad(terminal, this.board)?.rail).length <= 1;
     });
-    const { unpowered, supplies, states, volts } = partPower(layout.parts, powerWires);
+    const { unpowered, supplies, states, volts } = partPower(layout.parts, powerWires, this.board);
     this.unpowered = unpowered;
     this.supplyVolts = volts;
     for (const [id, state] of states) this.states.set(id, state === 'direction' ? 'power' : state);
@@ -205,9 +218,6 @@ export class LabRuntime implements DeviceHost {
         const terminal = `${uid}:${pin}`;
         pins.set(terminal, { terminal, device, index, direction });
       });
-    const builtins = new Map(
-      builtinWires.map((wire) => [`board:${wire.fpga}`, `${wire.part}:${wire.pin}`]),
-    );
     for (const terminals of this.connections.nets.values()) {
       this.attachDigital(terminals, pins, builtins, design.nets);
       for (const terminal of terminals) builtins.delete(terminal);
@@ -219,13 +229,18 @@ export class LabRuntime implements DeviceHost {
     this.frame(0);
   }
 
+  /** Includes soldered peripherals whose pins do not appear on the external headers. */
+  private fpgaPin(terminal: string) {
+    return terminal.startsWith('board:') ? pinNumber(this.board, terminal.slice(6)) : NaN;
+  }
+
   private attachDigital(
     terminals: readonly string[],
     pins: ReadonlyMap<string, DigitalPin>,
     builtins: ReadonlyMap<string, string>,
     firstWireNet: number,
   ) {
-    const rails = terminals.filter((terminal) => terminalPad(terminal)?.rail);
+    const rails = terminals.filter((terminal) => terminalPad(terminal, this.board)?.rail);
     if (rails.length > 1) {
       this.shortedRails = true;
       for (const terminal of terminals) this.states.set(terminal, 'conflict');
@@ -237,9 +252,7 @@ export class LabRuntime implements DeviceHost {
       )
     )
       return;
-    const targets = terminals.flatMap((terminal) =>
-      /^board:\d+$/.test(terminal) ? (this.targets.get(Number(terminal.slice(6))) ?? []) : [],
-    );
+    const targets = terminals.flatMap((terminal) => this.targets.get(this.fpgaPin(terminal)) ?? []);
     const allPins = terminals.flatMap(
       (terminal) => pins.get(builtins.get(terminal) ?? terminal) ?? [],
     );
@@ -358,13 +371,13 @@ export class LabRuntime implements DeviceHost {
     for (const terminals of this.connections.nets.values()) {
       const channels = terminals.filter((pin) => analog.has(pin));
       if (!channels.length) continue;
-      const rails = terminals.flatMap((pin) => terminalPad(pin)?.rail ?? []);
+      const rails = terminals.flatMap((pin) => terminalPad(pin, this.board)?.rail ?? []);
       const poweredRail = rails[0] === '5V' ? 5 : rails[0] === '3V3' ? 3.3 : 0;
       const componentPins = terminals.filter((pin) => pins.has(pin));
       const outputs = channels.filter((pin) => pins.get(pin) === 'analog-out');
       const mixed = terminals.some((pin) => {
         const direction = pins.get(pin);
-        if (!direction) return /^board:\d+$/.test(pin);
+        if (!direction) return Number.isInteger(this.fpgaPin(pin));
         if (analog.has(pin)) return false;
         return !rails.length || (direction !== 'vcc' && direction !== 'gnd');
       });
@@ -466,14 +479,19 @@ export class LabRuntime implements DeviceHost {
 }
 
 export function initialLabLayout(project: Project): LabLayout {
+  const board = labBoard(project);
   // A project made from an example with a ready bench starts with that bench.
-  const preset = project.origin
-    ? (examplePreset(project.origin.exampleId) ?? boardPreset(project))
-    : undefined;
-  return preset ?? defaultBench();
+  const preset =
+    board === 'tangnano20k' && project.origin
+      ? (examplePreset(project.origin.exampleId) ?? boardPreset(project))
+      : undefined;
+  return preset ?? defaultBench(board);
 }
 export function loadTutorialLayout(project: Project, key: string): LabLayout {
-  return localStore.readJson(key, migrateLayout, null) ?? initialLabLayout(project);
+  return (
+    localStore.readJson(key, (json) => migrateLayout(json, labBoard(project)), null) ??
+    initialLabLayout(project)
+  );
 }
 
 export function saveTutorialLayout(key: string, layout: LabLayout): void {

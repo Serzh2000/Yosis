@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { boards, tangBoardIds } from '../../shared/boards';
 import type { PlacedCell, PlacementMap, PlacementTile } from '../../shared/physical';
 import { resourceCategory } from './netlist';
 
@@ -127,12 +128,11 @@ export function parsePlacement(value: unknown): PlacementMap {
   const settings = object(module.settings);
   const family = settings?.['packer.chipdb'],
     device = settings?.['packer.partno'];
-  // GW2A-18C tile grid was checked against Apycula 0.32's device database
-  // (load_chipdb: cols=56, rows=55), rather than inferred from used cells.
-  const fullChipBounds = family === 'GW2A-18C' && maxX <= 55 && maxY <= 54;
+  const chip = tangBoardIds.map((id) => boards[id]).find((board) => board.family === family);
+  const fullChipBounds = !!chip && maxX < chip.columns && maxY < chip.rows;
   if (fullChipBounds) {
-    maxX = 55;
-    maxY = 54;
+    maxX = chip.columns - 1;
+    maxY = chip.rows - 1;
   }
   return {
     top,
@@ -173,9 +173,14 @@ export function parseCstPins(
           cleaned += sourceLine[cursor++];
         }
       }
-      const matcher = /\bIO_LOC\s+"([^"\r\n]+)"\s+([A-Za-z0-9]+)\s*;/g;
+      const matcher = /\bIO_LOC\s+"([^"\r\n]+)"\s+([A-Za-z0-9]+)\s*;/gi;
       for (const match of cleaned.matchAll(matcher))
-        pins.push({ signal: match[1], pin: match[2], file: file.name, line: index + 1 });
+        pins.push({
+          signal: match[1],
+          pin: match[2].toUpperCase(),
+          file: file.name,
+          line: index + 1,
+        });
     });
   }
   return pins;

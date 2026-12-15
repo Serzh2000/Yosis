@@ -56,11 +56,11 @@ export function useProjectFiles({
   );
   const constraintsSource =
     constraintsFiles.find(
-      (file) => file.name === (project.board === 'tangnano20k' ? cstFile : activeFile),
+      (file) => file.name === (project.board !== 'saylinx' ? cstFile : activeFile),
     ) || constraintsFiles[0];
   function selectFile(name: string) {
     setActiveFile(name);
-    if (project.board === 'tangnano20k' && name.endsWith('.cst')) onSelectCst(name);
+    if (project.board !== 'saylinx' && name.endsWith('.cst')) onSelectCst(name);
   }
   const circuitSource =
     project.files.find((file) => file.name === activeFile && file.name.endsWith('.ysch')) ??

@@ -1,4 +1,6 @@
 import { t } from '../../../../../../../shared/i18n';
+import { boards, tangIoType, type TangBoardId } from '../../../../../../../shared/boards';
+import { isTangBoard } from '../../../../../../lib/lab/pads';
 import { partCatalog, type PartKind } from '../../../shared/catalog';
 // Plain-language notes for the header pins of each board, shown while the pointer is on a pin or
 // a jumper is being dragged towards it: what the pin is called in code and what it can do.
@@ -69,9 +71,8 @@ const s3Fixed: Record<string, string[]> = {
   GND: ['Земля (0 В). Общий минус схемы.'],
 };
 
-/** What to tell the student about `label` (a header pin like "D13" or "IO21") on `board`. */
 /** What a contact of the FPGA board is, in the words of this board and not of a microcontroller. */
-export function fpgaPadNote(label: string): PinNote {
+export function fpgaPadNote(label: string, board: TangBoardId = 'tangnano20k'): PinNote {
   const rails: Record<string, PinNote> = {
     '3V3': {
       title: t('3V3 · питание 3,3 В'),
@@ -84,26 +85,33 @@ export function fpgaPadNote(label: string): PinNote {
     GND: { title: t('GND · земля'), facts: [t('Общий минус: к нему подключают выводы GND.')] },
   };
   if (rails[label]) return rails[label]!;
-  const roles: Record<string, string> = {
-    '4': t('Генератор платы, 27 МГц'),
-    '15': t('Светодиод LED0, светится при 0'),
-    '16': t('Светодиод LED1, светится при 0'),
-    '17': t('Светодиод LED2, светится при 0'),
-    '18': t('Светодиод LED3, светится при 0'),
-    '19': t('Светодиод LED4, светится при 0'),
-    '20': t('Светодиод LED5, светится при 0'),
-    '69': t('UART: передача в USB-терминал'),
-    '70': t('UART: приём из USB-терминала'),
-    '87': t('Кнопка S2, нажата = 1'),
-    '88': t('Кнопка S1, нажата = 1'),
-  };
-  return {
-    title: t('Вывод {label}', { label }),
-    facts: [roles[label] ?? t('Свободный вывод ПЛИС: сигнал назначают во вкладке «Выводы».')],
-  };
+  const profile = boards[board],
+    facts: string[] = [];
+  const led = profile.leds.indexOf(label),
+    key = profile.buttons.indexOf(label);
+  if (label === profile.clock)
+    facts.push(
+      t('Тактирование {freq} МГц на выводе {pin}.', { freq: profile.clockMHz, pin: label }),
+    );
+  if (led >= 0)
+    facts.push(
+      t('LED{index} светится при {level}.', { index: led, level: profile.ledsActiveLow ? 0 : 1 }),
+    );
+  if (key >= 0)
+    facts.push(
+      t('Кнопка {button} · нажата = {level}', {
+        button: 'S' + (key + 1),
+        level: profile.buttonsActiveLow ? 0 : 1,
+      }),
+    );
+  if (label === profile.uart?.tx) facts.push(t('UART: передача в USB-терминал'));
+  if (label === profile.uart?.rx) facts.push(t('UART: приём из USB-терминала'));
+  if (!facts.length) facts.push(t('Сигнал назначают во вкладке «Выводы».'));
+  return { title: t('Вывод {label}', { label }) + ' · ' + tangIoType(board, label), facts };
 }
 
 export function pinNote(board: McuBoardId, label: string): PinNote {
+  if (isTangBoard(board)) return fpgaPadNote(label, board);
   const definition = mcuBoards[board],
     pin = definition.pins.find((item) => item.id === label),
     fixed = (

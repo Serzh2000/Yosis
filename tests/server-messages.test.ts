@@ -44,10 +44,18 @@ const samples: Array<[string, string]> = [
     'top.v: the input is written as "reg", but the module assigns nothing to it. For synthesis it is a plain "input".',
   ],
   [
-    'Порту led[0] назначен вывод 5 (JTAG): он занят конфигурацией платы, и сигнал на нём не появится. Выберите другой вывод во вкладке «Выводы».',
-    'Port led[0] is assigned pin 5 (JTAG): it is used by the board configuration, and the signal will not appear on it. Choose another pin in the Pins tab.',
+    'Порту led[0] назначен вывод 5 (JTAG): этот контакт недоступен для сигналов проекта. Выберите другой вывод во вкладке «Выводы».',
+    'Port led[0] is assigned pin 5 (JTAG): this pin is unavailable for project signals. Choose another pin in the Pins tab.',
   ],
   ['Инструменты: nextpnr 0.7\n', 'Tools: nextpnr 0.7\n'],
+  [
+    'Идентификатор кристалла в .fs не соответствует плате Tang Nano 9K. Проверьте выбор платы и сборку.',
+    'The chip ID in the .fs file does not match the Tang Nano 9K board. Check the selected board and build.',
+  ],
+  [
+    'Порту led назначен вывод 87 вне корпуса QFN48P. Выберите другой вывод во вкладке «Выводы».',
+    'Port led uses pin 87, which does not exist on the QFN48P package. Choose another pin in the Pins tab.',
+  ],
   [
     '\nПредупреждение: портам a, b не назначен вывод в top.cst. Они не попали в битстрим: выходы никуда не выведены, входы читаются как 0. Назначьте им выводы во вкладке «Выводы», если они нужны.\n',
     '\nWarning: ports a, b have no pin assigned in top.cst. They did not make it into the bitstream: outputs go nowhere, inputs read as 0. Assign pins to them in the Pins tab if you need them.\n',

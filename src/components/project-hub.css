@@ -239,6 +239,21 @@
   gap: 8px;
 }
 
+.hub-board-copy select {
+  min-width: 0;
+  min-height: 34px;
+  flex: 0 1 240px;
+}
+.hub-board-copy p {
+  font-size: 13px;
+  margin: 8px 0 0;
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+.hub-board-copy .hub-board-review {
+  color: var(--accent);
+}
+
 .project-hub-current input {
   flex: 1 1 auto;
   min-width: 0;

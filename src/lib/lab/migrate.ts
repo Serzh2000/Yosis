@@ -1,4 +1,5 @@
-import { headerByFpga, padTerminal } from './pads';
+import { headerByFpgaFor, padTerminal } from './pads';
+import { isBoardId, type TangBoardId } from '../../../shared/boards';
 import { addMissing, withSupply } from './supply';
 import { LED_COLORS, partById, partPins, partSupplyPins } from './catalog';
 import type { Options } from './devices';
@@ -94,9 +95,17 @@ interface OldWire {
  * again, keeping which pin is wired to which contact. Returns null when the value is not a
  * bench at all.
  */
-export function migrateLayout(raw: unknown): LabLayout | null {
-  const value = raw as { version?: unknown; parts?: unknown; wires?: unknown } | null;
+export function migrateLayout(raw: unknown, target?: TangBoardId): LabLayout | null {
+  const value = raw as {
+    version?: unknown;
+    board?: unknown;
+    parts?: unknown;
+    wires?: unknown;
+  } | null;
   if (!value || !Array.isArray(value.parts) || !Array.isArray(value.wires)) return null;
+  const board = value.board;
+  if (board !== undefined && (!isBoardId(board) || board === 'saylinx')) return null;
+  if (target && (board ?? 'tangnano20k') !== target) return null;
   const renamed = new Map<string, Record<string, string>>();
   const parts: LabPart[] = [];
   let flat = false;
@@ -148,7 +157,7 @@ export function migrateLayout(raw: unknown): LabLayout | null {
       !(def.id === 'seg1' && (pin === 'VCC' || pin === 'GND'))
     )
       continue;
-    wires.push({ id, from: `${part.uid}:${pin}`, to: padTerminal(wire.fpga), ...color });
+    wires.push({ id, from: `${part.uid}:${pin}`, to: padTerminal(wire.fpga, board), ...color });
   }
   const dock = (value as { dock?: { on?: unknown; column?: unknown } }).dock;
   const docked =
@@ -156,6 +165,7 @@ export function migrateLayout(raw: unknown): LabLayout | null {
     Number.isInteger(dock.column) &&
     parts.some((part) => part.uid === dock.on);
   const layout: LabLayout = {
+    ...(board ? { board } : {}),
     version: LAB_LAYOUT_VERSION,
     parts,
     wires,
@@ -173,6 +183,7 @@ export function migrateLayout(raw: unknown): LabLayout | null {
 }
 
 function sr595Evidence(connections: ReturnType<typeof resolveConnections>, uid: string) {
+  const headerByFpga = headerByFpgaFor(connections.board);
   const pins = connections.wires.filter((wire) => wire.part === uid);
   const rails = new Map(pins.map(({ pin, fpga }) => [pin, headerByFpga.get(fpga)?.rail]));
   const vcc = rails.get('VCC');

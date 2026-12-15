@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { BOARD_CLOCK_HZ, type Device } from '../../lib/lab/devices';
+import type { Device } from '../../lib/lab/devices';
+import { ANALYZER_WINDOWS } from '../../lib/lab/catalog';
 import { BusPartBody } from './BusPartView';
 import { language, t } from '../../lib/i18n';
 
@@ -189,14 +190,13 @@ function Waves({ device, act }: { device: Device; act: Act }) {
       </svg>
       <label>
         {t('Окно')}
-        <select value={view.window} onChange={(event) => act('window', Number(event.target.value))}>
-          {[200, 2000, 20_000, 200_000, 2_000_000, 27_000_000].map((cycles) => (
-            <option key={cycles} value={cycles}>
-              {cycles >= BOARD_CLOCK_HZ
-                ? t('1 с')
-                : cycles / BOARD_CLOCK_HZ >= 0.001
-                  ? t('{n} мс', { n: russian((cycles / BOARD_CLOCK_HZ) * 1000, 1) })
-                  : t('{n} мкс', { n: russian((cycles / BOARD_CLOCK_HZ) * 1e6, 1) })}
+        <select
+          value={Number(device.opts.window ?? 2000)}
+          onChange={(event) => act('window', Number(event.target.value))}
+        >
+          {ANALYZER_WINDOWS.map(({ value, label }) => (
+            <option key={value} value={value}>
+              {label}
             </option>
           ))}
         </select>

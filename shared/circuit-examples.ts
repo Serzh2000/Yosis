@@ -6,6 +6,7 @@ import {
   type Params,
 } from './schematic';
 import { t } from './i18n';
+import { boards, type BoardId } from './boards';
 
 export interface CircuitExample {
   id: string;
@@ -13,18 +14,20 @@ export interface CircuitExample {
   description: string;
   /** Что увидит ученик на плате. */
   behavior: string;
-  build(): CircuitDocument;
+  minimumLeds?: number;
+  build(board?: BoardId): CircuitDocument;
 }
 
 /** Небольшой помощник: расставляет элементы по именам и соединяет контакты текстом «имя.КОНТАКТ». */
 function sketch(
+  board: BoardId | undefined,
   items: [entry: string, name: string, x: number, y: number, params?: Params][],
   links: [from: string, to: string][],
 ): CircuitDocument {
   const doc = emptyCircuit(),
     byName = new Map<string, CircuitNode>();
   for (const [entry, name, x, y, params] of items) {
-    const node = newLibraryNode(doc, entry);
+    const node = newLibraryNode(doc, entry, board);
     node.name = name;
     node.x = x;
     node.y = y;
@@ -50,8 +53,9 @@ export const circuitExamples: CircuitExample[] = [
     title: t('Кнопка → светодиод'),
     description: t('Самая простая схема: пока нажата S1, светится LED0.'),
     behavior: t('Нажмите S1 — загорается LED0. Отпустите — гаснет.'),
-    build: () =>
+    build: (board) =>
       sketch(
+        board,
         [
           ['s1', 's1', 80, 120],
           ['led', 'led0', 360, 120, { index: 0 }],
@@ -61,13 +65,15 @@ export const circuitExamples: CircuitExample[] = [
   },
   {
     id: 'two-buttons-gates',
+    minimumLeds: 3,
     title: t('И, ИЛИ, исключающее ИЛИ на двух кнопках'),
     description: t('Две кнопки и три элемента: каждый показывает результат на своём светодиоде.'),
     behavior: t(
       'LED0 — обе кнопки нажаты (И); LED1 — хотя бы одна (ИЛИ); LED2 — ровно одна (XOR).',
     ),
-    build: () =>
+    build: (board) =>
       sketch(
+        board,
         [
           ['s1', 's1', 60, 60],
           ['s2', 's2', 60, 220],
@@ -94,10 +100,11 @@ export const circuitExamples: CircuitExample[] = [
   {
     id: 'blinker',
     title: t('Мигалка 1 Гц'),
-    description: t('Делитель частоты превращает 27 МГц в ровное мигание раз в секунду.'),
+    description: t('Делитель частоты превращает такт платы в ровное мигание раз в секунду.'),
     behavior: t('LED0 сам мигает: полсекунды горит, полсекунды не горит. Кнопки не нужны.'),
-    build: () =>
+    build: (board) =>
       sketch(
+        board,
         [
           ['clock27', 'clk', 60, 100],
           ['divider', 'blink', 260, 90, { mode: 'square', hz: 1 }],
@@ -111,6 +118,7 @@ export const circuitExamples: CircuitExample[] = [
   },
   {
     id: 'led-counter',
+    minimumLeds: 6,
     title: t('Счётчик на светодиодах'),
     description: t(
       'Раз в четверть секунды счётчик увеличивается на 1; число показано на шести светодиодах двоичным кодом.',
@@ -118,8 +126,9 @@ export const circuitExamples: CircuitExample[] = [
     behavior: t(
       'Светодиоды считают от 0 до 63 в двоичном коде и начинают заново. Кнопка S1 обнуляет счёт.',
     ),
-    build: () =>
+    build: (board) =>
       sketch(
+        board,
         [
           ['clock27', 'clk', 40, 100],
           ['pulse', 'tick', 220, 60, { mode: 'pulse', hz: 4 }],
@@ -138,13 +147,15 @@ export const circuitExamples: CircuitExample[] = [
   },
   {
     id: 'running-light',
+    minimumLeds: 6,
     title: t('Бегущий огонь на сдвиговом регистре'),
     description: t('Единица «бежит» по шести светодиодам и возвращается в начало.'),
     behavior: t(
       'Один светящийся светодиод перемещается от LED0 к LED5 примерно три раза в секунду.',
     ),
-    build: () =>
+    build: (board) =>
       sketch(
+        board,
         [
           ['clock27', 'clk', 40, 80],
           ['pulse', 'tick', 200, 60, { mode: 'pulse', hz: 3 }],
@@ -173,8 +184,9 @@ export const circuitExamples: CircuitExample[] = [
     behavior: t(
       'Каждое нажатие S1 включает или выключает LED0, без случайных двойных срабатываний.',
     ),
-    build: () =>
+    build: (board) =>
       sketch(
+        board,
         [
           ['clock27', 'clk', 40, 40],
           ['s1', 's1', 40, 200],
@@ -198,3 +210,10 @@ export const circuitExamples: CircuitExample[] = [
       ),
   },
 ];
+
+export function circuitExamplesFor(board: BoardId) {
+  if (board === 'saylinx') return circuitExamples;
+  return circuitExamples.filter(
+    (example) => (example.minimumLeds ?? 1) <= boards[board].leds.length,
+  );
+}

@@ -257,7 +257,7 @@ export const disconnectParts = (layout: LabLayout, uids: readonly string[]): Lab
 });
 /** Takes every wire off a contact of the board. */
 export const disconnectPad = (layout: LabLayout, fpga: number): LabLayout => {
-  const terminal = padTerminal(fpga);
+  const terminal = padTerminal(fpga, layout.board);
   return {
     ...layout,
     wires: layout.wires.filter((wire) => wire.from !== terminal && wire.to !== terminal),

@@ -7,12 +7,14 @@ import {
   type PartProp,
   type PropValue,
 } from '../../lib/lab/catalog';
-import { headerByFpga } from '../../lib/lab/pads';
+import { pinLocation, type TangBoardId } from '../../../shared/boards';
+import { headerByFpgaFor } from '../../lib/lab/pads';
 import type { LabPart, PinTarget, ResolvedWire } from '../../lib/lab/runtime';
 import { Dialog } from '../Dialog';
 import { t } from '../../lib/i18n';
 
 interface Props {
+  board: TangBoardId;
   part: LabPart;
   def: PartDef;
   wires: readonly ResolvedWire[];
@@ -127,6 +129,7 @@ function Field({
 
 /** The «Свойства детали» window. It does not show anything that changes while the design runs. */
 export const PartProperties = memo(function PartProperties({
+  board,
   part,
   def,
   wires,
@@ -174,7 +177,7 @@ export const PartProperties = memo(function PartProperties({
         <tbody>
           {pins.map((pin) => {
             const wire = wires.find((item) => item.pin === pin[0]);
-            const rail = wire ? headerByFpga.get(wire.fpga)?.rail : undefined;
+            const rail = wire ? headerByFpgaFor(board).get(wire.fpga)?.rail : undefined;
             const target = wire && !rail ? targets?.get(wire.fpga) : undefined;
             return (
               <tr key={pin[0]}>
@@ -192,7 +195,7 @@ export const PartProperties = memo(function PartProperties({
                             ? t('двунаправл.')
                             : t('выход')}
                 </td>
-                <td>{wire ? (rail ?? wire.fpga) : t('не подключён')}</td>
+                <td>{wire ? (rail ?? pinLocation(board, wire.fpga)) : t('не подключён')}</td>
                 <td>{wire && !rail ? (target?.signal ?? t('не назначен')) : '—'}</td>
               </tr>
             );

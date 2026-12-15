@@ -95,7 +95,7 @@ export function PersistentPanels({
           />
         </PanelSlot>
       )}
-      {project.board === 'tangnano20k' && visited.has('virtual') && (
+      {project.board !== 'saylinx' && visited.has('virtual') && (
         <PanelSlot
           tab="virtual"
           active={workTab === 'virtual'}
@@ -103,7 +103,7 @@ export function PersistentPanels({
           resetKey={project.id}
         >
           <LabPanel
-            key={projectSession}
+            key={`${projectSession}:${project.board}`}
             {...labSave}
             project={project}
             cstFile={hardware.config.cstFile}
@@ -113,7 +113,7 @@ export function PersistentPanels({
           />
         </PanelSlot>
       )}
-      {project.board === 'tangnano20k' && visited.has('chip') && (
+      {project.board !== 'saylinx' && visited.has('chip') && (
         <PanelSlot
           tab="chip"
           active={workTab === 'chip'}

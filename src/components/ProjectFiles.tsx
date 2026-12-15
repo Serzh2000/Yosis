@@ -173,7 +173,11 @@ export function ProjectFiles(props: ProjectFilesProps) {
           </span>
           <div>
             <strong>{boards[props.project.board].name}</strong>
-            <code>{props.project.board === 'saylinx' ? boards.saylinx.device : 'GW2A-18C'}</code>
+            <code>
+              {props.project.board === 'saylinx'
+                ? boards.saylinx.device
+                : boards[props.project.board].family}
+            </code>
           </div>
         </div>
         <p>

@@ -1,8 +1,10 @@
 import type { Project } from '../../shared/types';
+import { boards, pinLocation, tangIoType, type TangBoardId } from '../../shared/boards';
 import { validateProject } from '../../shared/project-validation';
 import {
   blocks,
   boardAssignments,
+  unavailableBoardPart,
   parseCircuit,
   type BoardAssignment,
   type CircuitDocument,
@@ -10,6 +12,7 @@ import {
 import { applyPinEdit, assignedPins, readCst, removePinDirectives } from './pin-planner';
 import { mergeConstraints, withActiveConstraints } from './physical-config';
 import { t } from './i18n';
+import { defaultPull } from './tang-pins';
 
 /** A project with the pins of the board blocks of its schematic already assigned in the .cst. */
 export function assignSchematicPins(project: Project, schematic: string): Project {
@@ -35,14 +38,28 @@ function removeSignal(project: Project, directives: ReturnType<typeof readCst>, 
   };
 }
 
-function hasDefaultAssignment(directives: ReturnType<typeof readCst>, assignment: BoardAssignment) {
+function schematicPull(board: TangBoardId, pin: number) {
+  // Keep the exact 20K template, so undo and deletion still recognise older assignments.
+  return board === 'tangnano20k' ? 'NONE' : defaultPull(board, pin);
+}
+
+function hasDefaultAssignment(
+  board: TangBoardId,
+  directives: ReturnType<typeof readCst>,
+  assignment: BoardAssignment,
+) {
   const commands = directives.filter((item) => item.signal === assignment.signal);
-  const clock = assignment.pin === 4 && assignment.direction === 'input';
+  const address = pinLocation(board, assignment.pin);
+  const clock = address === boards[board].clock && assignment.direction === 'input';
+  const standard = tangIoType(board, assignment.pin);
+  const pull = schematicPull(board, assignment.pin);
   return (
     commands.length === (clock ? 3 : 2) &&
-    commands.some((item) => item.kind === 'IO_LOC' && item.value === String(assignment.pin)) &&
+    commands.some((item) => item.kind === 'IO_LOC' && item.value === address) &&
     commands.some(
-      (item) => item.kind === 'IO_PORT' && /^IO_TYPE=LVCMOS33\s+PULL_MODE=NONE$/.test(item.value),
+      (item) =>
+        item.kind === 'IO_PORT' &&
+        item.value.replace(/\s+/g, ' ') === `IO_TYPE=${standard} PULL_MODE=${pull}`,
     ) &&
     (!clock || commands.some((item) => item.kind === 'CLOCK_LOC' && item.value === 'BUFG'))
   );
@@ -56,11 +73,27 @@ export function syncBoardConstraints(
   constraintsFile?: string,
 ): BoardSync {
   if (project.board === 'saylinx') return { project, assigned: [], problems: [] };
-  const wanted = boardAssignments(next);
-  const before = previous ? boardAssignments(previous) : [];
+  const board = project.board;
+  const wanted = boardAssignments(next, board);
+  const before = previous ? boardAssignments(previous, board) : [];
+  const problems: string[] = [];
+  const priorNodes = new Map(previous?.nodes.map((node) => [node.id, node]));
+  for (const node of next.nodes) {
+    if (node.kind !== 'led' && node.kind !== 'ledbank' && node.kind !== 'button') continue;
+    const old = priorNodes.get(node.id);
+    if (
+      old?.kind === node.kind &&
+      old.params.index === node.params.index &&
+      old.params.which === node.params.which
+    )
+      continue;
+    if (!blocks[node.kind].port?.board?.(node.params, node.name, board).length) {
+      problems.push(unavailableBoardPart(node, board));
+    }
+  }
   const additions = wanted.filter((item) => !before.some((old) => sameAssignment(item, old)));
   const removals = before.filter((item) => !wanted.some((next) => sameAssignment(item, next)));
-  if (!additions.length && !removals.length) return { project, assigned: [], problems: [] };
+  if (!additions.length && !removals.length) return { project, assigned: [], problems };
 
   const signals = wanted.map((item) => ({ name: item.signal, direction: item.direction }));
   const ports = new Set(
@@ -72,10 +105,9 @@ export function syncBoardConstraints(
   const file = active?.name ?? 'board.cst';
   let current = withActiveConstraints(project, file);
   const assigned: string[] = [];
-  const problems: string[] = [];
   for (const old of removals) {
     const directives = readCst(current);
-    if (hasDefaultAssignment(directives, old))
+    if (hasDefaultAssignment(board, directives, old))
       current = removeSignal(current, directives, old.signal);
   }
   for (const item of additions) {
@@ -88,12 +120,12 @@ export function syncBoardConstraints(
     )
       continue;
     const holder = directives.find(
-      (value) => value.kind === 'IO_LOC' && assignedPins([value]).includes(item.pin),
+      (value) => value.kind === 'IO_LOC' && assignedPins([value], board).includes(item.pin),
     );
     if (holder && (previous || ports.has(holder.signal.replace(/\[\d+\]$/, '')))) {
       problems.push(
         t('Вывод {pin} уже занят портом {signal}. Для {signal2} назначение не добавлено.', {
-          pin: item.pin,
+          pin: pinLocation(board, item.pin),
           signal: holder.signal,
           signal2: item.signal,
         }),
@@ -107,11 +139,11 @@ export function syncBoardConstraints(
         signal: item.signal,
         pin: item.pin,
         file,
-        pull: 'NONE',
+        pull: schematicPull(board, item.pin),
       });
       validateProject(mergeConstraints(project, edited));
       current = edited;
-      assigned.push(`${item.signal} → ${item.pin}`);
+      assigned.push(`${item.signal} → ${pinLocation(board, item.pin)}`);
     } catch (error) {
       problems.push(
         error instanceof Error

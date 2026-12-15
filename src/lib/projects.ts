@@ -2,6 +2,7 @@ import type { Project } from '../../shared/types';
 import { validateProject } from '../../shared/project-validation';
 import {
   LAB_LAYOUT_VERSION,
+  bindLabBoard,
   validateLabBench,
   validateProjectBackup,
   type LabLayout,
@@ -418,7 +419,8 @@ export async function saveProject(
   const validated = identifyProject(validateProject(project));
   // Backups seed the independent bench only when creating a new project.
   const backup = expectedRevision === null ? (project as ProjectBackup).labBench : undefined;
-  const bench = backup === undefined ? undefined : validateLabBench(backup);
+  const bench =
+    backup === undefined ? undefined : bindLabBoard(validateLabBench(backup), validated.board);
   if (bench) {
     const { partById } = await import('./lab/catalog');
     if (bench.parts.some(({ def }) => !partById.has(def)))
@@ -520,14 +522,18 @@ export async function saveProjectBench(
     try {
       const [current, project] = await Promise.all([
         idbRequest<BenchRecord | undefined>(benches.get(id)),
-        idbRequest(transaction.objectStore('projects').getKey(id)),
+        idbRequest<ProjectRecord | undefined>(transaction.objectStore('projects').get(id)),
       ]);
       if ((current?.revision ?? null) !== expectedRevision || !project) {
         await done;
         if (!project) throw new BenchProjectMissingError();
         throw new BenchConflictError();
       }
-      const record = { id, revision: projectUuid(), layout: versioned };
+      const record = {
+        id,
+        revision: projectUuid(),
+        layout: bindLabBoard(versioned, project.project.board),
+      };
       benches.put(record);
       updateBenchSummary(transaction, record);
       await done;

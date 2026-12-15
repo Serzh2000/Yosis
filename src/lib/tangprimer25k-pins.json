@@ -1,0 +1,583 @@
+{
+  "device": "GW5A-LV25MG121NC1/I0",
+  "package": "MBGA121N",
+  "source": "Apycula 0.35 GW5A-25A.msgpack.xz: pinout[GW5A-25A][MBGA121N], pin_bank",
+  "sourceSha256": "430ca9e1bacf0651c7b131a665e81cffd907b5e203f962cfba75b4fc5dbb074f",
+  "reference": "https://github.com/sipeed/TangPrimer-25K-example/blob/main/pmod_led/src/pmod_led.cst",
+  "pins": [
+    {
+      "number": 1,
+      "location": "A1",
+      "io": "IOB24A",
+      "bank": 5,
+      "functions": []
+    },
+    {
+      "number": 2,
+      "location": "A2",
+      "io": "IOR3B",
+      "bank": 10,
+      "functions": ["TDO"]
+    },
+    {
+      "number": 3,
+      "location": "A3",
+      "io": "IOR1B",
+      "bank": 10,
+      "functions": ["TDI"]
+    },
+    {
+      "number": 10,
+      "location": "A10",
+      "io": "IOL14B",
+      "bank": 6,
+      "functions": []
+    },
+    {
+      "number": 11,
+      "location": "A11",
+      "io": "IOL14A",
+      "bank": 6,
+      "functions": ["LPLL1_T_IN0"]
+    },
+    {
+      "number": 12,
+      "location": "B1",
+      "io": "IOR3A",
+      "bank": 10,
+      "functions": ["TMS"]
+    },
+    {
+      "number": 13,
+      "location": "B2",
+      "io": "IOB4A",
+      "bank": 5,
+      "functions": ["D08", "SDA"]
+    },
+    {
+      "number": 14,
+      "location": "B3",
+      "io": "IOB56A",
+      "bank": 4,
+      "functions": []
+    },
+    {
+      "number": 21,
+      "location": "B10",
+      "io": "IOL12B",
+      "bank": 6,
+      "functions": []
+    },
+    {
+      "number": 22,
+      "location": "B11",
+      "io": "IOL12A",
+      "bank": 6,
+      "functions": []
+    },
+    {
+      "number": 23,
+      "location": "C1",
+      "io": "IOR1A",
+      "bank": 10,
+      "functions": ["TCK"]
+    },
+    {
+      "number": 24,
+      "location": "C2",
+      "io": "IOB4B",
+      "bank": 5,
+      "functions": ["D09", "SCL", "LPLL1_C_FB0"]
+    },
+    {
+      "number": 25,
+      "location": "C3",
+      "io": "IOB56B",
+      "bank": 4,
+      "functions": []
+    },
+    {
+      "number": 32,
+      "location": "C10",
+      "io": "IOL5B",
+      "bank": 6,
+      "functions": ["GCLKC_13", "LPLL0_C_FB1"]
+    },
+    {
+      "number": 33,
+      "location": "C11",
+      "io": "IOL5A",
+      "bank": 6,
+      "functions": ["GCLKT_13", "LPLL0_T_IN1"]
+    },
+    {
+      "number": 34,
+      "location": "D1",
+      "io": "IOB14B",
+      "bank": 5,
+      "functions": ["CLKHOLD_N", "SSI3"]
+    },
+    {
+      "number": 38,
+      "location": "D5",
+      "io": "IOB54A",
+      "bank": 4,
+      "functions": ["GCLKT_11B", "D01", "MI2"]
+    },
+    {
+      "number": 39,
+      "location": "D6",
+      "io": "IOB58B",
+      "bank": 4,
+      "functions": ["MOSI", "MI0", "CSI_B"]
+    },
+    {
+      "number": 40,
+      "location": "D7",
+      "io": "IOB64A",
+      "bank": 4,
+      "functions": ["DONE"]
+    },
+    {
+      "number": 41,
+      "location": "D8",
+      "io": "IOB1A",
+      "bank": 5,
+      "functions": ["RECONFIG_N"]
+    },
+    {
+      "number": 43,
+      "location": "D10",
+      "io": "IOL9B",
+      "bank": 6,
+      "functions": []
+    },
+    {
+      "number": 44,
+      "location": "D11",
+      "io": "IOL9A",
+      "bank": 6,
+      "functions": []
+    },
+    {
+      "number": 45,
+      "location": "E1",
+      "io": "IOB12B",
+      "bank": 5,
+      "functions": ["GCLKC_10B", "RDWR_B", "LPLL1_C_IN1"]
+    },
+    {
+      "number": 46,
+      "location": "E2",
+      "io": "IOB12A",
+      "bank": 5,
+      "functions": ["GCLKT_10B", "D07", "SSPI_WPN", "SSI2"]
+    },
+    {
+      "number": 47,
+      "location": "E3",
+      "io": "IOB60A",
+      "bank": 4,
+      "functions": []
+    },
+    {
+      "number": 48,
+      "location": "E4",
+      "io": "IOB54B",
+      "bank": 4,
+      "functions": ["GCLKC_11B", "D02", "MI3", "BPLL_C_FB1"]
+    },
+    {
+      "number": 49,
+      "location": "E5",
+      "io": "IOB58A",
+      "bank": 4,
+      "functions": ["D00", "DIN", "MISO", "MI1"]
+    },
+    {
+      "number": 50,
+      "location": "E6",
+      "io": "IOB37B",
+      "bank": 4,
+      "functions": ["MCS_N", "CSO_B"]
+    },
+    {
+      "number": 51,
+      "location": "E7",
+      "io": "IOB62A",
+      "bank": 4,
+      "functions": ["CCLK"]
+    },
+    {
+      "number": 52,
+      "location": "E8",
+      "io": "IOB37A",
+      "bank": 4,
+      "functions": ["READY"]
+    },
+    {
+      "number": 54,
+      "location": "E10",
+      "io": "IOL3B",
+      "bank": 6,
+      "functions": ["GCLKC_14", "LPLL0_C_FB0"]
+    },
+    {
+      "number": 55,
+      "location": "E11",
+      "io": "IOL3A",
+      "bank": 6,
+      "functions": ["GCLKT_14", "LPLL0_T_IN2"]
+    },
+    {
+      "number": 56,
+      "location": "F1",
+      "io": "IOB26B",
+      "bank": 5,
+      "functions": ["GCLKC_9B"]
+    },
+    {
+      "number": 57,
+      "location": "F2",
+      "io": "IOB26A",
+      "bank": 5,
+      "functions": ["GCLKT_9B"]
+    },
+    {
+      "number": 60,
+      "location": "F5",
+      "io": "IOT72A",
+      "bank": 1,
+      "functions": []
+    },
+    {
+      "number": 61,
+      "location": "F6",
+      "io": "IOT58B",
+      "bank": 0,
+      "functions": ["GCLKC_1", "TPLL_C_FB0"]
+    },
+    {
+      "number": 62,
+      "location": "F7",
+      "io": "IOT58A",
+      "bank": 0,
+      "functions": ["GCLKT_1", "TPLL_T_IN2"]
+    },
+    {
+      "number": 67,
+      "location": "G1",
+      "io": "IOR24B",
+      "bank": 2,
+      "functions": []
+    },
+    {
+      "number": 68,
+      "location": "G2",
+      "io": "IOR24A",
+      "bank": 2,
+      "functions": []
+    },
+    {
+      "number": 70,
+      "location": "G4",
+      "io": "IOB89A",
+      "bank": 3,
+      "functions": ["GCLKT_7", "BPLL_T_IN0"]
+    },
+    {
+      "number": 71,
+      "location": "G5",
+      "io": "IOT72B",
+      "bank": 1,
+      "functions": []
+    },
+    {
+      "number": 73,
+      "location": "G7",
+      "io": "IOT68A",
+      "bank": 1,
+      "functions": []
+    },
+    {
+      "number": 74,
+      "location": "G8",
+      "io": "IOT68B",
+      "bank": 1,
+      "functions": []
+    },
+    {
+      "number": 76,
+      "location": "G10",
+      "io": "IOT7B",
+      "bank": 7,
+      "functions": []
+    },
+    {
+      "number": 77,
+      "location": "G11",
+      "io": "IOT7A",
+      "bank": 7,
+      "functions": []
+    },
+    {
+      "number": 78,
+      "location": "H1",
+      "io": "IOB91A",
+      "bank": 3,
+      "functions": ["GCLKT_6A"]
+    },
+    {
+      "number": 79,
+      "location": "H2",
+      "io": "IOB91B",
+      "bank": 3,
+      "functions": ["GCLKC_6A"]
+    },
+    {
+      "number": 81,
+      "location": "H4",
+      "io": "IOB89B",
+      "bank": 3,
+      "functions": ["GCLKC_7"]
+    },
+    {
+      "number": 82,
+      "location": "H5",
+      "io": "IOT61A",
+      "bank": 1,
+      "functions": ["GCLKT_2", "TPLL_T_IN0"]
+    },
+    {
+      "number": 84,
+      "location": "H7",
+      "io": "IOT66B",
+      "bank": 1,
+      "functions": []
+    },
+    {
+      "number": 85,
+      "location": "H8",
+      "io": "IOT66A",
+      "bank": 1,
+      "functions": []
+    },
+    {
+      "number": 87,
+      "location": "H10",
+      "io": "IOT3B",
+      "bank": 7,
+      "functions": ["GCLKC_16"]
+    },
+    {
+      "number": 88,
+      "location": "H11",
+      "io": "IOT3A",
+      "bank": 7,
+      "functions": ["GCLKT_16"]
+    },
+    {
+      "number": 89,
+      "location": "J1",
+      "io": "IOR33A",
+      "bank": 2,
+      "functions": ["GCLKT_5", "RPLL1_T_IN1"]
+    },
+    {
+      "number": 90,
+      "location": "J2",
+      "io": "IOR33B",
+      "bank": 2,
+      "functions": ["GCLKC_5", "RPLL1_C_FB0"]
+    },
+    {
+      "number": 92,
+      "location": "J4",
+      "io": "IOR22A",
+      "bank": 2,
+      "functions": []
+    },
+    {
+      "number": 93,
+      "location": "J5",
+      "io": "IOT61B",
+      "bank": 1,
+      "functions": ["GCLKC_2"]
+    },
+    {
+      "number": 95,
+      "location": "J7",
+      "io": "IOT21B",
+      "bank": 7,
+      "functions": []
+    },
+    {
+      "number": 96,
+      "location": "J8",
+      "io": "IOT56A",
+      "bank": 0,
+      "functions": ["GCLKT_0", "TPLL_T_IN1"]
+    },
+    {
+      "number": 98,
+      "location": "J10",
+      "io": "IOT1B",
+      "bank": 7,
+      "functions": ["GCLKC_15"]
+    },
+    {
+      "number": 99,
+      "location": "J11",
+      "io": "IOT1A",
+      "bank": 7,
+      "functions": ["GCLKT_15", "LPLL0_T_IN0"]
+    },
+    {
+      "number": 100,
+      "location": "K1",
+      "io": "IOR20A",
+      "bank": 2,
+      "functions": []
+    },
+    {
+      "number": 101,
+      "location": "K2",
+      "io": "IOR20B",
+      "bank": 2,
+      "functions": []
+    },
+    {
+      "number": 103,
+      "location": "K4",
+      "io": "IOR22B",
+      "bank": 2,
+      "functions": []
+    },
+    {
+      "number": 104,
+      "location": "K5",
+      "io": "IOT63B",
+      "bank": 1,
+      "functions": ["GCLKC_3"]
+    },
+    {
+      "number": 105,
+      "location": "K6",
+      "io": "IOT23B",
+      "bank": 7,
+      "functions": []
+    },
+    {
+      "number": 106,
+      "location": "K7",
+      "io": "IOT21A",
+      "bank": 7,
+      "functions": []
+    },
+    {
+      "number": 107,
+      "location": "K8",
+      "io": "IOT56B",
+      "bank": 0,
+      "functions": ["GCLKC_0", "TPLL_C_FB1"]
+    },
+    {
+      "number": 108,
+      "location": "K9",
+      "io": "IOT31B",
+      "bank": 0,
+      "functions": []
+    },
+    {
+      "number": 109,
+      "location": "K10",
+      "io": "IOT15B",
+      "bank": 7,
+      "functions": []
+    },
+    {
+      "number": 110,
+      "location": "K11",
+      "io": "IOT11A",
+      "bank": 7,
+      "functions": []
+    },
+    {
+      "number": 111,
+      "location": "L1",
+      "io": "IOR18B",
+      "bank": 2,
+      "functions": []
+    },
+    {
+      "number": 112,
+      "location": "L2",
+      "io": "IOR18A",
+      "bank": 2,
+      "functions": []
+    },
+    {
+      "number": 113,
+      "location": "L3",
+      "io": "IOR31B",
+      "bank": 2,
+      "functions": ["GCLKC_4", "RPLL1_C_FB1"]
+    },
+    {
+      "number": 114,
+      "location": "L4",
+      "io": "IOR31A",
+      "bank": 2,
+      "functions": ["GCLKT_4", "RPLL1_T_IN0"]
+    },
+    {
+      "number": 115,
+      "location": "L5",
+      "io": "IOT63A",
+      "bank": 1,
+      "functions": ["GCLKT_3", "RPLL0_T_IN0"]
+    },
+    {
+      "number": 116,
+      "location": "L6",
+      "io": "IOT23A",
+      "bank": 7,
+      "functions": []
+    },
+    {
+      "number": 117,
+      "location": "L7",
+      "io": "IOT19A",
+      "bank": 7,
+      "functions": []
+    },
+    {
+      "number": 118,
+      "location": "L8",
+      "io": "IOT19B",
+      "bank": 7,
+      "functions": []
+    },
+    {
+      "number": 119,
+      "location": "L9",
+      "io": "IOT31A",
+      "bank": 0,
+      "functions": []
+    },
+    {
+      "number": 120,
+      "location": "L10",
+      "io": "IOT15A",
+      "bank": 7,
+      "functions": []
+    },
+    {
+      "number": 121,
+      "location": "L11",
+      "io": "IOT11B",
+      "bank": 7,
+      "functions": []
+    }
+  ]
+}

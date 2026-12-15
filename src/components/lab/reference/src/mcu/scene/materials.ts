@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 
+import type { BoardKey } from '../../../../../../lib/lab/board-keys';
+export { boardKeys, type BoardKey } from '../../../../../../lib/lab/board-keys';
+
 /** Picking metadata stored in userData.pick of the object that owns a mesh. */
 export type Pick =
   | { type: 'board' }
   | { type: 'part'; id: string }
   | { type: 'control'; id: string; knob?: number; bit?: number; key?: number }
-  /** One of the two keys of the FPGA board itself. */
-  | { type: 'board-key'; id: 'S1' | 'S2' }
+  | { type: 'board-key'; id: BoardKey }
   | { type: 'wire'; id: string }
   | { type: 'wire-end'; id: string; end: 'from' | 'to' }
   | { type: 'tool'; id: string };

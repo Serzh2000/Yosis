@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import type { RefObject } from 'react';
 import type { Project } from '../../shared/types';
 import type { BoardId } from '../../shared/boards';
@@ -38,6 +38,10 @@ export function useStudioRoute({
   const [visited, setVisited] = useState<Set<WorkTab>>(() => new Set([initialRoute.tab]));
   useEffect(() => {
     setVisited((previous) => (previous.has(workTab) ? previous : new Set([...previous, workTab])));
+  }, [workTab]);
+  // The URL must describe the visible project before a reload can capture it.
+  // A passive effect leaves the previous project's ID in the address bar for a frame.
+  useLayoutEffect(() => {
     if (ready)
       window.history.replaceState(
         null,

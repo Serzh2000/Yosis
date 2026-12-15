@@ -6,6 +6,7 @@ import './pin-picker.css';
 
 export interface PinChoice {
   number: number;
+  location: string;
   /** Pad name and function, e.g. "IOT27A". */
   label: string;
   /** What the board wires to the pin (LED0, S1…), when known. */
@@ -65,14 +66,15 @@ export function PinPickerSheet({
   const list = useRef<HTMLUListElement>(null);
   const rows = useMemo(() => {
     const found = query.trim().toLowerCase();
-    const pinNumber = /^\d+$/.test(found) ? Number(found) : null;
+    const locationQuery =
+      /^\d+$/.test(found) || choices.some((item) => item.location.toLowerCase() === found);
     const rank = (item: PinChoice) =>
       item.status === 'current' ? 0 : item.role ? 1 : item.status === 'free' ? 2 : 3;
     return choices
       .filter((item) => {
         if (freeOnly && item.status !== 'free') return false;
-        if (pinNumber !== null) return item.number === pinNumber;
-        return `${item.number} ${item.label} ${item.role} ${item.holder ?? ''}`
+        if (locationQuery) return item.location.toLowerCase() === found;
+        return `${item.location} ${item.label} ${item.role} ${item.holder ?? ''}`
           .toLowerCase()
           .includes(found);
       })
@@ -199,12 +201,12 @@ export function PinPickerSheet({
               <li key={item.number}>
                 <button
                   type="button"
-                  data-pin={item.number}
+                  data-pin={item.location}
                   aria-pressed={item.number === current}
                   disabled={busy}
                   onClick={() => onPick(item.number)}
                 >
-                  <b>{item.number}</b>
+                  <b>{item.location}</b>
                   <span className="pin-picker-contact">
                     {item.role || item.label}
                     {item.role ? <small>{item.label}</small> : null}

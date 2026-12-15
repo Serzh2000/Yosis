@@ -13,6 +13,7 @@ import type {
   Params,
 } from './circuit-types';
 import { t } from './i18n';
+import { boards, ledConnector, type BoardId } from './boards';
 
 /** Реестр: определение каждого блока лежит в одном месте — выводы, параметры, проверки, символ, Verilog и справка. */
 export const blocks = Object.fromEntries(
@@ -645,7 +646,7 @@ export const library: LibraryEntry[] = [
     'board',
     t('Шесть светодиодов'),
     'leds',
-    t('Шина из 6 бит на все светодиоды платы.'),
+    t('Шина из 6 бит на светодиоды LED0…LED5.'),
     {},
     undefined,
     'led светодиоды',
@@ -656,7 +657,7 @@ export const library: LibraryEntry[] = [
     'board',
     t('Генератор меандра'),
     'blink',
-    t('Из 27 МГц делает ровное мигание заданной частоты.'),
+    t('Делит частоту такта платы для мигания с заданной частотой.'),
     { mode: 'square' },
     undefined,
     'divider делитель частоты генератор',
@@ -1173,6 +1174,52 @@ const sketches: Record<string, string[]> = {
   concat: ['A = 1, B = 0 → Y = 10'],
 };
 for (const entry of library) if (sketches[entry.id]) entry.sketch = sketches[entry.id];
-export const libraryEntry = (id: string): LibraryEntry | undefined =>
-  library.find((value) => value.id === id);
+export function boardClockTitle(board: BoardId) {
+  return t('Такт {mhz} МГц', { mhz: board === 'saylinx' ? 27 : boards[board].clockMHz });
+}
+
+// Retain the clock27 identifier in saved documents. The card and the generated
+// circuit use the oscillator of the selected device.
+export function libraryForBoard(board: BoardId) {
+  if (board === 'saylinx') return library;
+  const profile = boards[board];
+  return library.flatMap((entry): LibraryEntry[] => {
+    if (entry.kind === 'ledbank' && profile.leds.length < 6) return [];
+    if (entry.kind === 'button') {
+      if (entry.id !== 's1') return [];
+      return profile.buttons.map((_, index) => {
+        const id = 's' + (index + 1);
+        return {
+          ...entry,
+          id,
+          base: id,
+          params: { which: id },
+          title: t('Кнопка {button}', { button: id.toUpperCase() }),
+        };
+      });
+    }
+    if (entry.kind === 'clock27') return [{ ...entry, title: boardClockTitle(board) }];
+    if (entry.id === 'divider' && entry.sketch)
+      return [
+        {
+          ...entry,
+          sketch: [t('{mhz} МГц → 1 Гц', { mhz: profile.clockMHz }), ...entry.sketch.slice(1)],
+        },
+      ];
+    const connector = ledConnector(board);
+    if ((entry.kind === 'led' || entry.kind === 'ledbank') && connector)
+      return [
+        {
+          ...entry,
+          help: t('Подключите внешний модуль светодиодов к разъёму {connector}.', { connector }),
+        },
+      ];
+    return [entry];
+  });
+}
+
+export const libraryEntry = (id: string, board?: BoardId): LibraryEntry | undefined =>
+  (board && /^s[3-5]$/.test(id) ? libraryForBoard(board) : library).find(
+    (value) => value.id === id,
+  );
 export const kindTitle = (kind: BlockKind): string => blocks[kind].title;

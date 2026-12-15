@@ -1,4 +1,4 @@
-import { boardNet } from '../../../../../lib/lab/pads';
+import { boardNet, isTangBoard } from '../../../../../lib/lab/pads';
 import { reservedPins } from '../pin-layout';
 import {
   allTerminals,
@@ -53,9 +53,9 @@ function topologyOf(project: McuProject): Topology {
   function join(a: string, b: string) {
     if (parent.has(a) && parent.has(b)) parent.set(find(a), find(b));
   }
-  if (project.board === 'tangnano20k')
+  if (isTangBoard(project.board))
     for (const id of terminals) {
-      const net = boardNet(id);
+      const net = boardNet(id, project.board);
       if (net !== id) join(id, net);
     }
   project.wires.forEach((wire) => join(wire.from, wire.to));

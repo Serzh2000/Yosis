@@ -58,7 +58,7 @@ export function AssignPopover({
   fpga,
   onClose,
   ...form
-}: FormProps & { fpga: number; onClose: () => void }) {
+}: FormProps & { fpga: string; onClose: () => void }) {
   return (
     <div
       className="lab-popover lab-popover-fixed"

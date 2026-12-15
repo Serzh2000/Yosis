@@ -120,7 +120,7 @@ export function StudioNavigation({
   const hasTab = (group: (typeof groups)[number], id: WorkTab) => group.tabs.includes(id);
   // A group that is folded away still shows the tab that is open in it.
   const folded = (group: (typeof groups)[number]) =>
-    board === 'tangnano20k' && !!group.collapsible && !opened && !hasTab(group, tab);
+    board !== 'saylinx' && !!group.collapsible && !opened && !hasTab(group, tab);
   const visible = availableTabs.filter(
     (item) => !groups.some((group) => folded(group) && hasTab(group, item.id)),
   );
@@ -148,7 +148,7 @@ export function StudioNavigation({
       'code',
       schematicAvailable ? 'design' : 'constraints',
       'simulation',
-      board === 'saylinx' ? 'board' : 'virtual',
+      boardSupportsTab(board, 'virtual') ? 'virtual' : 'board',
     ];
     const rest = availableTabs.filter((item) => !main.includes(item.id));
     const statusOf = (id: WorkTab) =>
@@ -260,7 +260,7 @@ export function StudioNavigation({
           );
           return (
             <div className="sh-tab-group" role="presentation" key={group.label}>
-              {group.collapsible && board === 'tangnano20k' ? (
+              {group.collapsible && board !== 'saylinx' ? (
                 <button
                   type="button"
                   className="sh-tab-group-toggle"

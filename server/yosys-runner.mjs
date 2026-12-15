@@ -10,6 +10,7 @@ import {
   usesSystemVerilog,
 } from './verilog-compat.mjs';
 import { slangThreads } from './slang-threads.mjs';
+import { gowinSynthesisFlags, gowinLibraries } from './gowin-target.mjs';
 import { createWorkerChannel, isYosysDiagnostic, loadYosys } from './worker-ipc.mjs';
 
 /**
@@ -197,11 +198,6 @@ function labDesign(/** @type {YosysNetlist} */ netlist, /** @type {string} */ to
   return { top, nets, ports, gates, dffs, ...(resets.length ? { resets } : {}) };
 }
 
-// Projects made for the vendor's tools instantiate Gowin primitives (rPLL, CLKDIV, OSER10…)
-// directly. Yosys ships their declarations: read as a library they let such a project pass the
-// hierarchy check, and `-purge_lib` drops the ones the project does not use.
-const GOWIN_LIBRARY = 'read_verilog -lib +/gowin/cells_sim.v +/gowin/cells_xtra_gw2a.v';
-
 let warming = Promise.resolve();
 process.on('message', (/** @type {YosysRequest} */ request) => {
   if (request?.warm) {
@@ -244,7 +240,7 @@ async function handle(/** @type {YosysRequest} */ request) {
       project,
       usesSystemVerilog(project) ? await slangThreads(runYosys) : '',
     );
-    const libraries = project.board === 'tangnano20k' ? [GOWIN_LIBRARY] : [];
+    const libraries = gowinLibraries(project.board);
     if (request.lab) {
       files['lab.ys'] = [
         ...libraries,
@@ -336,7 +332,7 @@ async function handle(/** @type {YosysRequest} */ request) {
     send({ type: 'stage', stage: 'Отображение на примитивы Gowin' });
     // Mapping pads during a hierarchy-preserving synthesis would add package
     // buffers to every submodule. Only the actual top-level ports face pins.
-    const synth = `synth_gowin -family gw2a -noflatten -noiopads -nowidelut -top ${project.top}`;
+    const synth = `synth_gowin ${gowinSynthesisFlags(project.board)} -noflatten -noiopads -nowidelut -top ${project.top}`;
     const technologyScript = [
       'read_json rtl.json',
       `${synth} -run :map_ffs`,

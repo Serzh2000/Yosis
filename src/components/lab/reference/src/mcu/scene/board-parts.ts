@@ -1,5 +1,9 @@
 import type { ModuleVariant } from '../../../shared/pin-layout';
 import { radioPackage } from './board-packages';
+import { isSmallTang, smallTangParts } from './tang-layout';
+import { isPrimer, isMega } from '../../../../../../../shared/boards';
+import { megaParts } from './mega-layout';
+import { primerParts } from './primer-layout';
 // What sits on each development board, so the bench can name a part when the pointer rests on it.
 // Rectangles are in the board's own frame (millimetres, x along the long edge, z across it,
 // origin at the centre) and mirror the geometry that buildBoard draws.
@@ -73,6 +77,9 @@ export function boardParts(
   variant?: ModuleVariant,
 ): BoardPart[] {
   const left = -width / 2;
+  if (isMega(board)) return megaParts(board);
+  if (isPrimer(board)) return primerParts(board);
+  if (isSmallTang(board)) return smallTangParts(board);
   if (board === 'tangnano20k')
     return [
       at(

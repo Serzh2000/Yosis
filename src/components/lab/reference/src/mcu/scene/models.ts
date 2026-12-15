@@ -1,7 +1,14 @@
 // Procedural models in millimetres. Each builder returns a group positioned in world space and an
 // update function that maps live simulation state onto the model.
 import * as THREE from 'three';
+import { megaParts, megaLedHeight } from './mega-layout';
+import { megaHardware, megaInk } from './mega-package';
+import { boards, isPrimer, isCarrier, pinLocation } from '../../../../../../../shared/boards';
+import { primerParts, liteModuleTop } from './primer-layout';
+import { primerHardware, primerInk } from './primer-package';
 import { boardPackages, physicalPinLabel, radioPackage } from './board-packages';
+import { isSmallTang, smallTang, smallTangParts, tangInk } from './tang-layout';
+import { tangPackage } from './tang-package';
 import type { ModuleVariant } from '../../../shared/pin-layout';
 import { cabledKinds, chipPackages, pcbColor, moduleProfiles } from '../../../shared/physical';
 import {
@@ -43,7 +50,18 @@ import {
   type PartLayout,
   type PinSpot,
 } from './layout';
-import { FLAT, box, cylinder, flat, mat, metal, palette, setPick } from './materials';
+import {
+  FLAT,
+  boardKeys,
+  box,
+  cylinder,
+  flat,
+  mat,
+  metal,
+  palette,
+  setPick,
+  type BoardKey,
+} from './materials';
 import { paintScope, type ScopeFeed } from '../scope';
 import { scopePanelTexture } from './scope-art';
 import {
@@ -193,14 +211,13 @@ function smdLed(color: string, x: number, y: number, z: number) {
   flat(mesh);
   return { mesh, set: (on: number) => (material.emissiveIntensity = on * 1.6) };
 }
-/** An LED of the Tang Nano 20K, drawn big enough to see and to tell from its neighbours. */
-function tangLed(x: number, y: number, z: number) {
-  const red = '#b60d04';
+/** An LED of the FPGA board, drawn big enough to tell from its neighbours. */
+function tangLed(x: number, y: number, z: number, color = '#b60d04') {
   const material = own(
     new THREE.MeshStandardMaterial({
       color: '#1c1212',
       roughness: 0.65,
-      emissive: red,
+      emissive: color,
       emissiveIntensity: 0,
     }),
   );
@@ -208,7 +225,7 @@ function tangLed(x: number, y: number, z: number) {
   mesh.add(box(2.45, 0.18, 1.8, mat('#56534e', 0.82), x, y, z));
   mesh.add(box(2.2, 0.85, 1.5, material, x, y + 0.18, z));
   flat(mesh);
-  const halo = glow(red, 2.9);
+  const halo = glow(color, 2.9);
   halo.position.set(x, y + 1.6, z);
   halo.visible = false;
   halo.material.depthTest = false;
@@ -222,6 +239,31 @@ function tangLed(x: number, y: number, z: number) {
       halo.visible = level > 0;
       halo.material.opacity = level * 0.27;
       halo.scale.setScalar(2.9 + level * 1.3);
+    },
+  };
+}
+/** The three active-low outputs of a 1K illuminate one diffused RGB package. */
+function tangRgb(x: number, y: number, z: number) {
+  const mesh = new THREE.Group();
+  mesh.position.set(x, y, z);
+  const lens = own(new THREE.MeshStandardMaterial({ color: '#525354', roughness: 0.45 }));
+  const halo = glow('#ffffff', 5);
+  halo.position.y = 1.55;
+  halo.visible = false;
+  halo.material.depthTest = false;
+  halo.renderOrder = 20;
+  mesh.add(box(3.2, 0.77, 3.2, mat('#efe9d6')), cylinder(1.36, 0.43, lens, 0, 0.77, 0), halo);
+  flat(mesh);
+  return {
+    mesh,
+    set: (levels: readonly number[]) => {
+      const channel = (i: number) => THREE.MathUtils.clamp(levels[i] ?? 0, 0, 1);
+      const rgb = lens.emissive.setRGB(channel(0), channel(1), channel(2));
+      const strength = Math.max(rgb.r, rgb.g, rgb.b);
+      halo.visible = strength > 0;
+      halo.material.color.copy(rgb);
+      halo.material.opacity = 0.4;
+      halo.scale.setScalar(4 + strength * 2);
     },
   };
 }
@@ -247,6 +289,7 @@ function glow(color: string, size: number) {
 // ---------------------------------------------------------------- boards
 
 const boardLook: Record<string, { pcb: string; trace: string; name: string; chip: string }> = {
+  ...smallTang,
   uno: { pcb: '#187d8b', trace: 'rgba(116,136,186,.42)', name: 'UNO', chip: 'ATMEGA328P-PU' },
   nano: { pcb: '#1c635d', trace: 'rgba(116,136,186,.42)', name: 'NANO', chip: 'ATMEGA328P' },
   esp32: {
@@ -274,9 +317,9 @@ export interface BoardModel extends Model {
   ledPin: string;
   setPinLed: (on: number) => void;
   setPowerLed: (on: number) => void;
-  /** The six LEDs of the Tang Nano 20K, brightness 0 … 1 each. */
+  /** On-board LEDs in logical pin order (RGB on a 1K), brightness 0 … 1 each. */
   setBoardLeds?: (levels: readonly number[]) => void;
-  /** Which of the board's keys are held down, S1 then S2. */
+  /** Which of the board's keys are held down, ordered by key number. */
   setBoardKeys?: (pressed: readonly boolean[]) => void;
   /** Eases the moving parts of the board; true while something still moves. */
   animate?: (now: number) => boolean;
@@ -303,6 +346,7 @@ function freePrint(
   holeRadius: number,
   bounds: { x: number; z: number },
 ) {
+  if (!items.length) return [];
   type Rect = { x0: number; x1: number; z0: number; z1: number };
   const blocked: Rect[] = [];
   group.updateWorldMatrix(true, true);
@@ -365,6 +409,7 @@ function componentPrint(board: McuBoardId, width: number, depth: number, s3: boo
     angle,
   });
   void depth;
+  if (isSmallTang(board) || isCarrier(board)) return [];
   if (board === 'uno')
     return [
       t('USB', -w + 15, -13.5, 1.1),
@@ -419,7 +464,9 @@ function keyLabel(text: string) {
 export function buildBoard(layout: BoardLayout, variant?: ModuleVariant): BoardModel {
   const group = new THREE.Group(),
     { width, depth, center } = layout,
-    look = boardLook[layout.board]!,
+    look = isCarrier(layout.board)
+      ? { name: boards[layout.board].name, pcb: '#1a1f23', trace: 'rgba(87,106,125,.28)' }
+      : boardLook[layout.board]!,
     top = STANDOFF + PCB;
   group.position.set(center.x, center.y, center.z);
   group.rotation.y = layout.rotation;
@@ -463,8 +510,17 @@ export function buildBoard(layout: BoardLayout, variant?: ModuleVariant): BoardM
     group.add(pack);
     shadows.push(toPaint(x, z, size * 1.42, size * 1.42));
   };
-  const smallButton = (x: number, z: number, key?: 'S1' | 'S2') => {
-    const body = box(4.4, 1.3, 3.4, mat('#d4d3c9', 0.4, 0.3), x, top, z);
+  const smallButton = (x: number, z: number, key?: BoardKey) => {
+    const turned = isSmallTang(layout.board);
+    const body = box(
+      turned ? 3.4 : 4.4,
+      1.3,
+      turned ? 4.4 : 3.4,
+      mat('#d4d3c9', 0.4, 0.3),
+      x,
+      top,
+      z,
+    );
     // The cap stands 0.9 above the shell and sinks into it when pressed; a dark ring marks the gap.
     const cap = cylinder(1.15, 0.9, mat('#efece2'), x, top + 1.3, z, 20);
     const gap = new THREE.Mesh(
@@ -477,18 +533,41 @@ export function buildBoard(layout: BoardLayout, variant?: ModuleVariant): BoardM
     group.add(body, cap, gap);
     for (const sx of [-1, 1])
       for (const sz of [-1, 1])
-        group.add(flat(box(0.7, 0.3, 0.7, metal(), x + sx * 2.3, top, z + sz * 1.3)));
+        group.add(
+          flat(
+            box(
+              0.7,
+              0.3,
+              0.7,
+              metal(),
+              x + sx * (turned ? 1.3 : 2.3),
+              top,
+              z + sz * (turned ? 2.3 : 1.3),
+            ),
+          ),
+        );
     if (!key) return undefined;
     // A key of the board is pressed with the pointer: a pad wider than the key itself catches the
     // click, so it does not have to be aimed at four millimetres.
-    const pad = box(8, 3, 7, mat('#ffffff'), x, top + 0.8, z);
+    const close = isCarrier(layout.board) && layout.board !== 'tangprimer20k';
+    const pad = box(
+      close ? 5.3 : turned ? 5.8 : 8,
+      3,
+      close ? 4.2 : 7,
+      mat('#ffffff'),
+      x,
+      top + 0.8,
+      z,
+    );
     pad.visible = false;
     group.add(pad);
     for (const part of [body, cap, pad]) setPick(part, { type: 'board-key', id: key });
     return cap;
   };
-  let onLed: ReturnType<typeof smdLed>, pinLed: ReturnType<typeof smdLed> | undefined;
+  let onLed: ReturnType<typeof smdLed> | undefined, pinLed: ReturnType<typeof smdLed> | undefined;
   const tangLeds: ReturnType<typeof tangLed>[] = [];
+  let rgb: ReturnType<typeof tangRgb> | undefined;
+  let keyCaps: THREE.Mesh[] = [];
   let setKeys: ((pressed: readonly boolean[]) => void) | undefined;
   let animateKeys: ((now: number) => boolean) | undefined;
   if (layout.board === 'uno') {
@@ -593,32 +672,88 @@ export function buildBoard(layout: BoardLayout, variant?: ModuleVariant): BoardM
     group.add(box(10, 1.2, 5.3, mat(palette.chip), -1, 0.5, 0));
     leadFrame(group, -1, 0.4, 0, 10, 5.3, 14);
     group.add(box(6.5, 1.4, 3.5, mat(palette.chip), -11, 0.3, 0));
+  } else if (isCarrier(layout.board)) {
+    const parts = isPrimer(layout.board) ? primerParts(layout.board) : megaParts(layout.board);
+    group.add(
+      isPrimer(layout.board)
+        ? primerHardware(layout.board, parts, top)
+        : megaHardware(layout.board, parts, top),
+    );
+    for (const { id, x, z, w, d } of parts) {
+      const key = boardKeys.find((key) => key.toLowerCase() === id);
+      if (key) {
+        const cap = smallButton(x, z, key)!;
+        cap.name = id;
+        keyCaps.push(cap);
+      } else if (id.startsWith('led')) {
+        const y =
+          top +
+          (isPrimer(layout.board)
+            ? layout.board === 'tangprimer20klite'
+              ? liteModuleTop
+              : 0
+            : megaLedHeight(layout.board));
+        const led = tangLed(x, y, z, layout.board === 'tangprimer25k' ? '#22e67c' : '#fa570a');
+        led.mesh.name = id;
+        tangLeds.push(led);
+        group.add(led.mesh);
+      } else shadows.push(toPaint(x, z, w, d));
+    }
+  } else if (isSmallTang(layout.board)) {
+    for (const part of smallTangParts(layout.board)) {
+      const { id, x, z, w, d } = part;
+      if (id === 's1' || id === 's2') {
+        const key = id === 's1' ? 'S1' : 'S2';
+        const cap = smallButton(x, z, key)!;
+        cap.name = id;
+        keyCaps.push(cap);
+      } else if (id === 'rgb') {
+        rgb = tangRgb(x, top, z);
+        rgb.mesh.name = id;
+        group.add(rgb.mesh);
+      } else if (id.startsWith('led')) {
+        const led = tangLed(x, top, z);
+        led.mesh.name = id;
+        tangLeds.push(led);
+        group.add(led.mesh);
+      } else {
+        shadows.push(toPaint(x, z, w, d));
+        group.add(tangPackage(layout.board, part, top));
+      }
+    }
+    // The debugger's supply stages and the passives alongside the FPGA.
+    if (layout.board === 'tangnano9k') {
+      add(box(3.6, 0.9, 3.6, mat(palette.chip), -20.8, top, -4.8), 3.6, 3.6);
+      for (const z of [-7.2, -4.7, -2.2]) {
+        add(box(2.5, 1.05, 1.9, mat('#34363a'), -25, top, z), 2.5, 1.9);
+        passive(-26, -z, 1.6);
+      }
+      for (const x of [-13, -11.1, -9.2, -7.3, -5.4, -3.5, -1.6]) passive(x, -7.2, 1.5);
+      for (const x of [6, 8, 10, 18, 20]) passive(x, 1.6, 1.3, '#34363a');
+      for (const z of [-6.7, -4.9, -3.1, -1.3]) passive(19.7, z, 2);
+    } else if (layout.board === 'tangnano4k') {
+      add(box(3.5, 1, 3.5, mat(palette.chip), -10.7, top, 0), 3.5, 3.5);
+      for (const x of [-20, -18, -16, -14, -12, -10, -8]) passive(x, -6.4, 1.25);
+      for (const x of [1.3, 12.3, 14.3]) for (const z of [-4, -2, 0, 2, 4, 6]) passive(x, z, 1.2);
+      for (const z of [-3.2, 0, 3.2])
+        add(box(1.8, 0.65, 2.3, mat(palette.chip), 17, top, z), 1.8, 2.3);
+    } else {
+      // Unpopulated PSRAM pads between the USB bridge and the 1K.
+      if (layout.board === 'tangnano1k')
+        for (const x of [-12, -7.2])
+          for (const z of [-5.6, -4.15, -2.7, -1.25])
+            group.add(flat(box(1.7, 0.09, 0.55, metal(), x, top, z)));
+      for (const x of [-19, -17, -15, -13, 3, 5, 7.2, 9.4, 11.6, 13.8, 16, 18.2, 20.4, 22.6, 24.8])
+        passive(x, 4.4, 1.45);
+      for (const x of [7, 14, 21])
+        add(box(3.4, 0.68, 1.7, mat(palette.chip), x, top, 2.4), 3.4, 1.7);
+    }
   } else if (layout.board === 'tangnano20k') {
     // Sipeed Tang Nano 20K: USB-C and two buttons at the left end, the GW2AR-18 under its
     // black lid, the flash and the debugger chip, a white FPC socket and the HDMI port.
     const w = width / 2;
     usbSocket(group, -w + 4.2, top, 0, 'C');
-    const keyCaps = [smallButton(-w + 12.5, 6.8, 'S1')!, smallButton(-w + 12.5, -6.8, 'S2')!];
-    // The caps travel 0.55 down and back with a short ease, so a press can be seen and felt.
-    const travel = keyCaps.map(() => 0),
-      goal = keyCaps.map(() => 0);
-    let last = 0;
-    setKeys = (pressed) => keyCaps.forEach((_, i) => (goal[i] = pressed[i] ? 1 : 0));
-    animateKeys = (now) => {
-      const dt = last ? Math.min(64, now - last) : 16;
-      last = now;
-      let moving = false;
-      keyCaps.forEach((cap, i) => {
-        const step = goal[i]! - travel[i]!;
-        if (Math.abs(step) > 0.01) {
-          travel[i]! += step * (1 - Math.exp(-dt / 25));
-          moving = true;
-        } else travel[i] = goal[i]!;
-        cap.position.y = top + 1.3 - 0.55 * travel[i]!;
-      });
-      if (!moving) last = 0;
-      return moving;
-    };
+    keyCaps = [smallButton(-w + 12.5, 6.8, 'S1')!, smallButton(-w + 12.5, -6.8, 'S2')!];
     // The FPGA: a square package with its marking, the largest part on the board.
     add(box(11.2, 1.5, 11.2, mat('#17181d', 0.5), -w + 22, top, 0), 11.2, 11.2);
     group.add(
@@ -768,15 +903,43 @@ export function buildBoard(layout: BoardLayout, variant?: ModuleVariant): BoardM
     }
     // DevKitC V4 has a power LED; its GPIO2 is not a fabricated onboard indicator.
   }
+  if (keyCaps.length) {
+    const rest = keyCaps.map((cap) => cap.position.y);
+    // The caps travel 0.55 down and back with a short ease, so a press can be seen and felt.
+    const travel = keyCaps.map(() => 0),
+      goal = keyCaps.map(() => 0);
+    let last = 0;
+    setKeys = (pressed) => keyCaps.forEach((_, i) => (goal[i] = pressed[i] ? 1 : 0));
+    animateKeys = (now) => {
+      const dt = last ? Math.min(64, now - last) : 16;
+      last = now;
+      let moving = false;
+      keyCaps.forEach((cap, i) => {
+        const step = goal[i]! - travel[i]!;
+        if (Math.abs(step) > 0.01) {
+          travel[i]! += step * (1 - Math.exp(-dt / 25));
+          moving = true;
+        } else travel[i] = goal[i]!;
+        cap.position.y = rest[i]! - 0.55 * travel[i]!;
+      });
+      if (!moving) last = 0;
+      return moving;
+    };
+  }
   const s3Board = layout.board === 'esp32s3';
   const printing = [
     ...local
-      .filter((pin) => pin.label)
+      .filter((pin) => pin.label && !isCarrier(layout.board))
       .map((pin) => ({
         text: physicalPinLabel(layout.board, pin.label),
         x: pin.x + width / 2,
         z: pin.z + depth / 2 + (pin.z < 0 ? 1 : -1) * (layout.board === 'uno' ? 3.3 : 1.85),
-        size: layout.board === 'uno' ? 1.2 : 0.95,
+        size:
+          layout.board === 'uno'
+            ? 1.2
+            : isSmallTang(layout.board)
+              ? Math.min(0.88, 3.5 / pin.label.length)
+              : 0.95,
         angle: layout.board === 'uno' && !/^D[0-9]+$/.test(pin.label) ? -Math.PI / 2 : 0,
         weight: 700,
       })),
@@ -842,15 +1005,32 @@ export function buildBoard(layout: BoardLayout, variant?: ModuleVariant): BoardM
             })),
             { text: 'RESET', x: width / 2 + 0.3, z: depth / 2, size: 0.7, angle: -Math.PI / 2 },
           ]
-        : [
-            { text: 'EN', x: layout.board === 'esp32' ? 5.6 : 10.4, z: depth / 2 - 5.7, size: 0.8 },
-            {
-              text: 'BOOT',
-              x: layout.board === 'esp32' ? 5.6 : 10.4,
-              z: depth / 2 + 5.7,
-              size: 0.8,
-            },
-          ]),
+        : isSmallTang(layout.board) || isCarrier(layout.board)
+          ? (isCarrier(layout.board)
+              ? isPrimer(layout.board)
+                ? primerInk(layout.board)
+                : megaInk(layout.board)
+              : tangInk(layout.board)
+            ).map((item) => ({
+              ...item,
+              x: item.x + width / 2,
+              z: item.z + depth / 2,
+              weight: 700,
+            }))
+          : [
+              {
+                text: 'EN',
+                x: layout.board === 'esp32' ? 5.6 : 10.4,
+                z: depth / 2 - 5.7,
+                size: 0.8,
+              },
+              {
+                text: 'BOOT',
+                x: layout.board === 'esp32' ? 5.6 : 10.4,
+                z: depth / 2 + 5.7,
+                size: 0.8,
+              },
+            ]),
   ];
   const texture = paintPcb(width, depth, {
     base: look.pcb,
@@ -889,14 +1069,19 @@ export function buildBoard(layout: BoardLayout, variant?: ModuleVariant): BoardM
     ),
   );
   mountingRims(group, width, depth, top + 0.02, pack.holes, pack.holeRadius);
-  const female = docked
-    ? headers(local, STANDOFF, 'down', 6)
-    : headers(local, top, layout.board === 'uno' ? 'female' : 'male');
-  group.add(female);
+  if (docked) group.add(headers(local, STANDOFF, 'down', 6));
+  else {
+    const sockets = local.filter((pin) => pin.insertion === 0);
+    const posts = local.filter((pin) => pin.insertion !== 0);
+    if (sockets.length) group.add(headers(sockets, top, 'female'));
+    if (posts.length) group.add(headers(posts, top, 'male'));
+  }
   const blink = mcuBoards[layout.board].ledPin;
   const ledPin =
-    layout.board === 'tangnano20k'
-      ? String(blink)
+    mcuBoards[layout.board].engine === 'fpga'
+      ? isCarrier(layout.board)
+        ? pinLocation(layout.board, blink)
+        : String(blink)
       : layout.board === 'uno' || layout.board === 'nano'
         ? `D${blink}`
         : `IO${blink}`;
@@ -907,8 +1092,8 @@ export function buildBoard(layout: BoardLayout, variant?: ModuleVariant): BoardM
     dispose: disposeGroup(group),
     ledPin,
     setPinLed: pinLed?.set ?? (() => {}),
-    setPowerLed: onLed.set,
-    setBoardLeds: (levels) => tangLeds.forEach((led, i) => led.set(levels[i] ?? 0)),
+    setPowerLed: onLed?.set ?? (() => {}),
+    setBoardLeds: rgb?.set ?? ((levels) => tangLeds.forEach((led, i) => led.set(levels[i] ?? 0))),
     setBoardKeys: (pressed) => setKeys?.(pressed),
     animate: (now) => animateKeys?.(now) ?? false,
   };

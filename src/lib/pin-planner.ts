@@ -2,62 +2,24 @@ import { validateProject } from '../../shared/project-validation';
 import type { Project, YosysNetlist } from '../../shared/types';
 import { expandPortDeclarations, parsePortDeclarations } from '../../shared/verilog-ports';
 import { boardPorts, portBitName } from './virtual-board';
-import packageData from './tangnano20k-pins.json';
+import {
+  boards,
+  isBga,
+  pinLocation,
+  pinNumber,
+  tangIoType,
+  type TangBoardId,
+} from '../../shared/boards';
+import { packagePinsFor, cstHeader, tangBoard, standardForPin, type PackagePin } from './tang-pins';
 import { t } from './i18n';
+export type { PackagePin } from './tang-pins';
 
 export interface PlannerSignal {
   name: string;
   direction: 'input' | 'output' | 'inout';
 }
-export interface PackagePin {
-  number: number;
-  io?: string;
-  bank?: number;
-  functions: string[];
-  label: string;
-  reserved: boolean;
-  direction?: 'input' | 'output';
-}
-const labels: Record<number, string> = {
-  4: t('Генератор 27 МГц'),
-  5: 'JTAG TMS',
-  6: 'JTAG TCK',
-  7: 'JTAG TDI',
-  8: 'JTAG TDO',
-  9: 'RECONFIG_N',
-  59: 'Flash CLK',
-  60: 'Flash CS',
-  61: 'Flash MOSI',
-  62: 'Flash MISO',
-  69: 'UART TX → BL616',
-  70: 'UART RX ← BL616',
-  87: t('Кнопка S2 · нажата = 1'),
-  88: t('Кнопка S1 · нажата = 1'),
-};
-const reserved = new Set([5, 6, 7, 8, 9, 59, 60, 61, 62]);
-export const packagePins: PackagePin[] = Array.from({ length: 88 }, (_, index) => {
-  const number = index + 1,
-    pin = packageData.pins.find((value) => value.number === number);
-  return {
-    number,
-    io: pin?.io,
-    bank: pin?.bank,
-    functions: pin?.functions ?? [],
-    label:
-      labels[number] ??
-      (number >= 15 && number <= 20
-        ? `LED${number - 15} · ${t('светится при 0')}`
-        : pin
-          ? t('I/O · сверяйте подключение со схемой платы')
-          : t('Питание, земля или служебный контакт')),
-    reserved: !pin || reserved.has(number),
-    ...([4, 70, 87, 88].includes(number)
-      ? { direction: 'input' as const }
-      : [15, 16, 17, 18, 19, 20, 69].includes(number)
-        ? { direction: 'output' as const }
-        : {}),
-  };
-});
+/** Default package retained for existing 20K callers. */
+export const packagePins = packagePinsFor('tangnano20k');
 
 export function plannerSignals(project: Project, rtl?: YosysNetlist): PlannerSignal[] {
   const ports = boardPorts(project, rtl);
@@ -137,13 +99,16 @@ export function readCst(project: Project): CstDirective[] {
     });
 }
 
-export function assignedPins(directives: CstDirective[]): number[] {
+export function assignedPins(
+  directives: CstDirective[],
+  board: TangBoardId = 'tangnano20k',
+): number[] {
   return directives
     .filter((value) => value.kind === 'IO_LOC')
     .flatMap((value) =>
       value.value
         .split(',')
-        .map((pin) => Number(pin.trim()))
+        .map((pin) => pinNumber(board, pin.trim()))
         .filter(Number.isInteger),
     );
 }
@@ -153,11 +118,11 @@ export function pinCompatibility(
 ): string | null {
   if (pin.reserved)
     return t('Вывод {number} занят питанием, конфигурацией или программатором платы.', {
-      number: pin.number,
+      number: pin.location,
     });
   if (signal && pin.direction && pin.direction !== signal.direction)
     return t('Вывод {number}: {label}. Здесь нужен {kind} схемы.', {
-      number: pin.number,
+      number: pin.location,
       label: pin.label,
       kind: pin.direction === 'input' ? t('вход') : t('выход'),
     });
@@ -266,25 +231,27 @@ export function removePinDirectives(
 }
 
 function assertPinTarget(
+  board: TangBoardId,
   directives: CstDirective[],
   signal: string,
   number: number,
   port?: PlannerSignal,
 ) {
-  const pin = packagePins.find((value) => value.number === number);
-  if (!pin) throw new Error(t('Такого вывода нет у QN88.'));
+  const pin = packagePinsFor(board)[number - 1];
+  if (!pin)
+    throw new Error(t('Такого вывода нет у {package}.', { package: boards[board].package }));
   const incompatible = pinCompatibility(port, pin);
   if (incompatible) throw new Error(incompatible);
   const occupied = directives.find(
     (value) =>
       value.kind === 'IO_LOC' &&
       !isSignalName(value.signal, signal, port) &&
-      assignedPins([value]).includes(number),
+      assignedPins([value], board).includes(number),
   );
   if (occupied)
     throw new Error(
       t('Вывод {pin} уже назначен сигналу {signal} ({file}:{line}).', {
-        pin: number,
+        pin: pin.location,
         signal: occupied.signal,
         file: occupied.file,
         line: occupied.line,
@@ -303,21 +270,35 @@ export function applyCstPinEdit(project: Project, edit: CstPinEdit): Project {
   const locations = directives.filter((item) => item.kind === 'IO_LOC' && item.signal === signal);
   if (locations.length > 1) throw new Error(t('{signal}: несколько IO_LOC.', { signal }));
   const [location] = locations;
-  if (location && !/^\d+$/.test(location.value))
+  const board = tangBoard(project.board);
+  if (location && !Number.isInteger(pinNumber(board, location.value)))
     throw new Error(t('Парное или символьное назначение редактируйте в тексте .cst.'));
   if (!location && !directives.some((item) => item.kind === 'IO_PORT' && item.signal === signal))
     throw new Error(t('В .cst нет записи для {signal}.', { signal }));
-  if (pin !== null) assertPinTarget(directives, signal, pin);
+  if (pin !== null) {
+    assertPinTarget(board, directives, signal, pin);
+    // This edit preserves all IO_PORT clauses. Don't move a stored port to a bank
+    // that requires a different standard without reviewing those clauses.
+    if (
+      board !== 'tangnano20k' &&
+      !standardForPin(board, properties(directives, signal).get('IO_TYPE'), pin)
+    )
+      throw new Error(
+        t('Проверьте стандарт IO_TYPE в .cst для вывода {pin}.', { pin: pinLocation(board, pin) }),
+      );
+  }
 
   if (pin !== null && location?.file === destination) {
     const files = project.files.map((file) => {
       if (file.name !== destination) return file;
       const command = file.content.slice(location.start, location.end);
-      const number = /\d+(?=\s*;$)/.exec(maskCstComments(command));
-      if (!number) throw new Error(t('Проверьте назначение вывода {pin} в тексте .cst.', { pin }));
-      const start = location.start + number.index;
-      const end = start + number[0].length;
-      return { ...file, content: file.content.slice(0, start) + pin + file.content.slice(end) };
+      const address = pinLocation(board, pin);
+      // Replace the entire address (H11, not just 11), preserving inline comments.
+      const start = location.start + maskCstComments(command).lastIndexOf(location.value);
+      if (start < location.start)
+        throw new Error(t('Проверьте назначение вывода {pin} в тексте .cst.', { pin: address }));
+      const end = start + location.value.length;
+      return { ...file, content: file.content.slice(0, start) + address + file.content.slice(end) };
     });
     return validateProject({ ...project, files });
   }
@@ -331,7 +312,7 @@ export function applyCstPinEdit(project: Project, edit: CstPinEdit): Project {
     }
     const newline = file.content.includes('\r\n') ? '\r\n' : '\n';
     if (file.content && !file.content.endsWith('\n')) file.content += newline;
-    file.content += `IO_LOC "${signal}" ${pin};${newline}`;
+    file.content += `IO_LOC "${signal}" ${pinLocation(board, pin)};${newline}`;
   }
   return validateProject({ ...project, files });
 }
@@ -345,17 +326,21 @@ export function removeObsoletePinAssignment(
 ): Project {
   const directives = readCst(project);
   const locations = directives.filter((item) => item.kind === 'IO_LOC' && item.signal === signal);
+  const board = tangBoard(project.board);
   if (
     constraintPort(signal, new Map(verifiedSignals.map((item) => [item.name, item]))) ||
     locations.length !== 1 ||
-    !/^\d+$/.test(locations[0].value) ||
-    Number(locations[0].value) !== pin
+    pinNumber(board, locations[0].value) !== pin
   ) {
-    throw new Error(t('Проверьте назначение вывода {pin} в тексте .cst.', { pin }));
+    throw new Error(
+      t('Проверьте назначение вывода {pin} в тексте .cst.', { pin: pinLocation(board, pin) }),
+    );
   }
   const standard = properties(directives, signal).get('IO_TYPE');
-  if (standard && !/^LVCMOS33$/i.test(standard)) {
-    throw new Error(t('Проверьте назначение вывода {pin} в тексте .cst.', { pin }));
+  if (!standardForPin(board, standard, pin)) {
+    throw new Error(
+      t('Проверьте назначение вывода {pin} в тексте .cst.', { pin: pinLocation(board, pin) }),
+    );
   }
   const files = removePinDirectives(project, directives, signal, ['IO_LOC', 'IO_PORT']);
   return validateProject({ ...project, files });
@@ -375,18 +360,24 @@ export function applyPinEdit(project: Project, signals: PlannerSignal[], edit: P
   );
   if (locations.length > 1)
     throw new Error(t('{signal}: несколько IO_LOC.', { signal: edit.signal }));
-  if (edit.pin !== null) assertPinTarget(directives, edit.signal, edit.pin, signal);
+  const board = tangBoard(project.board);
+  if (edit.pin !== null) assertPinTarget(board, directives, edit.signal, edit.pin, signal);
   const attributes = properties(directives, edit.signal, signal);
-  if (attributes.has('IO_TYPE') && !/^LVCMOS33$/i.test(attributes.get('IO_TYPE')!))
+  const prior = locations.length === 1 ? pinNumber(board, locations[0].value) : null;
+  const oldPin = Number.isInteger(prior) ? prior : null;
+  if (!standardForPin(board, attributes.get('IO_TYPE'), oldPin))
     throw new Error(
       t(
-        'Дифференциальные и другие стандарты редактируйте в тексте .cst. Планировщик поддерживает LVCMOS33.',
+        'Дифференциальные и другие стандарты редактируйте в тексте .cst. Для этого вывода предусмотрен {standard}.',
+        {
+          standard: tangIoType(board, oldPin ?? edit.pin ?? boards[board].clock),
+        },
       ),
     );
   // Never turn an existing pair assignment into a single pin silently.
-  if (locations.some((value) => !/^\d+$/.test(value.value)))
+  if (locations.length && oldPin === null)
     throw new Error(t('Парное или символьное назначение редактируйте в тексте .cst.'));
-  attributes.set('IO_TYPE', 'LVCMOS33');
+  if (edit.pin !== null) attributes.set('IO_TYPE', tangIoType(board, edit.pin));
   attributes.set('PULL_MODE', edit.pull);
   const replaceKinds: CstDirective['kind'][] =
     edit.pin === null ? ['IO_LOC'] : ['IO_LOC', 'IO_PORT'];
@@ -396,7 +387,7 @@ export function applyPinEdit(project: Project, signals: PlannerSignal[], edit: P
     if (!file) {
       file = {
         name: edit.file,
-        content: `${t('// Назначения Tang Nano 20K: номера выводов корпуса QN88.')}\n`,
+        content: cstHeader(project),
       };
       files.push(file);
     }
@@ -405,8 +396,9 @@ export function applyPinEdit(project: Project, signals: PlannerSignal[], edit: P
       ?.content.includes('\r\n')
       ? '\r\n'
       : '\n';
+    const address = pinLocation(board, edit.pin);
     const clock =
-      edit.pin === 4 &&
+      address === boards[board].clock &&
       signal.direction === 'input' &&
       !directives.some(
         (value) => value.kind === 'CLOCK_LOC' && isSignalName(value.signal, edit.signal, signal),
@@ -415,13 +407,15 @@ export function applyPinEdit(project: Project, signals: PlannerSignal[], edit: P
         : '';
     const separator = file.content && !file.content.endsWith('\n') ? newline : '';
     const options = [...attributes].map(([key, value]) => `${key}=${value}`).join(' ');
-    file.content += `${separator}IO_LOC "${edit.signal}" ${edit.pin};${newline}IO_PORT "${edit.signal}" ${options};${newline}${clock}`;
+    file.content += `${separator}IO_LOC "${edit.signal}" ${address};${newline}IO_PORT "${edit.signal}" ${options};${newline}${clock}`;
   }
   return validateProject({ ...project, files });
 }
 
 export function plannerIssues(project: Project, signals: PlannerSignal[]): string[] {
-  const directives = readCst(project).filter((value) => value.kind === 'IO_LOC'),
+  const board = tangBoard(project.board);
+  const commands = readCst(project);
+  const directives = commands.filter((value) => value.kind === 'IO_LOC'),
     signalIndex = new Map(signals.map((item) => [item.name, item])),
     seenSignals = new Set<string>(),
     usedPins = new Map<number, string>(),
@@ -434,8 +428,21 @@ export function plannerIssues(project: Project, signals: PlannerSignal[]): strin
     seenSignals.add(name);
     if (!signal)
       issues.push(t('{signal}: нет такого порта в верхнем модуле.', { signal: assignment.signal }));
-    const pins = assignedPins([assignment]);
-    if (!pins.length)
+    const pins = assignedPins([assignment], board);
+    const addresses = assignment.value.split(',').map((value) => value.trim());
+    if (pins.length !== addresses.length && isBga(board)) {
+      for (const address of addresses.filter(
+        (value) => !Number.isInteger(pinNumber(board, value)),
+      )) {
+        issues.push(
+          t('{signal}: вывод {number} вне корпуса {package}.', {
+            signal: assignment.signal,
+            number: address,
+            package: boards[board].package,
+          }),
+        );
+      }
+    } else if (!pins.length)
       issues.push(
         t('{signal}: символьное назначение, проверяйте в .cst.', { signal: assignment.signal }),
       );
@@ -443,39 +450,71 @@ export function plannerIssues(project: Project, signals: PlannerSignal[]): strin
       if (usedPins.has(number))
         issues.push(
           t('Вывод {number}: конфликт {first} и {second}.', {
-            number,
+            number: pinLocation(board, number),
             first: usedPins.get(number) ?? '',
             second: assignment.signal,
           }),
         );
       usedPins.set(number, assignment.signal);
-      const pin = packagePins.find((value) => value.number === number);
+      const pin = packagePinsFor(board)[number - 1];
       if (!pin)
         issues.push(
-          t('{signal}: вывод {number} вне корпуса QN88.', { signal: assignment.signal, number }),
+          t('{signal}: вывод {number} вне корпуса {package}.', {
+            signal: assignment.signal,
+            number,
+            package: boards[board].package,
+          }),
         );
       else if (signal) {
         const error = pinCompatibility(signal, pin);
         if (error) issues.push(`${assignment.signal}: ${error}`);
+        if (!error && pins.length === 1 && board !== 'tangnano20k') {
+          const declared = readPinProperties(commands, assignment.signal, signal).IO_TYPE;
+          if (declared && /^LVCMOS\d+$/i.test(declared) && !standardForPin(board, declared, number))
+            issues.push(
+              t('Для вывода {pin} на {board} нужен {expected}. В .cst указан {actual}.', {
+                pin: pin.location,
+                board: boards[board].name,
+                expected: tangIoType(board, number),
+                actual: declared,
+              }),
+            );
+        }
       }
     }
   }
   return issues;
 }
 
-export function pinPosition(number: number): {
+export function pinPosition(
+  number: number,
+  board: TangBoardId = 'tangnano20k',
+): {
   x: number;
   y: number;
-  side: 'left' | 'bottom' | 'right' | 'top';
+  side: 'left' | 'bottom' | 'right' | 'top' | 'grid';
+  pitch?: number;
 } {
-  const side = Math.floor((number - 1) / 22),
-    index = (number - 1) % 22,
-    p = 153 + index * 19;
+  if (isBga(board)) {
+    const columns = Math.sqrt(boards[board].pinCount);
+    const pitch = 624 / columns;
+    return {
+      x: 38 + (((number - 1) % columns) + 0.5) * pitch,
+      y: 38 + (Math.floor((number - 1) / columns) + 0.5) * pitch,
+      side: 'grid',
+      pitch,
+    };
+  }
+  const perEdge = boards[board].pinCount / 4;
+  const side = Math.floor((number - 1) / perEdge),
+    index = (number - 1) % perEdge,
+    offset = (399 * index) / (perEdge - 1),
+    p = 153 + offset;
   return side === 0
     ? { x: 115, y: p, side: 'left' }
     : side === 1
       ? { x: p, y: 585, side: 'bottom' }
       : side === 2
-        ? { x: 585, y: 552 - index * 19, side: 'right' }
-        : { x: 552 - index * 19, y: 115, side: 'top' };
+        ? { x: 585, y: 552 - offset, side: 'right' }
+        : { x: 552 - offset, y: 115, side: 'top' };
 }

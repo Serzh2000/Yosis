@@ -1,3 +1,4 @@
+import { boards } from '../../shared/boards';
 import type { PhysicalConfig } from '../../shared/physical';
 import type { Project } from '../../shared/types';
 
@@ -12,7 +13,9 @@ export function resolvePhysicalConfig(
   const files = project.files.filter((file) => file.name.endsWith('.cst'));
   return {
     cstFile: files.find((file) => file.name === selection?.cstFile)?.name ?? files[0]?.name ?? '',
-    frequencyMHz: selection?.frequencyMHz ?? 27,
+    frequencyMHz:
+      selection?.frequencyMHz ??
+      (project.board === 'saylinx' ? 27 : boards[project.board].clockMHz),
   };
 }
 

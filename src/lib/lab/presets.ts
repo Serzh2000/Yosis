@@ -313,6 +313,8 @@ export function examplePreset(exampleId: string): LabLayout | undefined {
  * signals as the LEDs show, drawn over time, without placing anything first.
  */
 export function boardPreset(project: Project): LabLayout | undefined {
+  // Only the 20K has all six onboard LED signals on the breadboard strips.
+  if (project.board !== 'tangnano20k') return;
   const def = partById.get('analyzer');
   if (!def) return undefined;
   const pins = new Map<number, string>();

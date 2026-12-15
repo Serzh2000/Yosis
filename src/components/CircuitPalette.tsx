@@ -1,9 +1,10 @@
 import { useMemo, useState, type PointerEvent } from 'react';
 import { GripVertical, Search } from 'lucide-react';
+import type { BoardId } from '../../shared/boards';
 import {
   categories,
   emptyCircuit,
-  library,
+  libraryForBoard,
   newLibraryNode,
   type LibraryEntry,
 } from '../../shared/schematic';
@@ -12,11 +13,11 @@ import { CircuitSymbol } from './CircuitSymbol';
 import { EntrySketch } from './EntrySketch';
 import { t } from '../lib/i18n';
 
-export function SymbolPreview({ entry }: { entry: LibraryEntry }) {
+export function SymbolPreview({ entry, board }: { entry: LibraryEntry; board?: BoardId }) {
   const node = useMemo(() => {
-    const created = newLibraryNode(emptyCircuit(), entry.id);
+    const created = newLibraryNode(emptyCircuit(), entry.id, board);
     return { ...created, x: 0, y: 0 };
-  }, [entry.id]);
+  }, [entry.id, board]);
   const geo = circuitGeometry(node);
   const margin = 24;
   return (
@@ -26,7 +27,7 @@ export function SymbolPreview({ entry }: { entry: LibraryEntry }) {
       role="img"
       aria-label={t('Символ: {title}', { title: entry.title })}
     >
-      <CircuitSymbol node={node} />
+      <CircuitSymbol node={node} board={board} />
       {geo.pins.map((pin) => (
         <circle key={pin.name} className="cs-pin-preview" cx={pin.x} cy={pin.y} r={3.5} />
       ))}
@@ -35,11 +36,13 @@ export function SymbolPreview({ entry }: { entry: LibraryEntry }) {
 }
 
 export function CircuitPalette({
+  board = 'tangnano20k',
   disabled,
   onAdd,
   onGrab,
   dragging,
 }: {
+  board?: BoardId;
   disabled: boolean;
   onAdd: (entryId: string) => void;
   onGrab: (event: PointerEvent<HTMLButtonElement>, entryId: string) => void;
@@ -50,12 +53,12 @@ export function CircuitPalette({
   const normalized = query.trim().toLowerCase();
   const visible = useMemo(
     () =>
-      library.filter(
+      libraryForBoard(board).filter(
         (entry) =>
           !normalized ||
           `${entry.title} ${entry.help} ${entry.keywords ?? ''}`.toLowerCase().includes(normalized),
       ),
-    [normalized],
+    [normalized, board],
   );
   return (
     <aside className="circuit-palette" aria-label={t('Библиотека элементов')}>
@@ -142,7 +145,7 @@ export function CircuitPalette({
       <p className="palette-hint">{t('Нажмите на элемент или перетащите его на схему.')}</p>
       {hover && !dragging && (
         <div className="palette-card" id="palette-card" role="tooltip">
-          <SymbolPreview entry={hover} />
+          <SymbolPreview entry={hover} board={board} />
           <strong>{hover.title}</strong>
           <p>{hover.help}</p>
           {hover.sketch && <EntrySketch lines={hover.sketch} />}

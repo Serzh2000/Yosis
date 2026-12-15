@@ -2,9 +2,15 @@
 
 **English** · [Русский](README.ru.md)
 
-A browser-based learning studio for the **Sipeed Tang Nano 20K** board. It walks a beginner
-through the whole path: write Verilog or draw a schematic, see the circuit, check it on a
-timing diagram, build it on a virtual lab bench with parts, and load it into a real board.
+A browser-based learning studio for **[Sipeed Tang Nano](docs/tang-nano.md)** (original, 1K, 4K, 9K, 20K),
+**[Tang Primer](docs/tang-primer.md)** (20K Dock, 20K Lite, 25K Dock),
+**[Tang Mega and Console](docs/tang-mega.md)** (138K Dock, 138K Pro, Console 138K). Write Verilog
+or draw a schematic, inspect the RTL, simulate and generate a board-specific `.fs` file.
+
+Choose **New project → Sipeed Tang Nano / Primer / Mega / Console** for a blink project with clock and LED assignments.
+Use **Current project → Copy to another board** to port a project and review unmatched pins.
+The 3D lab supports all eleven Sipeed profiles. Direct USB programming is available on the Nano 20K.
+For other boards, download the bitstream and use an external programmer.
 
 No vendor IDE is needed: synthesis, place-and-route and simulation are done by open tools —
 Yosys, nextpnr, Project Apicula and Icarus Verilog.

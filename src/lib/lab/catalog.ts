@@ -300,15 +300,18 @@ const HZ_OPTIONS = [1, 2, 10, 100, 1000, 10_000, 100_000, 1_000_000].map((value)
   value,
   label: value >= 1000 ? t('{n} кГц', { n: value / 1000 }) : t('{n} Гц', { n: value }),
 }));
-const WINDOW_OPTIONS = [200, 2000, 20_000, 200_000, 2_000_000, 27_000_000].map((value) => ({
-  value,
-  label:
-    value >= 27_000_000
-      ? t('1 с')
-      : value >= 27_000
-        ? t('{n} мс', { n: decimal((value / 27_000).toString()) })
-        : t('{n} мкс', { n: decimal((value / 27).toFixed(1)) }),
-}));
+/** Stable option IDs from the original 27 MHz bench, independent of the active board. */
+export const ANALYZER_WINDOWS = [200, 2000, 20_000, 200_000, 2_000_000, 27_000_000].map(
+  (value) => ({
+    value,
+    label:
+      value >= 27_000_000
+        ? t('1 с')
+        : value >= 27_000
+          ? t('{n} мс', { n: decimal((value / 27_000).toFixed(1)) })
+          : t('{n} мкс', { n: decimal((value / 27).toFixed(1)) }),
+  }),
+);
 
 export const PARTS: readonly PartDef[] = [
   part({
@@ -867,7 +870,7 @@ export const PARTS: readonly PartDef[] = [
         key: 'window',
         label: t('Окно просмотра'),
         type: 'select',
-        options: WINDOW_OPTIONS,
+        options: ANALYZER_WINDOWS,
         default: 2000,
         live: true,
       },

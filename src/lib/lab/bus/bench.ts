@@ -1,6 +1,6 @@
 import type { LabDesign } from '../../../../shared/lab';
 import type { Project } from '../../../../shared/types';
-import { CLOCK_PIN } from '../../board-parts';
+import { boards, pinNumber } from '../../../../shared/boards';
 import type { PartDef } from '../catalog';
 import type { Device, Options } from '../devices';
 import { LabSim } from '../engine';
@@ -12,8 +12,8 @@ import { PadWiring } from './pads';
 export interface BenchPart {
   def: PartDef;
   opts?: Options;
-  /** Part pin id -> FPGA pin number. */
-  wires: Record<string, number>;
+  /** Part pin id -> FPGA pin number or package location. */
+  wires: Record<string, number | string>;
 }
 
 /**
@@ -22,6 +22,7 @@ export interface BenchPart {
  */
 export class BusBench implements BusHost {
   readonly sim: LabSim;
+  readonly clockHz: number;
   readonly devices: Device[] = [];
   private keys = new Map<Device, string>();
   private outputs = new Map<string, number[]>();
@@ -32,7 +33,10 @@ export class BusBench implements BusHost {
     parts: BenchPart[],
   ) {
     const targets = pinTargets(design, project);
-    const clock = targets.get(CLOCK_PIN);
+    const board = project.board === 'saylinx' ? 'tangnano20k' : project.board;
+    this.clockHz = boards[board].clockMHz * 1e6;
+    const clock =
+      project.board === 'saylinx' ? undefined : targets.get(pinNumber(board, boards[board].clock));
     this.sim = new LabSim(design, clock?.direction === 'input' ? clock.net : null);
     for (const target of targets.values())
       if (target.pull && target.direction !== 'output')
@@ -44,7 +48,7 @@ export class BusBench implements BusHost {
       this.keys.set(device, `p${index}`);
       device.pins.forEach((pin, pinIndex) => {
         const fpga = part.wires[pin[0]];
-        const target = fpga === undefined ? undefined : targets.get(fpga);
+        const target = targets.get(typeof fpga === 'string' ? pinNumber(board, fpga) : fpga);
         if (!target) return;
         const key = `p${index}:${pinIndex}`;
         if (pin[2] !== 'out')

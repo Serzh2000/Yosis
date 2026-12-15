@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Project } from '../../../shared/types';
+import { bindLabBoard } from '../../../shared/project-backup';
 import {
   initialLabLayout,
   loadTutorialLayout,
@@ -73,7 +74,10 @@ export function useLabBench(
     try {
       const layout = await current.load();
       if (request.signal.aborted) return;
-      historyRef.current.reset(layout ?? initialLabLayout(latest.current.project));
+      const currentProject = latest.current.project;
+      historyRef.current.reset(
+        layout ? bindLabBoard(layout, currentProject.board) : initialLabLayout(currentProject),
+      );
       report('saved');
     } catch {
       if (!request.signal.aborted) report('error');

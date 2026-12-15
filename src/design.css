@@ -170,12 +170,14 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* Choosing one of several vendor projects found in a folder. */
+/* Choosing a vendor project or a board for a plain HDL folder. */
 :root:root .folder-choice {
   width: min(460px, calc(100vw - 32px));
+  overflow-wrap: anywhere;
 }
 :root:root .folder-choice ul {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   max-height: 55vh;
   margin: 12px 0 0;
@@ -185,5 +187,16 @@
 }
 :root:root .folder-choice .button {
   width: 100%;
+  height: auto;
+  min-height: 40px;
+  padding-block: 8px;
+  text-align: start;
+  white-space: normal;
   justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+:root:root .folder-choice .button code {
+  color: var(--text-soft);
+  font-size: 12px;
 }

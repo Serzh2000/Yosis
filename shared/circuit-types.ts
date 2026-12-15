@@ -205,7 +205,7 @@ export interface BlockDef {
     direction: 'input' | 'output';
     /** Выход инвертируется на плате (активный низкий уровень). */
     activeLow?: boolean;
-    board?: (p: Params, name: string) => BoardAssignment[];
+    board?: (p: Params, name: string, board?: import('./boards').TangBoardId) => BoardAssignment[];
   };
   /** Не создаёт цепей Verilog (подписи, метки). */
   virtual?: boolean;

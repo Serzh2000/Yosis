@@ -27,6 +27,8 @@ export interface PhysicalResult {
   placed?: YosysNetlist;
   report?: unknown;
   bitstreamAvailable: boolean;
+  /** Not present on placements saved by older versions. */
+  bitstreamSha256?: string;
 }
 
 export interface PlacedCell {

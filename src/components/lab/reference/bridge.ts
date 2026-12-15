@@ -35,7 +35,7 @@ export function toProject(layout: LabLayout, name = 'lab'): McuProject {
   return {
     version: 1,
     name,
-    board: 'tangnano20k',
+    board: layout.board ?? 'tangnano20k',
     source: '',
     ...(layout.dock ? { dock: layout.dock } : {}),
     parts: layout.parts.map(circuitPart),
@@ -50,6 +50,7 @@ export function toProject(layout: LabLayout, name = 'lab'): McuProject {
 
 /** What the wires and the breadboards join, as the simulation of the laboratory needs it. */
 export interface Connections {
+  board?: LabLayout['board'];
   /** Every pin of every part that is joined to a contact of the board, and which contact. */
   wires: ResolvedWire[];
   /** Contacts of the board that one net joins together: a short. */
@@ -66,7 +67,7 @@ export function resolveConnections(layout: LabLayout): Connections {
   const parts = layout.parts.map(circuitPart);
   const parent = new Map<string, string>();
   const find = (terminal: string): string => {
-    const node = boardNet(terminal);
+    const node = boardNet(terminal, layout.board);
     let root = node;
     while (parent.has(root) && parent.get(root) !== root) root = parent.get(root)!;
     parent.set(node, root);
@@ -76,7 +77,10 @@ export function resolveConnections(layout: LabLayout): Connections {
     const left = find(a);
     parent.set(left, find(b));
   };
-  for (const wire of layout.wires) join(wire.from, wire.to);
+  // An invalid or obsolete endpoint cannot give access to an internal FPGA signal.
+  const accessible = (id: string) => !id.startsWith('board:') || !!terminalPad(id, layout.board);
+  const connected = layout.wires.filter((wire) => accessible(wire.from) && accessible(wire.to));
+  for (const wire of connected) join(wire.from, wire.to);
   // A part's leads stand in the holes of its breadboard; a hole is one with its strip.
   for (const [lead, hole] of mountLinks({ parts })) join(lead, hole);
   // A docked board has its pins in the holes: each pad is one with the strip it stands in.
@@ -93,7 +97,7 @@ export function resolveConnections(layout: LabLayout): Connections {
   }
   const wiresOf = new Map<string, string[]>();
   const wireNets = new Map<string, readonly string[]>();
-  for (const wire of layout.wires) {
+  for (const wire of connected) {
     const root = find(wire.from);
     const ids = wiresOf.get(root) ?? [];
     ids.push(wire.id);
@@ -109,9 +113,9 @@ export function resolveConnections(layout: LabLayout): Connections {
   );
   for (const [root, nodes] of members) {
     const board = nodes.filter((node) => node.startsWith(`${BOARD_TERMINAL}:`));
-    const signals = board.filter((node) => /^board:\d+$/.test(node)).sort();
+    const signals = board.filter((node) => !terminalPad(node, layout.board)?.rail).sort();
     if (board.length > 1) shorts.push({ nets: wiresOf.get(root) ?? [], terminals: board });
-    const chosen = terminalPad(signals[0] ?? board.sort()[0] ?? '');
+    const chosen = terminalPad(signals[0] ?? board.sort()[0] ?? '', layout.board);
     for (const node of nodes) {
       netWires.set(node, wiresOf.get(root) ?? []);
       terminalNets.set(node, nodes);
@@ -123,7 +127,7 @@ export function resolveConnections(layout: LabLayout): Connections {
       if (chosen) wires.push({ id, part: owner, pin, fpga: chosen.fpga });
     }
   }
-  return { wires, shorts, netWires, nets: members, terminalNets, wireNets };
+  return { board: layout.board, wires, shorts, netWires, nets: members, terminalNets, wireNets };
 }
 
 export { padTerminal };

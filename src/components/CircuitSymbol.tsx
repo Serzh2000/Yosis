@@ -1,4 +1,6 @@
 import type { CircuitNode, SymbolSpec } from '../../shared/schematic';
+import { boards, type BoardId } from '../../shared/boards';
+import { t } from '../lib/i18n';
 import {
   circuitGeometry,
   noteLines,
@@ -199,15 +201,20 @@ function Shape({ spec, geo, style }: { spec: SymbolSpec; geo: NodeGeometry; styl
 
 export function CircuitSymbol({
   node,
+  board,
   hideDetail = false,
   style = 'ansi',
 }: {
   node: CircuitNode;
+  board?: BoardId;
   hideDetail?: boolean;
   style?: SymbolStyle;
 }) {
   const geo = circuitGeometry(node),
-    spec = geo.spec;
+    spec =
+      node.kind === 'clock27' && board && board !== 'saylinx'
+        ? { ...geo.spec, label: t('{mhz} МГц', { mhz: boards[board].clockMHz }) }
+        : geo.spec;
   const cx = geo.width / 2,
     cy = geo.height / 2;
   const gost = style === 'gost';

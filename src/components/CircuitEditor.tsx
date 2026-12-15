@@ -41,6 +41,7 @@ import {
 import type { Project, SourceFile } from '../../shared/types';
 import {
   blocks,
+  boardClockTitle,
   circuitPins,
   circuitProblems,
   compileCircuit,
@@ -74,7 +75,7 @@ import {
   previewStep,
   type PreviewState,
 } from '../../shared/circuit-eval';
-import { circuitExamples } from '../../shared/circuit-examples';
+import { circuitExamplesFor } from '../../shared/circuit-examples';
 import {
   circuitGeometry,
   docBounds,
@@ -130,7 +131,8 @@ function boardNotice(sync: { assigned: string[]; problems: string[] }) {
     .filter(Boolean)
     .join(' ');
 }
-const kindTitle = (node: CircuitNode) => blocks[node.kind].title;
+const kindTitle = (node: CircuitNode, board: Project['board']) =>
+  node.kind === 'clock27' ? boardClockTitle(board) : blocks[node.kind].title;
 // Matches the inspector width, outer inset and gap in circuit-editor.css.
 const inspectorGutter = 270 + 10 + 8;
 const minDrawingWidth = 320;
@@ -161,6 +163,7 @@ const shortcuts: [string, string][] = [
 
 interface NodeViewProps {
   node: CircuitNode;
+  board: Project['board'];
   selected: boolean;
   related: boolean;
   level: 'error' | 'warning' | null;
@@ -191,6 +194,7 @@ const formatValue = (value: bigint | null | undefined, width: number) =>
 
 const NodeView = memo(function NodeView({
   node,
+  board,
   selected,
   related,
   level,
@@ -220,7 +224,7 @@ const NodeView = memo(function NodeView({
         aria-pressed={selected}
         aria-label={t('Элемент {name}: {v2}{v3}', {
           name: node.name,
-          v2: kindTitle(node),
+          v2: kindTitle(node, board),
           v3: level === 'error' ? t(', есть ошибка') : '',
         })}
         onPointerDown={(event) => api.nodePointerDown(event, node)}
@@ -236,7 +240,12 @@ const NodeView = memo(function NodeView({
           height={geo.height + (node.kind === 'note' ? 12 : 40)}
           rx={8}
         />
-        <CircuitSymbol node={node} hideDetail={bank !== undefined} style={symbolStyle} />
+        <CircuitSymbol
+          node={node}
+          board={board}
+          hideDetail={bank !== undefined}
+          style={symbolStyle}
+        />
         {lit && <circle className="led-lit" cx={geo.width - 24} cy={geo.height / 2} r={9} />}
         {bank !== undefined &&
           Array.from({ length: 6 }, (_, bit) => (
@@ -622,7 +631,7 @@ export function CircuitEditor({
     const timer = window.setTimeout(() => setNotice(''), 9000);
     return () => window.clearTimeout(timer);
   }, [notice]);
-  const problems = useMemo(() => circuitProblems(doc), [doc]);
+  const problems = useMemo(() => circuitProblems(doc, project.board), [doc, project.board]);
   const nodesById = useMemo(() => new Map(doc.nodes.map((node) => [node.id, node])), [doc.nodes]);
   const selectedNodes = useMemo(() => new Set(selection.nodes), [selection.nodes]);
   const selectedWires = useMemo(() => new Set(selection.wires), [selection.wires]);
@@ -1155,7 +1164,7 @@ export function CircuitEditor({
   function addFromLibrary(entryId: string) {
     if (busy) return;
     guard(() => {
-      const node = newLibraryNode(doc, entryId);
+      const node = newLibraryNode(doc, entryId, project.board);
       const area = visibleArea(true);
       // Account for the properties panel that will open on the first selection. Otherwise
       // the second click would use a different centre and the input could land behind a gate.
@@ -1176,7 +1185,7 @@ export function CircuitEditor({
     event.currentTarget.focus({ preventScroll: true });
     setMenu(null);
     guard(() => {
-      const node = newLibraryNode(doc, entryId);
+      const node = newLibraryNode(doc, entryId, project.board);
       gesture.current = { ...startGesture(event), type: 'place', node };
     });
   }
@@ -1631,7 +1640,8 @@ export function CircuitEditor({
     if (!needle) return;
     const hits = doc.nodes.filter(
       (node) =>
-        node.name.toLowerCase().includes(needle) || kindTitle(node).toLowerCase().includes(needle),
+        node.name.toLowerCase().includes(needle) ||
+        kindTitle(node, project.board).toLowerCase().includes(needle),
     );
     if (!hits.length) return setMessage(t('Элемент «{find}» не найден.', { find }));
     findIndex.current = (findIndex.current + 1) % hits.length;
@@ -1674,11 +1684,11 @@ export function CircuitEditor({
   const generated = useMemo(() => {
     if (!code) return '';
     try {
-      return compileCircuit(doc, project.top);
+      return compileCircuit(doc, project.top, project.board);
     } catch (cause) {
       return cause instanceof Error ? cause.message : t('Проверьте имя верхнего модуля.');
     }
-  }, [code, doc, project.top]);
+  }, [code, doc, project.top, project.board]);
   const errors = problems.filter((issue) => issue.severity !== 'warning'),
     warnings = problems.filter((issue) => issue.severity === 'warning');
   const renameNode = rename ? nodesById.get(rename.id) : undefined;
@@ -2115,6 +2125,7 @@ export function CircuitEditor({
         >
           {panels.palette && (
             <CircuitPalette
+              board={project.board}
               disabled={busy}
               onAdd={addFromLibrary}
               onGrab={grabFromLibrary}
@@ -2207,6 +2218,7 @@ export function CircuitEditor({
                   return (
                     <NodeView
                       key={node.id}
+                      board={project.board}
                       node={shown}
                       selected={selectedNodes.has(node.id)}
                       related={relatedTags.has(node.id) && !selectedNodes.has(node.id)}
@@ -2242,7 +2254,7 @@ export function CircuitEditor({
                     className="circuit-placement"
                     transform={`translate(${placement.x} ${placement.y})`}
                   >
-                    <CircuitSymbol node={placement} style={symbolStyle} />
+                    <CircuitSymbol node={placement} board={project.board} style={symbolStyle} />
                     {circuitGeometry(placement).pins.map((pin) => (
                       <circle
                         key={pin.name}
@@ -2424,7 +2436,9 @@ export function CircuitEditor({
               aria-label={t('Свойства и проверка схемы')}
             >
               <header className="inspector-heading">
-                <strong>{single ? kindTitle(single) : t('Свойства и проблемы')}</strong>
+                <strong>
+                  {single ? kindTitle(single, project.board) : t('Свойства и проблемы')}
+                </strong>
                 <button
                   type="button"
                   className="icon-button"
@@ -2587,6 +2601,7 @@ export function CircuitEditor({
               )}
               {single ? (
                 <CircuitProperties
+                  board={project.board}
                   key={`${single.id}:${JSON.stringify(single.params)}:${single.name}`}
                   node={single}
                   disabled={busy}
@@ -2689,7 +2704,7 @@ export function CircuitEditor({
               )}
             </p>
             <ul className="example-list">
-              {circuitExamples.map((example) => (
+              {circuitExamplesFor(project.board).map((example) => (
                 <li key={example.id}>
                   <strong>{example.title}</strong>
                   <span>{example.description}</span>
@@ -2699,7 +2714,7 @@ export function CircuitEditor({
                     disabled={busy}
                     onClick={() => {
                       guard(() => {
-                        save(example.build());
+                        save(example.build(project.board));
                         setSelection(noSelection);
                         setPending(null);
                         fitted.current = false;

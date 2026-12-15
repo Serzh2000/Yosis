@@ -1,4 +1,5 @@
-import { BOARD_CLOCK_HZ, type Device } from '../../../lib/lab/devices';
+import { pinLocation, tangIoType } from '../../../../shared/boards';
+import type { Device } from '../../../lib/lab/devices';
 import { partById, partSupplyPins, type PartOptions } from '../../../lib/lab/catalog';
 import {
   binarySensorOn,
@@ -6,7 +7,7 @@ import {
   sensorFields,
   sensorFieldValue,
 } from '../../../lib/lab/sensor-controls';
-import { headerByFpga } from '../../../lib/lab/pads';
+import { headerByFpgaFor } from '../../../lib/lab/pads';
 import { PS2_KEY_IDS } from './shared/ps2-layout';
 import {
   BOARD_BUTTONS,
@@ -21,8 +22,9 @@ import type { DeviceState, GpioState, SimulationFrame } from './shared/mcu';
 import type { CircuitSolution, NetValue } from './shared/sim/circuit';
 import { circuitPart } from './bridge';
 
-/** The supply of the board, in volts. */
+/** Digital nets between components default to 3.3 V. FPGA outputs follow the bank. */
 const SUPPLY = 3.3;
+const BANK_VOLTS = { LVCMOS15: 1.5, LVCMOS18: 1.8, LVCMOS25: 2.5, LVCMOS33: 3.3 };
 const EMPTY: DeviceState = { powered: false };
 
 /** Segments a..g (bits 0…6) of the hexadecimal digits, as a seven-segment display shows them. */
@@ -241,7 +243,7 @@ export interface Live {
   frame: SimulationFrame;
   solution: CircuitSolution;
   boardLeds: number[];
-  /** The keys of the board that are held down, S1 then S2. */
+  /** Board keys in the same order as the profile's button pins. */
   boardKeys: boolean[];
   /** The part's value and values as the scene draws its controls; absent when the part has none. */
   inputs: Map<string, { value?: number; values?: number[] }>;
@@ -419,11 +421,13 @@ export function liveOf(
     if (input) inputs.set(part.uid, input);
   }
   if (runtime) {
+    const headerByFpga = headerByFpgaFor(runtime.board);
     for (const [fpga, target] of runtime.targets) {
       if (!headerByFpga.has(fpga)) continue;
-      if (runtime.terminalLevel(`board:${fpga}`) === null) continue;
+      const location = pinLocation(runtime.board, fpga);
+      if (runtime.terminalLevel(`board:${location}`) === null) continue;
       const level = runtime.sim.values[target.net] ? 1 : 0;
-      pins.push(gpio(String(fpga), level, target.direction === 'input' ? 'INPUT' : 'OUTPUT'));
+      pins.push(gpio(location, level, target.direction === 'input' ? 'INPUT' : 'OUTPUT'));
     }
     for (const part of layout.parts) {
       const device = runtime.devices.get(part.uid);
@@ -453,7 +457,17 @@ export function liveOf(
       if (!runtime.connections.netWires.get(pin)?.length) continue;
       const target = runtime.targets.get(fpga);
       const level = target && runtime.sim.values[target.net] ? 1 : 0;
-      if (!values.has(pin)) values.set(pin, voltage(level * SUPPLY, level));
+      const value = values.get(pin);
+      const supply =
+        target?.direction === 'output' ? BANK_VOLTS[tangIoType(runtime.board, fpga)] : SUPPLY;
+      if (!value) values.set(pin, voltage(level * supply, level));
+      else if (
+        supply !== SUPPLY &&
+        value.level === 1 &&
+        !value.conflict &&
+        value.voltage === SUPPLY
+      )
+        values.set(pin, { ...value, voltage: supply });
     }
     if (runtime.wiringConflict)
       for (const wire of layout.wires)
@@ -464,7 +478,7 @@ export function liveOf(
     : [];
   return {
     frame: {
-      time: runtime ? (runtime.sim.cycle / BOARD_CLOCK_HZ) * 1000 : 0,
+      time: runtime ? (runtime.sim.cycle / runtime.clockHz) * 1000 : 0,
       pins,
       serial: '',
       edges: [],

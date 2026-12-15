@@ -55,8 +55,9 @@ export function partRects(layout: PartLayout): Rect[] {
  * The FPGA board lies with its long edge along x. On a breadboard it stands where its pins go
  * into the holes; the connector sticks out of the end of the board.
  */
-export function boardRect(layout: Pick<LabLayout, 'parts' | 'wires' | 'dock'>): Rect {
-  const board = boardLayout('tangnano20k', dockShift(toProject({ ...layout, wires: [] })));
+export function boardRect(layout: Pick<LabLayout, 'parts' | 'wires' | 'dock' | 'board'>): Rect {
+  const project = toProject({ ...layout, wires: [] });
+  const board = boardLayout(project.board, dockShift(project));
   return {
     x0: board.center.x - board.width / 2 - 8,
     x1: board.center.x + board.width / 2 + GAP,

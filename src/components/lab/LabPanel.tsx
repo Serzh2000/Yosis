@@ -19,10 +19,10 @@ import type { LabDesign } from '../../../shared/lab';
 import type { Project } from '../../../shared/types';
 import { useLabDesign } from '../../hooks/useLabDesign';
 import { mergeConstraints, withActiveConstraints } from '../../lib/physical-config';
-import { applyPinEdit, readCst } from '../../lib/pin-planner';
+import { wireAssignment } from '../../lib/lab/assign';
 import { ButtonHolds } from '../../lib/lab/button-holds';
 import { behaviourKey, decimal, partById, partPins, type PartDef } from '../../lib/lab/catalog';
-import { BOARD_CLOCK_HZ } from '../../lib/lab/devices';
+import { boardKeys } from '../../lib/lab/board-keys';
 import { effectiveSensorOpts, STIMULUS_HALF_PERIOD_MS } from '../../lib/lab/sensor-stimuli';
 import {
   addPart,
@@ -39,14 +39,14 @@ import {
   turnPart,
 } from '../../lib/lab/layout-ops';
 import { defaultBench } from '../../lib/lab/bench';
-import { boardNet, headerByFpga } from '../../lib/lab/pads';
+import { boards, pinLocation } from '../../../shared/boards';
+import { boardNet, headerByFpgaFor } from '../../lib/lab/pads';
 import {
   BOARD_BUTTONS,
   BOARD_UART,
   LabRuntime,
   type LabLayout,
   type LabPart,
-  type LabWire,
 } from '../../lib/lab/runtime';
 import { wireFpga, wirePins } from '../../lib/lab/wire-info';
 import { AssignPopover } from './AssignForm';
@@ -106,7 +106,6 @@ const WIRE_COLOR_NAMES = [
 ];
 /** About 30 redraws a second; the slack keeps every second 60 Hz frame from being skipped by jitter. */
 const REDRAW_INTERVAL_MS = 1000 / 30 - 4;
-const BOARD_KEYS = ['S1', 'S2'] as const;
 const formatRate = (rate: number) =>
   rate >= 1e6
     ? t('{n} млн тактов/с', { n: decimal((rate / 1e6).toFixed(1)) })
@@ -128,6 +127,8 @@ export function LabPanel({
   allowedParts,
   sceneOnly = false,
 }: Props) {
+  const board = project.board === 'saylinx' ? 'tangnano20k' : project.board;
+  const keys = boardKeys.slice(0, boards[board].buttons.length);
   const { design, problem, loading } = useLabDesign(project, active);
   const [execution, setExecution] = useState<{
     design: LabDesign;
@@ -303,8 +304,8 @@ export function LabPanel({
       last = now;
       // The real board is the ceiling: a small design must not run faster than it would.
       owed = Math.min(
-        owed + (speed === 'max' ? BOARD_CLOCK_HZ : Number(speed)) * elapsed,
-        BOARD_CLOCK_HZ / 10,
+        owed + (speed === 'max' ? runtime.clockHz : Number(speed)) * elapsed,
+        runtime.clockHz / 10,
       );
       const cycles = Math.floor(owed);
       owed -= cycles;
@@ -498,8 +499,8 @@ export function LabPanel({
     let label = t('Стол');
     let items: MenuItem[];
     if (target?.type === 'board-key') {
-      label = t(target.id === 'S1' ? 'Кнопка S1' : 'Кнопка S2');
-      items = [holdButtonItem(BOARD_BUTTONS, BOARD_KEYS.indexOf(target.id))];
+      label = t('Кнопка {key}', { key: target.id });
+      items = [holdButtonItem(BOARD_BUTTONS, keys.indexOf(target.id))];
     } else if (target?.type === 'tool') {
       const tool = benchTools.find((item) => item.id === target.id);
       if (!tool) return;
@@ -589,12 +590,12 @@ export function LabPanel({
     ? layout.wires.find((wire) => wire.id === selection.wire)
     : undefined;
   const terminal = runtime?.devices.get(BOARD_UART);
-  const boardTime = runtime ? runtime.sim.cycle / BOARD_CLOCK_HZ : 0;
+  const boardTime = runtime ? runtime.sim.cycle / runtime.clockHz : 0;
   // A design that stands still is not ticked, so it runs as fast as the board itself.
-  const atBoardSpeed = rate >= BOARD_CLOCK_HZ * 0.9;
+  const atBoardSpeed = runtime && rate >= runtime.clockHz * 0.9;
   const pendingText = pending
     ? t('Выбран вывод {pin}. Теперь нажмите второй вывод.', {
-        pin: boardNet(pending)
+        pin: boardNet(pending, board)
           .replace('board:', `${t('платы')} `)
           .replace(/^(\w+):/, '$1, '),
       })
@@ -602,52 +603,20 @@ export function LabPanel({
 
   const selectedFpga = selectedWire ? wireFpga(connections, selectedWire) : undefined;
   // Signals that could go on the pad of the selected wire: right direction, not placed yet.
-  const freeSignals = useMemo(() => {
-    if (!design || !selectedWire) return [];
+  const assignment = useMemo(() => {
+    if (!design || !selectedWire || selectedFpga === undefined) return;
     const joined = wirePins(connections, selectedWire)[0];
     const owner = joined && layout.parts.find((part) => part.uid === joined.part);
     const direction = owner
       ? partPins(partDef(owner), owner.opts).find((pin) => pin[0] === joined.pin)?.[2]
       : undefined;
-    if (!direction) return [];
-    const placed = new Set(
-      readCst(wiredProject)
-        .filter((item) => item.kind === 'IO_LOC')
-        .map((item) => item.signal),
-    );
-    return design.ports
-      .filter((port) =>
-        direction === 'in' ? port.direction !== 'input' : port.direction !== 'output',
-      )
-      .flatMap((port) =>
-        port.bits.map((_, bit) =>
-          port.bits.length === 1 && !port.offset
-            ? port.name
-            : `${port.name}[${port.offset + (port.upto ? port.bits.length - 1 - bit : bit)}]`,
-        ),
-      )
-      .filter((name) => !placed.has(name));
-  }, [design, selectedWire, connections, layout, wiredProject]);
-  function assign(signal: string, wire: LabWire) {
-    const fpga = wireFpga(connections, wire);
-    if (!design || !signal || fpga === undefined) return;
-    const file = wiredProject.files.find((item) => item.name.endsWith('.cst'))?.name;
-    if (!file) {
-      setAssignError(t('В проекте нет файла .cst. Создайте его во вкладке «Выводы».'));
-      return;
-    }
+    if (direction) return wireAssignment(wiredProject, design, selectedFpga, direction);
+  }, [design, selectedWire, selectedFpga, connections, layout, wiredProject]);
+  const freeSignals = assignment?.signals ?? [];
+  function assign(signal: string) {
+    if (!assignment || !signal) return;
     try {
-      const signals = design.ports.flatMap((port) =>
-        port.bits.map((_, bit) => ({
-          name:
-            port.bits.length === 1 && !port.offset
-              ? port.name
-              : `${port.name}[${port.offset + (port.upto ? port.bits.length - 1 - bit : bit)}]`,
-          direction: port.direction,
-        })),
-      );
-      const edited = applyPinEdit(wiredProject, signals, { signal, pin: fpga, file, pull: 'NONE' });
-      onChange(mergeConstraints(project, edited));
+      onChange(mergeConstraints(project, assignment.assign(signal)));
       setAssignError('');
     } catch (cause) {
       setAssignError(cause instanceof Error ? cause.message : String(cause));
@@ -683,7 +652,7 @@ export function LabPanel({
     runtime &&
     runtime.wireState(selectedWire.id) === 'unassigned' &&
     selectedFpga !== undefined &&
-    !headerByFpga.get(selectedFpga)?.rail &&
+    !headerByFpgaFor(board).get(selectedFpga)?.rail &&
     !runtime.targets.has(selectedFpga);
 
   const showNotice = useCallback((text: string) => {
@@ -792,31 +761,33 @@ export function LabPanel({
             </select>
           </label>
         </div>
-        <div className="lab-tools lab-keys" role="group" aria-label={t('Кнопки платы')}>
-          {BOARD_KEYS.map((name, pin) => (
-            <button
-              key={name}
-              type="button"
-              className="button subtle"
-              disabled={!runtime}
-              aria-pressed={!!live.boardKeys[pin]}
-              title={t('ЛКМ нажимает {name}. ПКМ открывает меню удержания.', { name })}
-              onPointerDown={(event) => {
-                if (event.button !== 0) return;
-                event.currentTarget.setPointerCapture(event.pointerId);
-                pressButton(BOARD_BUTTONS, pin, true);
-              }}
-              onPointerUp={() => pressButton(BOARD_BUTTONS, pin, false)}
-              onLostPointerCapture={() => pressButton(BOARD_BUTTONS, pin, false)}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                openMenu({ type: 'board-key', id: name }, event.clientX, event.clientY);
-              }}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
+        {keys.length > 0 && (
+          <div className="lab-tools lab-keys" role="group" aria-label={t('Кнопки платы')}>
+            {keys.map((name, pin) => (
+              <button
+                key={name}
+                type="button"
+                className="button subtle"
+                disabled={!runtime}
+                aria-pressed={!!live.boardKeys[pin]}
+                title={t('ЛКМ нажимает {name}. ПКМ открывает меню удержания.', { name })}
+                onPointerDown={(event) => {
+                  if (event.button !== 0) return;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  pressButton(BOARD_BUTTONS, pin, true);
+                }}
+                onPointerUp={() => pressButton(BOARD_BUTTONS, pin, false)}
+                onLostPointerCapture={() => pressButton(BOARD_BUTTONS, pin, false)}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  openMenu({ type: 'board-key', id: name }, event.clientX, event.clientY);
+                }}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="lab-tools" role="group" aria-label={t('Правка стола')}>
           <button
             type="button"
@@ -875,7 +846,7 @@ export function LabPanel({
                       )
                     : t(
                         'Схема считается на {rate}. Настоящая плата делает {real} млн тактов в секунду: браузер столько не успевает, поэтому время на плате идёт медленнее часов.',
-                        { rate: formatRate(rate), real: Math.round(BOARD_CLOCK_HZ / 1e6) },
+                        { rate: formatRate(rate), real: runtime.clockHz / 1e6 },
                       )
                   : undefined
               }
@@ -884,7 +855,9 @@ export function LabPanel({
                 t('Готовим схему…')
               ) : runtime ? (
                 <>
-                  {!runtime.hasClock && <small>{t('Такта на выводе 4 нет')}</small>}
+                  {!runtime.hasClock && (
+                    <small>{t('Такта на выводе {pin} нет', { pin: boards[board].clock })}</small>
+                  )}
                   <span>
                     {t('Время на плате:')}{' '}
                     <b>
@@ -1038,19 +1011,19 @@ export function LabPanel({
           }}
           cancel={() => setPending('')}
           notice={showNotice}
-          boardKey={(id, down) => pressButton(BOARD_BUTTONS, BOARD_KEYS.indexOf(id), down)}
+          boardKey={(id, down) => pressButton(BOARD_BUTTONS, keys.indexOf(id), down)}
           drop={onDrop}
         >
           {showPopover && (
             <AssignPopover
-              fpga={selectedFpga}
+              fpga={pinLocation(board, selectedFpga)}
               signals={freeSignals}
               label={t('Сигнал для контакта')}
               empty={t(
                 'В схеме нет подходящих свободных сигналов. Добавьте порт в верхний модуль.',
               )}
               error={assignError}
-              onAssign={(signal) => assign(signal, selectedWire)}
+              onAssign={assign}
               onClose={() => setPopover('')}
             />
           )}
@@ -1090,6 +1063,7 @@ export function LabPanel({
         ) : null}
         {(sceneOnly && !selectedId) || !sideOpen ? null : (
           <SidePanel
+            boardLeds={live.boardLeds}
             layout={layout}
             connections={connections}
             selection={selection}
@@ -1123,6 +1097,7 @@ export function LabPanel({
       )}
       {propertiesPart && (
         <PartProperties
+          board={board}
           part={propertiesPart}
           def={partDef(propertiesPart)}
           wires={propertiesWires}
@@ -1152,7 +1127,7 @@ export function LabPanel({
               type="button"
               className="button stop"
               onClick={() => {
-                history.commit(defaultBench());
+                history.commit(defaultBench(board));
                 setSelectedId('');
                 setConfirmClear(false);
                 changeTools([]);

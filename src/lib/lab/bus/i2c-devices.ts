@@ -1,5 +1,4 @@
-import { BOARD_CLOCK_HZ } from '../devices';
-import { ms, option } from './base';
+import { option } from './base';
 import { I2cDevice } from './i2c';
 
 /**
@@ -119,7 +118,7 @@ export class Eeprom24c02 extends I2cDevice {
     }
     this.pending = [];
     this.rev++;
-    this.busyUntil = cycle + ms(5);
+    this.busyUntil = cycle + this.ms(5);
   }
   read() {
     const value = this.data[this.pointer];
@@ -168,6 +167,7 @@ export class Ds1307 extends I2cDevice {
   private snapshot: number[] = [];
   /** Time of day in simulated milliseconds since the epoch at cycle `since`. */
   private base = Date.UTC(2000, 0, 1, 0, 0, 0);
+  private partialMs = 0;
   private since = 0;
   private halted = true;
   private twelveHour = false;
@@ -194,14 +194,20 @@ export class Ds1307 extends I2cDevice {
     if (warp === this.warp) return;
     const time = this.clock(cycle);
     this.weekday = this.weekdayAt(cycle);
+    this.partialMs = this.elapsedMs(cycle) % 1;
     this.base = time;
     this.since = cycle;
     this.warp = warp;
   }
-  /** Simulated time at a board cycle, in milliseconds. */
+  private elapsedMs(cycle: number): number {
+    return (
+      this.partialMs +
+      (this.halted ? 0 : ((cycle - this.since) * this.warp) / (this.clockHz / 1000))
+    );
+  }
+  /** Keep sub-millisecond time separate. Adding one tick to a Unix timestamp loses precision. */
   private clock(cycle: number): number {
-    if (this.halted) return this.base;
-    return this.base + ((cycle - this.since) / BOARD_CLOCK_HZ) * 1000 * this.warp;
+    return this.base + Math.floor(this.elapsedMs(cycle));
   }
   private fields(cycle: number) {
     this.updateWarp(cycle);
@@ -270,6 +276,7 @@ export class Ds1307 extends I2cDevice {
     else if (register === 5) f.month = Math.max(1, Math.min(12, unbcd(byte)));
     else f.year = unbcd(byte);
     const phase = register === 0 ? 0 : this.clock(cycle) % 1000;
+    this.partialMs = register === 0 ? 0 : this.elapsedMs(cycle) % 1;
     this.base = Date.UTC(2000 + f.year, f.month - 1, f.date, f.hour, f.minute, f.second) + phase;
     this.since = cycle;
   }

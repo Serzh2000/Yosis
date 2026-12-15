@@ -1,8 +1,10 @@
 import { fork, type ChildProcess } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { access, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Project, YosysNetlist } from '../shared/types';
+import { boards, type TangBoardId } from '../shared/boards';
 import type { PhysicalConfig, PhysicalResult, PhysicalToolStatus } from '../shared/physical';
 import type { FlattenRequest, FlattenWorkerMessage } from '../shared/worker-protocol';
 import { BuildManager } from './builds';
@@ -12,7 +14,7 @@ import { JobManager, type JobRecord } from './job-manager';
 import { captureTool, stopProcess } from './process-limits';
 import { RequestError, projectHash } from './validation';
 import { fixCarryHeads } from './carry-head';
-import { dropUnconstrainedPads, reservedPinsUsed, usesConfigurationPins } from './unconstrained';
+import { dropUnconstrainedPads, reservedPinsUsed, configurationFlags } from './unconstrained';
 import { pllClockConstraints, prepareSdc } from './sdc';
 import { workspace } from './paths';
 
@@ -24,7 +26,7 @@ const ARTIFACTS: Record<string, string> = {
   'logs.txt': 'text/plain; charset=utf-8',
 };
 interface PhysicalJob extends JobRecord<PhysicalResult> {
-  project: Project;
+  project: Project & { board: TangBoardId };
   technology: YosysNetlist;
   rtl?: YosysNetlist;
   /** Отмена ожиданий, которые не привязаны к дочернему процессу (проверка nextpnr). */
@@ -61,6 +63,23 @@ export function timingFailures(log: string): string[] {
   return Array.from(clocks.values())
     .filter(({ failed }) => failed)
     .map(({ line }) => line);
+}
+
+/** The first command after the Apicula .fs preamble (0x06) identifies the chip. */
+export function checkBitstreamTarget(content: Buffer, board: TangBoardId): string {
+  const target = boards[board];
+  const command = content
+    .subarray(0, 4096)
+    .toString('latin1')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('//'))[3];
+  const id = /^000001100{24}([01]{32})$/.exec(command ?? '')?.[1];
+  if (!id || Number.parseInt(id, 2) !== Number.parseInt(target.deviceId, 16))
+    throw new Error(
+      `Идентификатор кристалла в .fs не соответствует плате ${target.name}. Проверьте выбор платы и сборку.`,
+    );
+  return createHash('sha256').update(content).digest('hex');
 }
 
 export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
@@ -159,10 +178,15 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
       const config = validatePhysicalConfig(value, project);
       const taken = reservedPinsUsed(
         project.files.find((file) => file.name === config.cstFile)?.content ?? '',
+        project.board,
       )[0];
+      if (taken && !taken.role)
+        throw new RequestError(
+          `Порту ${taken.port} назначен вывод ${taken.pin} вне корпуса ${boards[project.board].package}. Выберите другой вывод во вкладке «Выводы».`,
+        );
       if (taken)
         throw new RequestError(
-          `Порту ${taken.port} назначен вывод ${taken.pin} (${taken.role}): он занят конфигурацией платы, и сигнал на нём не появится. Выберите другой вывод во вкладке «Выводы».`,
+          `Порту ${taken.port} назначен вывод ${taken.pin} (${taken.role}): этот контакт недоступен для сигналов проекта. Выберите другой вывод во вкладке «Выводы».`,
         );
       if (typeof buildId !== 'string' || !JOB_ID.test(buildId))
         throw new RequestError('Сначала синтезируйте проект.');
@@ -194,7 +218,7 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
       return await this.enqueue(
         {
           result,
-          project: structuredClone(project),
+          project: structuredClone({ ...project, board: project.board }),
           technology: build.technology,
           rtl: build.rtl,
           directory,
@@ -250,7 +274,7 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
     'Сохранённое размещение неполно. Запустите размещение заново.';
   protected requiredArtifacts(result: PhysicalResult) {
     return result.bitstreamAvailable
-      ? [{ name: 'placement.json' }, { name: 'design.fs' }]
+      ? [{ name: 'placement.json' }, { name: 'design.fs', sha256: result.bitstreamSha256 }]
       : [{ name: 'placement.json' }];
   }
   protected override incomplete(result: PhysicalResult) {
@@ -340,13 +364,15 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
       if (this.isFinishing(job)) return;
       const whole = await this.flatten(job);
       if (this.isFinishing(job)) return;
+      const board = job.project.board;
+      const target = boards[board];
       const cst =
         job.project.files.find((file) => file.name === job.result.config.cstFile)?.content ?? '';
       const {
         json: flat,
         dropped,
         cst: placedCst,
-      } = dropUnconstrainedPads(whole, cst, job.project.top);
+      } = dropUnconstrainedPads(whole, cst, job.project.top, board);
       if (dropped.length)
         this.appendLog(
           job,
@@ -379,15 +405,21 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
       if (sdc) await writeFile(path.join(job.directory, 'placement.sdc'), sdcText, 'utf8');
       if (this.isFinishing(job)) return;
       job.result.stage = 'Размещение и трассировка';
+      this.appendLog(job, `\n${target.name} · ${target.device} · ${target.family}\n`);
       await this.save(job);
       if (this.isFinishing(job)) return;
+      const packFlags = configurationFlags(placedCst, board);
       await this.command(job, this.nextpnr, [
         '--device',
-        'GW2AR-LV18QN88C8/I7',
+        target.device,
         '--vopt',
-        'family=GW2A-18C',
+        `family=${target.family}`,
         '--vopt',
         'cst=placement.cst',
+        // GW5A emits a PINCFG cell. Its SSPI selection must match the packer.
+        ...(target.family.startsWith('GW5') && packFlags.includes('--sspi_as_gpio')
+          ? ['--vopt', 'sspi_as_gpio']
+          : []),
         '--json',
         'flat.json',
         '--write',
@@ -434,16 +466,18 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
         if (this.isFinishing(job)) return;
         await this.command(job, this.packer, [
           '-d',
-          'GW2A-18C',
+          target.family,
           '-o',
           'design.fs',
-          // Pins 52-57 double as the configuration interface (SSPI/flash). They only work as
-          // ordinary I/O when the bitstream sets the fuse that gives them up.
-          ...(usesConfigurationPins(placedCst) ? ['--sspi_as_gpio'] : []),
+          // Only release SSPI pins that are actually used on this package.
+          ...packFlags,
           'placement.json',
         ]);
         if (this.isFinishing(job)) return;
-        await access(path.join(job.directory, 'design.fs'));
+        job.result.bitstreamSha256 = checkBitstreamTarget(
+          await readFile(path.join(job.directory, 'design.fs')),
+          board,
+        );
         job.result.bitstreamAvailable = true;
       }
       await this.finish(
@@ -489,6 +523,7 @@ export class PhysicalManager extends JobManager<PhysicalResult, PhysicalJob> {
         else reject(new Error(error ?? 'Не удалось подготовить нетлист.'));
       });
       child.send({
+        board: job.project.board,
         technology: job.technology,
         rtl: job.rtl,
         top: job.project.top,

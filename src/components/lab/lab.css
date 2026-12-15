@@ -83,7 +83,7 @@
   font-size: 13px;
   color: var(--text-soft);
 }
-/* The two keys of the board itself: small and square, like the real ones. */
+/* The onboard keys are small and square, like the real ones. */
 .lab-keys {
   gap: 6px;
 }
@@ -93,8 +93,11 @@
   justify-content: center;
   font-variant-numeric: tabular-nums;
 }
+.lab-toolbar > .lab-keys:has(:nth-child(3)) .button {
+  min-width: 34px;
+}
 /* A key that is held looks like the other things that run: the gold pad. */
-.lab-toolbar .lab-keys .button[aria-pressed='true'] {
+.lab-workspace .lab-toolbar .lab-keys .button.subtle[aria-pressed='true']:enabled {
   background: var(--pad);
   border-color: transparent;
   color: var(--pad-text);
@@ -1468,6 +1471,63 @@ button.lab-group:hover {
   display: grid;
   align-content: start;
   gap: 8px;
+}
+.lab-board-status {
+  padding: 12px;
+}
+.lab-board-status h3 {
+  margin-bottom: 0;
+  font-size: 14px;
+}
+.lab-board-status p {
+  font-size: 12px;
+}
+.lab-board-leds {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.lab-board-leds:has(> :nth-child(7)) {
+  display: grid;
+  /* PMOD0 has two groups of four, with LED0 and LED1 in the first column. */
+  grid-auto-flow: column;
+  grid-template-rows: repeat(2, auto);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  row-gap: 10px;
+}
+.lab-board-leds span {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  font: 11px var(--font-mono);
+  color: var(--text-soft);
+}
+.lab-board-leds span::before,
+.lab-board-leds i {
+  grid-area: 1 / 1;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.lab-board-leds span::before {
+  content: '';
+  background: var(--border);
+}
+.lab-board-leds i {
+  color: #ff5342;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+.lab-board-leds i[data-channel='orange'] {
+  color: #ff8934;
+}
+.lab-board-leds i[data-channel='G'] {
+  color: #32cd76;
+}
+.lab-board-leds i[data-channel='B'] {
+  color: #508fff;
 }
 .lab-side-disclosure {
   padding: 0 12px;

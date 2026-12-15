@@ -12,8 +12,15 @@ import {
 } from 'lucide-react';
 import type { Connections } from './reference/bridge';
 import { pinLink, wireFpga, wirePins } from '../../lib/lab/wire-info';
-import { headerByFpga } from '../../lib/lab/pads';
-import { partPins, sanitize, type PartDef, type PartOptions } from '../../lib/lab/catalog';
+import { boards, isRgb, ledConnector, pinLocation } from '../../../shared/boards';
+import { headerByFpgaFor, headerFor, terminalPad } from '../../lib/lab/pads';
+import {
+  partPins,
+  preferredSupply,
+  sanitize,
+  type PartDef,
+  type PartOptions,
+} from '../../lib/lab/catalog';
 import type { Device } from '../../lib/lab/devices';
 import type { LabLayout, LabPart, LabRuntime, LabWire } from '../../lib/lab/runtime';
 import { AssignForm } from './AssignForm';
@@ -25,6 +32,7 @@ import { t } from '../../lib/i18n';
 
 interface Props {
   layout: LabLayout;
+  boardLeds: readonly number[];
   connections: Connections;
   selection: Selection;
   runtime: LabRuntime | null;
@@ -64,8 +72,10 @@ function terminalText(terminal: string, layout: LabLayout, partDef: (part: LabPa
   const at = terminal.indexOf(':');
   const owner = terminal.slice(0, at);
   const name = terminal.slice(at + 1);
-  if (owner === 'board')
-    return /^\d+$/.test(name) ? t('плата, контакт {name}', { name }) : t('плата, {name}', { name });
+  if (owner === 'board') {
+    const rail = terminalPad(terminal, layout.board)?.rail;
+    return rail ? t('плата, {name}', { name: rail }) : t('плата, контакт {name}', { name });
+  }
   const part = layout.parts.find((item) => item.uid === owner);
   if (!part) return terminal;
   const def = partDef(part);
@@ -77,6 +87,7 @@ function terminalText(terminal: string, layout: LabLayout, partDef: (part: LabPa
 /** What is selected on the bench: the wire or part, its pins, and what to do with it. */
 export function SidePanel({
   layout,
+  boardLeds,
   connections,
   selection,
   runtime,
@@ -96,6 +107,11 @@ export function SidePanel({
   onClear,
   partDef,
 }: Props) {
+  const board = layout.board ?? 'tangnano20k';
+  const connector = ledConnector(board);
+  const profile = boards[board];
+  const headerByFpga = headerByFpgaFor(board);
+  const has5V = headerFor(board).some((pad) => pad.rail === '5V');
   const wire = selection.wire ? layout.wires.find((item) => item.id === selection.wire) : undefined;
   const parts = layout.parts.filter((part) => selection.parts.includes(part.uid));
   const part = parts.length === 1 ? parts[0] : undefined;
@@ -107,6 +123,7 @@ export function SidePanel({
           (() => {
             const state = runtime?.wireState(wire.id) ?? 'ok';
             const fpga = wireFpga(connections, wire);
+            const location = fpga === undefined ? '' : pinLocation(board, fpga);
             const target = fpga === undefined ? undefined : runtime?.targets.get(fpga);
             const joined = wirePins(connections, wire)[0];
             const owner = joined && layout.parts.find((item) => item.uid === joined.part);
@@ -205,7 +222,7 @@ export function SidePanel({
                 {joined && !rail && state === 'direction' && (
                   <p className="lab-warn">
                     {t('На контакте {fpga} — {kind} схемы', {
-                      fpga: fpga ?? '',
+                      fpga: location,
                       kind: target?.direction === 'output' ? t('выход') : t('вход'),
                     })}{' '}
                     <code>{target?.signal}</code>
@@ -218,7 +235,7 @@ export function SidePanel({
                   <>
                     <p className="lab-warn">
                       {t('Контакт {fpga} не назначен ни одному сигналу схемы.', {
-                        fpga: fpga ?? '',
+                        fpga: location,
                       })}
                     </p>
                     <AssignForm
@@ -247,6 +264,13 @@ export function SidePanel({
           <>
             <h3>{part.label || def.title}</h3>
             <p>{def.note}</p>
+            {!has5V && preferredSupply(part.def) === '5V' && (
+              <p className="lab-warn">
+                {t(
+                  'Для этой детали нужно питание 5 В. В лаборатории на разъёмах выбранной платы доступны только 3,3 В.',
+                )}
+              </p>
+            )}
             <SensorControls
               key={part.uid}
               part={part}
@@ -308,7 +332,7 @@ export function SidePanel({
                           : wired
                             ? rail
                               ? t('питание {rail}', { rail })
-                              : `${t('контакт {fpga}', { fpga: wired.fpga })}${signal ? ` · ${signal}` : ''}`
+                              : `${t('контакт {fpga}', { fpga: pinLocation(board, wired.fpga) })}${signal ? ` · ${signal}` : ''}`
                             : t('не подключён')}
                     </em>
                   </li>
@@ -352,6 +376,44 @@ export function SidePanel({
         )}
       </section>
       <div className="lab-side-tools">
+        <section className="lab-card lab-board-status" aria-label={profile.name}>
+          <h3>{profile.name}</h3>
+          <p>{t('{mhz} МГц · вывод {pin}', { mhz: profile.clockMHz, pin: profile.clock })}</p>
+          {connector && <p>{t('Светодиоды на модуле {connector}', { connector })}</p>}
+          {profile.leds.length > 0 && (
+            <div className="lab-board-leds" role="group" aria-label={t('Светодиоды платы')}>
+              {profile.leds.map((pin, index) => {
+                const color = isRgb(board) ? 'RGB'[index] : undefined;
+                const name = board === 'tangprimer25k' ? 'READY' : (color ?? `LED${index}`);
+                const label = t('{name} · вывод {pin}', { name, pin });
+                const brightness = boardLeds[index] ?? 0;
+                return (
+                  <span
+                    key={pin}
+                    title={label}
+                    role="meter"
+                    aria-label={label}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(100 * brightness)}
+                  >
+                    <i
+                      data-channel={
+                        board === 'tangprimer25k'
+                          ? 'G'
+                          : board === 'tangprimer20k'
+                            ? 'orange'
+                            : color
+                      }
+                      style={{ opacity: Math.sqrt(brightness) }}
+                    />
+                    {name}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+        </section>
         {!wire && !parts.length && (
           <details className="lab-card lab-side-disclosure">
             <summary>
@@ -372,9 +434,13 @@ export function SidePanel({
                 <li>
                   <Zap size={16} aria-hidden="true" />
                   <span>
-                    {t(
-                      'У каждой детали есть плюс и минус: соедините VCC с 3V3 (или 5V), а GND — с GND платы проводами. Без питания деталь не работает.',
-                    )}
+                    {has5V
+                      ? t(
+                          'У каждой детали есть плюс и минус: соедините VCC с 3V3 (или 5V), а GND — с GND платы проводами. Без питания деталь не работает.',
+                        )
+                      : t(
+                          'Соедините VCC с 3V3, а GND с землёй платы. Детали с питанием 5 В на этом стенде не работают.',
+                        )}
                   </span>
                 </li>
                 <li>
@@ -402,23 +468,30 @@ export function SidePanel({
             </div>
           </details>
         )}
-        <details className="lab-card lab-side-disclosure lab-board-uart">
-          <summary>
-            <Usb size={16} aria-hidden="true" />
-            <span>{t('USB-терминал платы')}</span>
-            <ChevronRight className="lab-disclosure-chevron" size={14} aria-hidden="true" />
-          </summary>
-          <p>{t('Выводы 69 (TX схемы) и 70 (RX схемы), как у настоящего USB-разъёма.')}</p>
-          {terminal && (
-            <PartBody
-              device={terminal}
-              version={terminal.viewVersion}
-              title={t('USB-терминал платы')}
-              muted
-              act={actTerminal}
-            />
-          )}
-        </details>
+        {profile.uart && (
+          <details className="lab-card lab-side-disclosure lab-board-uart">
+            <summary>
+              <Usb size={16} aria-hidden="true" />
+              <span>{t('USB-терминал платы')}</span>
+              <ChevronRight className="lab-disclosure-chevron" size={14} aria-hidden="true" />
+            </summary>
+            <p>
+              {t(
+                'Выводы {tx} (TX схемы) и {rx} (RX схемы), как у настоящего USB-разъёма.',
+                profile.uart,
+              )}
+            </p>
+            {terminal && (
+              <PartBody
+                device={terminal}
+                version={terminal.viewVersion}
+                title={t('USB-терминал платы')}
+                muted
+                act={actTerminal}
+              />
+            )}
+          </details>
+        )}
         {!!layout.parts.length && (
           <button type="button" className="button subtle lab-clear-bench" onClick={onClear}>
             <Trash2 size={15} aria-hidden="true" /> {t('Убрать всё со стола')}

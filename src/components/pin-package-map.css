@@ -29,17 +29,32 @@
   cursor: pointer;
 }
 
+.pin-package .bank-0 {
+  --bank-color: #c9aea5;
+}
+.pin-package .bank-1 {
+  --bank-color: #99bfc3;
+}
 .pin-package .bank-2 {
   --bank-color: #b2b8cf;
 }
 .pin-package .bank-3 {
   --bank-color: #c5b79f;
 }
-.pin-package :is(.bank-4, .bank-5) {
+.pin-package .bank-4 {
   --bank-color: #b3bea0;
 }
-.pin-package :is(.bank-6, .bank-7) {
+.pin-package .bank-5 {
+  --bank-color: #8cc5a8;
+}
+.pin-package .bank-6 {
   --bank-color: #c4b3c2;
+}
+.pin-package .bank-7 {
+  --bank-color: #9ebfda;
+}
+.pin-package .bank-10 {
+  --bank-color: #d9a4ad;
 }
 
 .pin-package .package-pin.unavailable {
@@ -136,4 +151,26 @@
 
 .pin-package .package-pin.draft .pin-pad-dot {
   fill: var(--accent-strong);
+}
+
+.pin-package .pin-grid-axis {
+  fill: var(--text-soft);
+  font: 600 16px var(--font-mono);
+}
+
+.pin-package .bga-pad .pin-pad-number {
+  font-weight: 650;
+}
+
+.pin-package .bga-pad .pin-pad-note {
+  font: 650 10px var(--font-mono);
+}
+
+.pin-package .package-pin.bga-pad:not(.unavailable, .draft, .unmatched) text {
+  fill: #151a21;
+}
+
+.pin-package .package-pin.bga-pad:is(.assigned, .chosen):not(.unavailable, .draft, .unmatched) text,
+.pin-package .package-pin.bga-pad.chosen.unmatched:not(.draft, .unavailable) text {
+  fill: var(--accent-text);
 }

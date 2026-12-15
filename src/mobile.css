@@ -349,7 +349,7 @@
       box-shadow: 0 6px 20px #00000050;
     }
     /* One row that fits: run controls as icons, undo/redo, "…" for speed, fit and clock;
-       the board buttons S1/S2 float over the bench next to the part buttons. */
+       the board buttons float over the bench next to the part buttons. */
     .lab-toolbar {
       flex-wrap: nowrap;
       gap: 6px;
@@ -380,6 +380,21 @@
       border-radius: 999px;
       box-shadow: 0 4px 16px #00000050;
       font-weight: 700;
+    }
+    /* Five onboard keys would cover the library and details buttons on a phone. */
+    @media (max-width: 500px) {
+      .lab-toolbar:has(> .lab-keys > :nth-child(3)) {
+        flex-wrap: wrap;
+      }
+      .lab-toolbar > .lab-keys:has(> :nth-child(3)) {
+        position: static;
+        order: 1;
+        width: 100%;
+        justify-content: center;
+      }
+      .lab-toolbar > .lab-keys:has(> :nth-child(3)) .button {
+        min-width: var(--tap);
+      }
     }
     .lab-toolbar .lab-speed,
     .lab-toolbar .lab-fit,

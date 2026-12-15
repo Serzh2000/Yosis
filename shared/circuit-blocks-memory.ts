@@ -1,4 +1,5 @@
 import type { BlockDef, EvalContext, Params, State } from './circuit-types';
+import { boards, pinNumber, tangBoardIds } from './boards';
 import {
   big,
   clockPin,
@@ -495,15 +496,13 @@ const clockHzSpec = {
   min: 1,
   max: 200_000_000,
   unit: t('Гц'),
-  hint: t(
-    'На плате Tang Nano 20K такт равен 27 000 000 Гц. Меняйте только для учебных экспериментов.',
-  ),
+  hint: t('По умолчанию используется частота платы. Для внешнего такта укажите частоту источника.'),
 } as const;
 const divider: BlockDef = {
   kind: 'divider',
   title: t('Делитель частоты'),
   help: t(
-    'Превращает быстрый такт 27 МГц в медленный сигнал, заметный глазу: либо короткий импульс «раз в период» (разрешение для счётчиков), либо ровный меандр.',
+    'Делит частоту входного такта. Выберите короткий импульс раз в период для разрешения счёта или меандр для мигания светодиода.',
   ),
   defaults: { mode: 'square', hz: 1, clockHz: 27_000_000 },
   params: [
@@ -734,12 +733,11 @@ const debounce: BlockDef = {
   },
 };
 
-const buttonPins: Record<string, number> = { s1: 88, s2: 87 };
 const button: BlockDef = {
   kind: 'button',
   title: t('Кнопка платы'),
   help: t(
-    'Кнопка S1 или S2 на Tang Nano 20K. Пока кнопка нажата, на выходе 1; когда отпущена — 0.',
+    'При нажатии на кнопку платы выход становится равен 1. Полярность учитывается автоматически.',
   ),
   defaults: { which: 's1' },
   params: [
@@ -750,6 +748,9 @@ const button: BlockDef = {
       options: [
         ['s1', 'S1'],
         ['s2', 'S2'],
+        ['s3', 'S3'],
+        ['s4', 'S4'],
+        ['s5', 'S5'],
       ],
     },
   ],
@@ -762,40 +763,51 @@ const button: BlockDef = {
   outputs: (c) => ({ Y: c.state.v ?? 0n }),
   port: {
     direction: 'input',
-    board: (p, name) => [{ signal: name, pin: buttonPins[p.which as string], direction: 'input' }],
+    board: (p, name, board = 'tangnano20k') => {
+      const pin = boards[board].buttons[Number(String(p.which).slice(1)) - 1];
+      return pin ? [{ signal: name, pin: pinNumber(board, pin), direction: 'input' }] : [];
+    },
   },
 };
 const clock27: BlockDef = {
   kind: 'clock27',
-  title: t('Такт 27 МГц'),
-  help: t(
-    'Главный такт платы: 27 миллионов импульсов в секунду. От него работают все триггеры и счётчики.',
-  ),
+  title: t('Такт платы'),
+  help: t('Главный такт платы для триггеров и счётчиков.'),
   defaults: {},
   params: [],
-  pins: () => [output('Y', 1, { hint: t('Такт 27 МГц') })],
+  pins: () => [output('Y', 1, { hint: t('Такт платы') })],
   symbol: () => ({ shape: 'board-in', label: t('27 МГц'), detail: t('такт') }),
-  describe: () => t('Такт платы 27 МГц'),
+  describe: () => t('Такт платы'),
   emit: () => [],
   init: () => ({ v: 0n }),
   outputs: (c) => ({ Y: c.state.v ?? 0n }),
   port: {
     direction: 'input',
-    board: (_, name) => [{ signal: name, pin: 4, direction: 'input' }],
+    board: (_, name, board = 'tangnano20k') => [
+      { signal: name, pin: pinNumber(board, boards[board].clock), direction: 'input' },
+    ],
   },
 };
 const led: BlockDef = {
   kind: 'led',
   title: t('Светодиод платы'),
-  help: t(
-    'Один из шести светодиодов платы. Светится, когда на входе 1. Особенность платы (светодиод включается нулём) учтена автоматически.',
-  ),
+  help: t('Светодиод платы светится, когда на входе 1. Для RGB каждый цвет занимает один канал.'),
   defaults: { index: 0 },
-  params: [{ key: 'index', label: t('Номер светодиода (LED0…LED5)'), type: 'int', min: 0, max: 5 }],
+  // Keep every valid project readable when copying to a smaller board.
+  // The properties panel and assignment validation apply the actual channel count.
+  params: [
+    {
+      key: 'index',
+      label: t('Канал светодиода'),
+      type: 'int',
+      min: 0,
+      max: Math.max(...tangBoardIds.map((id) => boards[id].leds.length)) - 1,
+    },
+  ],
   pins: () => [input('A', 1, { hint: t('1 — светится') })],
   symbol: (p) => ({ shape: 'board-out', label: `LED${p.index}`, detail: t('светодиод') }),
   describe: (p) =>
-    tn(t('Светодиод LED{index}: светится при 1 (инверсия для платы добавлена)'), {
+    tn(t('Светодиод LED{index} светится при 1. Полярность платы учитывается автоматически.'), {
       index: p.index,
     }),
   emit: () => [],
@@ -803,31 +815,37 @@ const led: BlockDef = {
   port: {
     direction: 'output',
     activeLow: true,
-    board: (p, name) => [{ signal: name, pin: 15 + num(p, 'index'), direction: 'output' }],
+    board: (p, name, board = 'tangnano20k') => {
+      const pin = boards[board].leds[num(p, 'index')];
+      return pin ? [{ signal: name, pin: pinNumber(board, pin), direction: 'output' }] : [];
+    },
   },
 };
 const ledbank: BlockDef = {
   kind: 'ledbank',
   title: t('Шесть светодиодов'),
   help: t(
-    'Все шесть светодиодов платы как одна 6-битная шина: бит 0 — LED0, бит 5 — LED5. Светится бит, равный 1.',
+    'Шина управляет светодиодами LED0…LED5. Единица в бите включает соответствующий светодиод.',
   ),
   defaults: {},
   params: [],
   pins: () => [input('A', 6, { hint: t('Бит = 1 — светится') })],
   symbol: () => ({ shape: 'board-out', label: 'LED[5..0]', detail: t('6 светодиодов') }),
-  describe: () => t('Шесть светодиодов платы: бит = 1 — светится (инверсия добавлена)'),
+  describe: () =>
+    t('Бит 0 управляет LED0, бит 5 управляет LED5. Полярность учитывается автоматически.'),
   emit: () => [],
   outputs: () => ({}),
   port: {
     direction: 'output',
     activeLow: true,
-    board: (_, name) =>
-      Array.from({ length: 6 }, (_, i) => ({
-        signal: `${name}[${i}]`,
-        pin: 15 + i,
-        direction: 'output' as const,
-      })),
+    board: (_, name, board = 'tangnano20k') =>
+      boards[board].leds.length < 6
+        ? []
+        : boards[board].leds.slice(0, 6).map((pin, i) => ({
+            signal: `${name}[${i}]`,
+            pin: pinNumber(board, pin),
+            direction: 'output' as const,
+          })),
   },
 };
 

@@ -17,7 +17,7 @@ export function validateProject(value: unknown): Project {
   if (typeof project.top !== 'string' || !validIdentifier(project.top))
     throw new RequestError('Укажите корректное имя верхнего модуля Verilog.');
   if (!isBoardId(project.board))
-    throw new RequestError('Выберите поддерживаемую плату: Tang Nano 20K или Saylinx Cyclone IV.');
+    throw new RequestError('Выберите поддерживаемую плату Tang Nano или Saylinx Cyclone IV.');
   if (!Array.isArray(project.files) || project.files.length < 1 || project.files.length > MAX_FILES)
     throw new RequestError(`Проект должен содержать от 1 до ${MAX_FILES} файлов.`);
   const names = new Set<string>();

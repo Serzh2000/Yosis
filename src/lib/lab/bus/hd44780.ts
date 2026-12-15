@@ -31,6 +31,7 @@ export class Hd44780 {
   constructor(
     readonly columns: number,
     readonly rows: number,
+    private readonly clockHz?: number,
   ) {}
 
   /** A transfer on D7..D4 only (4-bit mode, or the 8-bit start-up with D3..D0 low). */
@@ -61,7 +62,7 @@ export class Hd44780 {
     this.stepAddress();
     this.prefetch();
     this.rev++;
-    this.busyUntil = cycle + us(37);
+    this.busyUntil = cycle + us(37, this.clockHz);
   }
 
   private prefetch() {
@@ -87,12 +88,12 @@ export class Hd44780 {
     if (rs) {
       this.dataRegister = value;
       this.write(value);
-      this.busyUntil = cycle + us(37);
+      this.busyUntil = cycle + us(37, this.clockHz);
       return;
     }
     this.command(value);
     const slow = value === 0x01 || (value & 0xfe) === 0x02;
-    this.busyUntil = cycle + (slow ? ms(1.52) : us(37));
+    this.busyUntil = cycle + (slow ? ms(1.52, this.clockHz) : us(37, this.clockHz));
   }
 
   private command(value: number) {

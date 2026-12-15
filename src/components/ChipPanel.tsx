@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Upload, Download, Play, Square, Layers, Map, ChevronRight } from 'lucide-react';
 import type { Project, YosysNetlist } from '../../shared/types';
+import { boards } from '../../shared/boards';
 import type { PhysicalConfig, PhysicalResult, PhysicalToolStatus } from '../../shared/physical';
 import { samePhysicalConfig } from '../lib/physical-config';
 import { parsePlacement } from '../lib/physical';
@@ -267,7 +268,9 @@ export function ChipPanel({
           <div className="physical-card-title">
             <Activity size={16} />
             <h3>{t('Размещение и трассировка')}</h3>
-            <span className="physical-muted">GW2A-18C</span>
+            {project.board !== 'saylinx' && (
+              <span className="physical-muted">{boards[project.board].family}</span>
+            )}
           </div>
           <div className="physical-pipeline">
             <span>Verilog</span>

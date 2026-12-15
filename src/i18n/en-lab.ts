@@ -540,8 +540,8 @@ export const lab: Record<string, string> = {
   'R поворачивает, Delete убирает.': 'R rotates, Delete removes.',
   'Убрать выбранные': 'Remove the selected',
   'Как пользоваться': 'How to use',
-  'Выводы 69 (TX схемы) и 70 (RX схемы), как у настоящего USB-разъёма.':
-    'Pins 69 (circuit TX) and 70 (circuit RX), as on a real USB connector.',
+  'Выводы {tx} (TX схемы) и {rx} (RX схемы), как у настоящего USB-разъёма.':
+    'Pins {tx} (circuit TX) and {rx} (circuit RX), as on a real USB connector.',
   'Убрать всё со стола': 'Clear the whole bench',
   'Открыть «Выводы»': 'Open Pins',
   'Найти среди': 'Search among',
@@ -665,7 +665,12 @@ export const lab: Record<string, string> = {
   'Схема считается на {rate}, как на настоящей плате: время на плате идёт вровень с часами.':
     'The circuit is calculated at {rate}, as on a real board: board time keeps pace with the clock.',
   'Готовим схему…': 'Preparing the circuit…',
-  'Такта на выводе 4 нет': 'No clock on pin 4',
+  'Такта на выводе {pin} нет': 'No clock on pin {pin}',
+  'Макет лаборатории создан для другой платы.': 'This lab layout belongs to a different board.',
+  'В макете есть провод к недоступному контакту платы.':
+    'A wire in this layout uses an unavailable board contact.',
+  '27 МГц · вывод {pin}': '27 MHz · pin {pin}',
+  '{name} · вывод {pin}': '{name} · pin {pin}',
   'Время на плате:': 'Board time:',
   '{n} с': '{n} s',
   'Включить звук': 'Turn sound on',

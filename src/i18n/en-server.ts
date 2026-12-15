@@ -209,8 +209,8 @@ export const server: Record<string, string> = {
   'Название проекта должно содержать от 1 до 100 символов.':
     'The project name must be 1 to 100 characters long.',
   'Укажите корректное имя верхнего модуля Verilog.': 'Specify a valid Verilog top module name.',
-  'Выберите поддерживаемую плату: Tang Nano 20K или Saylinx Cyclone IV.':
-    'Choose a supported board: Tang Nano 20K or Saylinx Cyclone IV.',
+  'Выберите поддерживаемую плату Tang Nano или Saylinx Cyclone IV.':
+    'Choose a supported Tang Nano or Saylinx Cyclone IV board.',
   'Для Saylinx Cyclone IV соберите проект в Quartus Prime Lite.':
     'Build the Saylinx Cyclone IV project in Quartus Prime Lite.',
   'Некорректный исходный файл.': 'Invalid source file.',

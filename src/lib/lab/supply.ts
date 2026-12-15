@@ -1,9 +1,14 @@
 import { partById, partSupplyPins, preferredSupply } from './catalog';
-import { padTerminal, HEADER, headerByFpga } from './pads';
+import { padTerminal, headerFor, headerByFpgaFor } from './pads';
 import type { LabLayout, LabWire, ResolvedWire } from './runtime';
 import { freeSpot } from './layout-ops';
 
-export function partPower(parts: LabLayout['parts'], wires: ResolvedWire[]) {
+export function partPower(
+  parts: LabLayout['parts'],
+  wires: ResolvedWire[],
+  board?: LabLayout['board'],
+) {
+  const headerByFpga = headerByFpgaFor(board);
   const fed = new Map<string, Set<string>>();
   const volts = new Map<string, number>();
   const supplies = new Map(
@@ -45,7 +50,8 @@ export function partPower(parts: LabLayout['parts'], wires: ResolvedWire[]) {
  * breadboard takes its supply from the rails and is left alone.
  */
 export function withSupply(layout: LabLayout): LabLayout {
-  const minus = HEADER.find((pad) => pad.rail === 'GND');
+  const pads = headerFor(layout.board);
+  const minus = pads.find((pad) => pad.rail === 'GND');
   if (!minus) return layout;
   const added: LabWire[] = [];
   const wired = (terminal: string) =>
@@ -53,7 +59,7 @@ export function withSupply(layout: LabLayout): LabLayout {
   for (const part of layout.parts) {
     const def = partById.get(part.def);
     if (part.mount || !def) continue;
-    const plus = HEADER.find((pad) => pad.rail === preferredSupply(part.def));
+    const plus = pads.find((pad) => pad.rail === preferredSupply(part.def));
     if (!plus) continue;
     for (const [pin, , polarity] of partSupplyPins(def, part.opts)) {
       const pad = polarity === 'vcc' ? plus : minus;
@@ -61,7 +67,7 @@ export function withSupply(layout: LabLayout): LabLayout {
         added.push({
           id: `${part.uid}-${pin}`,
           from: `${part.uid}:${pin}`,
-          to: padTerminal(pad.fpga),
+          to: padTerminal(pad.fpga, layout.board),
         });
     }
   }

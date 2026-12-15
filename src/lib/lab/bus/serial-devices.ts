@@ -1,4 +1,4 @@
-import { BusDevice, option, us, type BusHost } from './base';
+import { BusDevice, option, type BusHost } from './base';
 
 /** Segments a..g and dp of the digits 0..9 and the Code B extras of the MAX7219 (bit 0 is a). */
 const CODE_B = [
@@ -146,15 +146,14 @@ export class Tm1637 extends BusDevice {
   }
 }
 
-const WS_BIT_THRESHOLD = us(0.62);
-const WS_RESET = us(50);
-
 /**
  * WS2812B addressable LEDs on one wire. A bit is a high pulse: about 0.4 us is a 0, about 0.8 us
  * is a 1. Colours arrive green, red, blue, most significant bit first; the first pixel keeps the
  * first 24 bits and the rest of the stream would travel on. Low for more than 50 us latches.
  */
 export class Ws2812 extends BusDevice {
+  private readonly bitThreshold = this.us(0.62);
+  private readonly latchDelay = this.us(50);
   readonly count = this.params.pixels as number;
   /** Latched colours, three bytes (red, green, blue) per pixel. */
   readonly colors = new Uint8Array(this.count * 3);
@@ -168,12 +167,12 @@ export class Ws2812 extends BusDevice {
   rev = 0;
   protected edge(_pin: number, level: 0 | 1, cycle: number) {
     if (level) {
-      if (this.fell && cycle - this.fell > WS_RESET) this.latch();
+      if (this.fell && cycle - this.fell > this.latchDelay) this.latch();
       this.rose = cycle;
       return;
     }
     this.fell = cycle;
-    const bit = cycle - this.rose >= WS_BIT_THRESHOLD ? 1 : 0;
+    const bit = cycle - this.rose >= this.bitThreshold ? 1 : 0;
     this.accumulator = ((this.accumulator << 1) | bit) & 0xffffff;
     if (++this.bits === 24) {
       if (this.pixel < this.count) {
@@ -195,7 +194,7 @@ export class Ws2812 extends BusDevice {
   }
   protected update(cycle: number) {
     // The last frame of a stream is followed by silence, not by another edge.
-    if (this.fell && this.line(0) === 0 && cycle - this.fell > WS_RESET) this.latch();
+    if (this.fell && this.line(0) === 0 && cycle - this.fell > this.latchDelay) this.latch();
     this.view = { colors: this.colors, count: this.count, rev: this.rev };
   }
 }

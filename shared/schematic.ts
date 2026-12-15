@@ -1,4 +1,5 @@
 import type { Project, SourceFile } from './types';
+import { boards, pinLocation, type BoardId, type TangBoardId } from './boards';
 import { validIdentifier } from './verilog-identifiers';
 import { RequestError } from './errors';
 import { blocks, circuitPins, libraryEntry } from './circuit-registry';
@@ -23,6 +24,8 @@ export {
   blocks,
   blockDef,
   library,
+  libraryForBoard,
+  boardClockTitle,
   libraryEntry,
   categories,
 } from './circuit-registry';
@@ -283,12 +286,29 @@ function declaredNets(node: CircuitNode): NetDecl[] {
   return result;
 }
 
-export function boardAssignments(doc: CircuitDocument): BoardAssignment[] {
-  return doc.nodes.flatMap((node) => blocks[node.kind].port?.board?.(node.params, node.name) ?? []);
+export function boardAssignments(
+  doc: CircuitDocument,
+  board: TangBoardId = 'tangnano20k',
+): BoardAssignment[] {
+  return doc.nodes.flatMap(
+    (node) => blocks[node.kind].port?.board?.(node.params, node.name, board) ?? [],
+  );
 }
 
 const sourceClockKinds: BlockKind[] = ['input', 'button', 'clock27'];
-export function circuitProblems(doc: CircuitDocument): CircuitIssue[] {
+export function unavailableBoardPart(node: CircuitNode, board: BoardId) {
+  const info = { name: node.name, board: boards[board].name };
+  return node.kind === 'button'
+    ? t('{name} не подключена. Выберите кнопку, доступную на {board}.', info)
+    : t(
+        '{name}: на {board} нет такого светодиода. Выберите доступный канал или обычный выход.',
+        info,
+      );
+}
+export function circuitProblems(
+  doc: CircuitDocument,
+  board: BoardId = 'tangnano20k',
+): CircuitIssue[] {
   const issues: CircuitIssue[] = [],
     nodes = new Map(doc.nodes.map((node) => [node.id, node])),
     drivers = new Map<string, number>(),
@@ -346,8 +366,16 @@ export function circuitProblems(doc: CircuitDocument): CircuitIssue[] {
   }
   // Ресурсы платы можно занять только один раз.
   const pins = new Map<number, CircuitNode>();
-  for (const node of doc.nodes)
-    for (const item of blocks[node.kind].port?.board?.(node.params, node.name) ?? []) {
+  for (const node of doc.nodes) {
+    const assign = blocks[node.kind].port?.board;
+    if (!assign) continue;
+    const assignments = assign(node.params, node.name, board === 'saylinx' ? undefined : board);
+    if (!assignments.length)
+      error({
+        node: node.id,
+        message: unavailableBoardPart(node, board),
+      });
+    for (const item of assignments) {
       const other = pins.get(item.pin);
       if (other && other.id !== node.id)
         error({
@@ -356,11 +384,16 @@ export function circuitProblems(doc: CircuitDocument): CircuitIssue[] {
             t(
               '{name}: вывод платы {pin} уже занят элементом {name2}. Каждую кнопку и светодиод можно использовать один раз.',
             ),
-            { name: node.name, pin: item.pin, name2: other.name },
+            {
+              name: node.name,
+              pin: pinLocation(board === 'saylinx' ? 'tangnano20k' : board, item.pin),
+              name2: other.name,
+            },
           ),
         });
       pins.set(item.pin, node);
     }
+  }
   const outputsByName = new Map(
     doc.nodes.filter((node) => node.kind === 'tag_out').map((node) => [node.name, node]),
   );
@@ -438,7 +471,7 @@ export function circuitProblems(doc: CircuitDocument): CircuitIssue[] {
           pin: target.name,
           message: tn(
             t(
-              '{v1}.{name}: такт должен приходить непосредственно со входа устройства или «Такта 27 МГц». Для медленной работы используйте «Делитель частоты» и вход разрешения EN.',
+              '{v1}.{name}: такт должен приходить непосредственно со входа устройства или от генератора платы. Для медленной работы используйте «Делитель частоты» и вход разрешения EN.',
             ),
             { v1: b!.name, name: target.name },
           ),
@@ -518,8 +551,8 @@ export function circuitProblems(doc: CircuitDocument): CircuitIssue[] {
   return issues;
 }
 /** Ошибки, мешающие сборке (без предупреждений). */
-export const circuitIssues = (doc: CircuitDocument): CircuitIssue[] =>
-  circuitProblems(doc).filter((issue) => issue.severity !== 'warning');
+export const circuitIssues = (doc: CircuitDocument, board?: BoardId): CircuitIssue[] =>
+  circuitProblems(doc, board).filter((issue) => issue.severity !== 'warning');
 
 export function connectCircuit(
   doc: CircuitDocument,
@@ -594,16 +627,25 @@ export function newCircuitNode(
   };
 }
 /** Новый элемент из библиотеки; кнопки и светодиоды сразу получают свободный номер. */
-export function newLibraryNode(doc: CircuitDocument, entryId: string): CircuitNode {
-  const entry = libraryEntry(entryId);
+export function newLibraryNode(
+  doc: CircuitDocument,
+  entryId: string,
+  board: BoardId = 'tangnano20k',
+): CircuitNode {
+  const entry = libraryEntry(entryId, board);
   if (!entry) return fail(tn(t('в библиотеке нет элемента {entryId}.'), { entryId }));
   const node = newCircuitNode(doc, entry.kind, entry.params ?? {}, entry.base);
+  const profile = boards[board === 'saylinx' ? 'tangnano20k' : board];
+  if (entry.kind === 'divider' || entry.kind === 'debounce')
+    node.params.clockHz = profile.clockMHz * 1_000_000;
   if (entry.kind === 'led') {
     const used = new Set(
       doc.nodes.filter((value) => value.kind === 'led').map((value) => value.params.index),
     );
-    const free = [0, 1, 2, 3, 4, 5].find((value) => !used.has(value));
-    if (free !== undefined) {
+    if (profile.leds.length >= 6 && doc.nodes.some((value) => value.kind === 'ledbank'))
+      for (let i = 0; i < 6; i++) used.add(i);
+    const free = profile.leds.findIndex((_, index) => !used.has(index));
+    if (free !== -1) {
       node.params.index = free;
       node.name = boardPortName(doc, `led${free}`);
     }
@@ -612,22 +654,29 @@ export function newLibraryNode(doc: CircuitDocument, entryId: string): CircuitNo
       doc.nodes.filter((value) => value.kind === 'button').map((value) => value.params.which),
     );
     const preferred = String(node.params.which);
-    const other = preferred === 's1' ? 's2' : 's1';
-    if (taken.has(preferred) && !taken.has(other)) node.params.which = other;
+    const other = profile.buttons.findIndex((_, index) => !taken.has('s' + (index + 1)));
+    if (taken.has(preferred) && other !== -1) node.params.which = 's' + (other + 1);
     node.name = boardPortName(doc, String(node.params.which));
   } else if (entry.kind === 'clock27') node.name = boardPortName(doc, 'clk');
   return node;
 }
 
-export function compileCircuit(doc: CircuitDocument, top: string): string {
+export function compileCircuit(
+  doc: CircuitDocument,
+  top: string,
+  board: BoardId = 'tangnano20k',
+): string {
   if (!validIdentifier(top)) return fail(t('неверное имя верхнего модуля.'));
-  const issues = circuitIssues(doc);
+  const issues = circuitIssues(doc, board);
   if (issues.length) return fail(issues.map((issue) => issue.message).join('\n'));
   const byId = new Map(doc.nodes.map((node) => [node.id, node]));
+  const invertButton = (node: CircuitNode) =>
+    node.kind === 'button' && board !== 'saylinx' && boards[board].buttonsActiveLow;
+  const pressed = (node: CircuitNode) => `__ys_pressed_${node.name}`;
   const signal = (endpoint: Endpoint): string => {
     const origin = resolveSource(doc, endpoint)!,
       node = byId.get(origin.node)!;
-    return netName(node, origin.pin);
+    return invertButton(node) ? pressed(node) : netName(node, origin.pin);
   };
   const tagNet = (node: CircuitNode) => node.name;
   const sourceOf = (node: CircuitNode, pin: string): string => {
@@ -656,18 +705,19 @@ export function compileCircuit(doc: CircuitDocument, top: string): string {
     ),
   );
   if (declarations.length) lines.push('', '    // Цепи между элементами', ...declarations);
+  for (const node of ports.filter(invertButton))
+    lines.push(`    wire ${pressed(node)} = ~${node.name};`);
   for (const node of doc.nodes) {
     const def = blocks[node.kind];
     if (def.virtual || def.port?.direction === 'input') continue;
     lines.push('', `    // ${node.name}: ${def.describe(node.params)}`);
     if (def.port) {
-      if (def.port.activeLow)
+      const invert = def.port.activeLow && (board === 'saylinx' || boards[board].ledsActiveLow);
+      if (invert)
         lines.push(
           '    // На плате светодиод включается нулём, поэтому сигнал инвертируется: 1 в схеме = свет.',
         );
-      lines.push(
-        `    assign ${node.name} = ${def.port.activeLow ? '~' : ''}${sourceOf(node, 'A')};`,
-      );
+      lines.push(`    assign ${node.name} = ${invert ? '~' : ''}${sourceOf(node, 'A')};`);
       continue;
     }
     const ctx = {
@@ -697,7 +747,7 @@ export function materializeCircuitProject(project: Project): Project {
     );
   const file: SourceFile = {
     name: generated,
-    content: compileCircuit(parseCircuit(source.content), project.top),
+    content: compileCircuit(parseCircuit(source.content), project.top, project.board),
   };
   return {
     ...project,

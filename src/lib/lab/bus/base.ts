@@ -12,8 +12,10 @@ export interface BusHost extends DeviceHost {
 }
 
 /** Cycles in the given number of microseconds of board time. */
-export const us = (microseconds: number) => Math.round((microseconds * BOARD_CLOCK_HZ) / 1e6);
-export const ms = (milliseconds: number) => us(milliseconds * 1000);
+export const us = (microseconds: number, clockHz = BOARD_CLOCK_HZ) =>
+  Math.round((microseconds * clockHz) / 1e6);
+export const ms = (milliseconds: number, clockHz = BOARD_CLOCK_HZ) =>
+  us(milliseconds * 1000, clockHz);
 
 /**
  * A part on a serial bus. Pins listed as `in` carry the FPGA's levels to the part; `io` pins are
@@ -21,6 +23,12 @@ export const ms = (milliseconds: number) => us(milliseconds * 1000);
  * works at any bus speed.
  */
 export abstract class BusDevice extends Device {
+  protected us(microseconds: number) {
+    return us(microseconds, this.clockHz);
+  }
+  protected ms(milliseconds: number) {
+    return ms(milliseconds, this.clockHz);
+  }
   /** Levels seen on every pin; kept from events because probes are refreshed in a fixed order. */
   protected levels: (0 | 1)[] = this.pins.map(() => 1);
   /** Cycle of the latest event or frame. */

@@ -34,6 +34,7 @@ import type { McuProject, SimulationFrame } from './reference/shared/mcu';
 import type { CircuitSolution } from './reference/shared/sim/circuit';
 import {
   Stage,
+  type BoardKey,
   type ContextInfo,
   type HoverInfo,
   type PlacementInfo,
@@ -87,7 +88,7 @@ export interface SceneEvents {
   cancel: () => void;
   notice: (text: string) => void;
   /** A key of the FPGA board was pressed or let go. */
-  boardKey: (id: 'S1' | 'S2', down: boolean) => void;
+  boardKey: (id: BoardKey, down: boolean) => void;
   /** A part from the library let go over the bench; `spot` is null when nothing is under it. */
   drop: (def: string, spot: { x: number; y: number; mount: Mount | null } | null) => void;
 }

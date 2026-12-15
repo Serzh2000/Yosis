@@ -1,4 +1,5 @@
 import type { LabDesign } from './lab';
+import type { TangBoardId } from './boards';
 import type { Project, YosysNetlist, YosysPort } from './types';
 
 /**
@@ -33,6 +34,7 @@ export interface SyntaxRequest {
 
 /** Запрос к `physical-yosys-runner.mjs`: плоский нетлист для nextpnr. */
 export interface FlattenRequest {
+  board: TangBoardId;
   technology: YosysNetlist;
   /**
    * RTL проекта. Если он есть, плоский нетлист получается отдельным плоским синтезом из него, а не

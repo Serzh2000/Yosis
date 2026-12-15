@@ -1,4 +1,5 @@
-import { headerByFpga } from './pads';
+import { pinLocation, type TangBoardId } from '../../../shared/boards';
+import { headerByFpgaFor } from './pads';
 import type { PinDir } from './catalog';
 import type { PinTarget } from './runtime';
 import { t } from '../../../shared/i18n';
@@ -17,7 +18,9 @@ export function linkStatus(
   pin: PinDir,
   fpga: number | null,
   targets: ReadonlyMap<number, PinTarget> | undefined,
+  board: TangBoardId = 'tangnano20k',
 ): LinkStatus {
+  const headerByFpga = headerByFpgaFor(board);
   const rail = fpga === null ? undefined : headerByFpga.get(fpga)?.rail;
   if (fpga === null || !headerByFpga.has(fpga))
     return { ok: false, reason: t('Такого контакта нет.') };
@@ -59,7 +62,7 @@ export function linkStatus(
       reason: t(
         'На контакте {fpga} — вход схемы ({signal}): он ничего не выдаёт, а вывод детали ждёт сигнал.',
         {
-          fpga,
+          fpga: pinLocation(board, fpga),
           signal: target.signal,
         },
       ),
@@ -68,7 +71,7 @@ export function linkStatus(
     return {
       ok: false,
       reason: t('На контакте {fpga} — выход схемы ({signal}): два выхода на одном проводе.', {
-        fpga,
+        fpga: pinLocation(board, fpga),
         signal: target.signal,
       }),
     };

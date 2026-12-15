@@ -7,6 +7,7 @@ import {
   usesSystemVerilog,
 } from './verilog-compat.mjs';
 import { slangThreads } from './slang-threads.mjs';
+import { gowinLibraries } from './gowin-target.mjs';
 import { createWorkerChannel, isYosysDiagnostic, loadYosys } from './worker-ipc.mjs';
 
 const { send, disconnect } =
@@ -45,9 +46,7 @@ async function check(
       usesSystemVerilog(project) ? await slangThreads(runYosys) : '',
     );
     files['syntax.ys'] = [
-      ...(project.board === 'tangnano20k'
-        ? ['read_verilog -lib +/gowin/cells_sim.v +/gowin/cells_xtra_gw2a.v']
-        : []),
+      ...gowinLibraries(project.board),
       ...commands,
       `hierarchy -check -top ${project.top} -purge_lib`,
       'proc',

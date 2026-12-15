@@ -1,4 +1,6 @@
 import { preventNativePinch } from '../../../../../../lib/no-page-zoom';
+import { boards, pinNumber } from '../../../../../../../shared/boards';
+import { isTangBoard } from '../../../../../../lib/lab/pads';
 // The bench: an orthographic camera at a fixed 43° elevation that turns in 90° steps, soft
 // shadows from a dedicated shadow light, an ink outline pass and on-demand rendering.
 import * as THREE from 'three';
@@ -32,7 +34,8 @@ import {
   type Vec3,
   PITCH as LEAD_PITCH,
 } from './layout';
-import { FLAT, OUTLINED, flat, type Pick } from './materials';
+import { FLAT, OUTLINED, boardKeys, flat, type BoardKey, type Pick } from './materials';
+export type { BoardKey } from './materials';
 import {
   discreteKinds,
   leadHoles,
@@ -109,7 +112,7 @@ export interface StageInput {
   edges?: SignalEdge[];
   /** Brightness 0 … 1 of the six LEDs of the board. */
   boardLeds?: readonly number[];
-  /** Which keys of the board are held down, S1 then S2. */
+  /** Which keys of the board are held down, ordered by key number. */
   boardKeys?: readonly boolean[];
 }
 export interface HoverInfo {
@@ -144,7 +147,7 @@ export interface StageEvents {
   /** A part was refused its spot; says why. */
   notice?: (text: string) => void;
   /** A key of the FPGA board was pressed or let go. */
-  boardKey?: (id: 'S1' | 'S2', down: boolean) => void;
+  boardKey?: (id: BoardKey, down: boolean) => void;
   /** The scene is being built or its shaders compiled: there is nothing to show or to pick yet. */
   preparing?: (on: boolean) => void;
 }
@@ -153,7 +156,7 @@ export interface ContextInfo {
   y: number;
   target:
     | { type: 'part' | 'wire' | 'tool'; id: string }
-    | { type: 'board-key'; id: 'S1' | 'S2' }
+    | { type: 'board-key'; id: BoardKey }
     | { type: 'board' }
     | null;
 }
@@ -187,7 +190,7 @@ type Mode =
       mount: Mount | null;
     }
   | { kind: 'press'; id: string }
-  | { kind: 'boardkey'; id: 'S1' | 'S2' }
+  | { kind: 'boardkey'; id: BoardKey }
   | { kind: 'tool'; id: string; dx: number; dz: number }
   | { kind: 'knob'; id: string; angle: number; value: number }
   /** A bench instrument's knob turned by dragging: `fraction` is its travel, 0 … 1. */
@@ -225,7 +228,14 @@ function solidBox(object: THREE.Object3D) {
 const STRIP_COLORS = ['#1aa3a1', '#d9ac3f', '#8a72c8', '#3d8fd6', '#5fbf4a', '#ba83b0'];
 const FLASH_MS = 1400;
 /** What a header hole without a terminal does, for its tooltip. */
-function inertPinNote(label: string) {
+function inertPinNote(board: McuBoardId, label: string) {
+  if (isTangBoard(board)) {
+    const role = boards[board].reserved[pinNumber(board, label)];
+    if (role) return t('Вывод занят ({role}). Подключить провод нельзя.', { role });
+    if (/^BL\d+$/.test(label)) return t('Контакт отладчика BL702S. В лаборатории он недоступен.');
+    if (label === '1V8' || label === '2V5')
+      return t('Линия питания {rail} в лаборатории не моделируется.', { rail: label });
+  }
   if (/^GND/.test(label))
     return t('дополнительный контакт земли · провод ставится на другой GND платы');
   if (label === 'SDA') return t('I²C · тот же контакт, что A4');
@@ -660,13 +670,14 @@ export class Stage {
       group.updateWorldMatrix(true, false);
       for (const part of this.boardPartList) {
         if (part.w > 30 || part.d > 30) continue;
-        const at = group.localToWorld(new THREE.Vector3(part.x, part.h + 1, part.z));
+        const at = group.localToWorld(new THREE.Vector3(part.x, STANDOFF + PCB + part.h, part.z));
         pins.push({
           x: at.x,
           y: at.y,
           z: at.z,
           text: part.title.length > 24 ? `${part.title.slice(0, 23)}…` : part.title,
           owner: 'board-part',
+          keepClear: /^(?:led\d+|rgb|s[1-5])$/i.test(part.id),
           rank: 3,
           tone: '#6b7bd6',
         });
@@ -1433,10 +1444,9 @@ export class Stage {
   /** The cap travels as soon as it is held, even before the circuit is ready. */
   private syncBoardKeys() {
     const held = this.mode.kind === 'boardkey' ? this.mode.id : null;
-    this.board?.setBoardKeys?.([
-      held === 'S1' || !!this.input?.boardKeys?.[0],
-      held === 'S2' || !!this.input?.boardKeys?.[1],
-    ]);
+    this.board?.setBoardKeys?.(
+      boardKeys.map((key, i) => held === key || !!this.input?.boardKeys?.[i]),
+    );
   }
   /** What the oscilloscope `part` sees on its probes this frame. */
   private scopeFeed(part: CircuitPart): ScopeFeed | undefined {
@@ -1552,7 +1562,7 @@ export class Stage {
   }
   /** Lights simulated HIGH header pins on MCU boards. */
   private syncPinGlow(board: McuBoardId, frame: SimulationFrame) {
-    if (board === 'tangnano20k') {
+    if (mcuBoards[board].engine === 'fpga') {
       if (this.pinGlow) this.pinGlow.count = 0;
       return;
     }
@@ -1995,6 +2005,14 @@ export class Stage {
         best = id;
       }
     }
+    // A reserved header pad must not snap to a neighbouring GPIO at low zoom.
+    if (
+      best.startsWith('board:') &&
+      this.input &&
+      isTangBoard(this.input.project.board) &&
+      this.inertPinAt(point, distance)
+    )
+      return '';
     return best;
   }
   /**
@@ -2736,7 +2754,7 @@ export class Stage {
         x: screen.x,
         y: screen.y,
         title: t('Плата · {label}', { label: inert.label }),
-        detail: inertPinNote(inert.label),
+        detail: inertPinNote(input.project.board, inert.label),
       });
       return `pin:${inert.label}`;
     }
@@ -2822,8 +2840,8 @@ export class Stage {
           : `${t('{n} В', { n: value.voltage.toFixed(2) })}${value.level === null ? '' : value.level ? ' · HIGH' : ' · LOW'}`;
     // A hole of the breadboard in the strip of a pin of the docked board is that pin.
     const pad = padOfHole(input.project, terminal);
-    if (pad) {
-      const note = fpgaPadNote(pad),
+    if (pad && isTangBoard(input.project.board)) {
+      const note = fpgaPadNote(pad, input.project.board),
         level = input.frame.pins.find((item) => item.id === pad)?.level;
       return {
         x: screen.x,
@@ -2866,19 +2884,11 @@ export class Stage {
     };
   }
   /** Labelled header holes that carry no terminal of their own: repeated GND, AREF, IOREF… */
-  private inertPinAt(point: { x: number; y: number }) {
-    const project = this.input?.project;
-    if (!project) return null;
-    const shift = dockShift(project),
-      shiftKey = `${project.board}:${shift ? `${shift.x.toFixed(2)},${shift.z.toFixed(2)}` : ''}`;
-    let pins = this.inertPins.get(shiftKey);
-    if (!pins) {
-      pins = boardLayout(project.board, shift).pins.filter((pin) => pin.label && !pin.terminal);
-      this.inertPins.set(shiftKey, pins);
-    }
+  private inertPinAt(point: { x: number; y: number }, closerThan = Infinity) {
     let best: PinSpot | null = null,
-      distance = Math.min(14, Math.max(7, 1.2 * this.zoom));
-    for (const pin of pins) {
+      distance = Math.min(closerThan, 14, Math.max(7, 1.2 * this.zoom));
+    for (const pin of this.board?.pins ?? []) {
+      if (pin.terminal || !pin.label) continue;
       const screen = this.project(pin),
         d = Math.hypot(screen.x - point.x, screen.y - point.y);
       if (d < distance) {
@@ -2888,7 +2898,6 @@ export class Stage {
     }
     return best;
   }
-  private inertPins = new Map<string, PinSpot[]>();
   private showPreview(from: string, point: { x: number; y: number }, snap: string) {
     const start = this.spots.get(from);
     if (!start) return;

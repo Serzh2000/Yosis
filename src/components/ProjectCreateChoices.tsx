@@ -16,6 +16,7 @@ export interface ProjectCreateChoicesProps {
   onBlank: () => void;
   onSchematic: () => void;
   onExamples: () => void;
+  onTang: () => void;
   onSaylinx: () => void;
   onImport: () => void;
   onImportFolder?: () => void;
@@ -25,6 +26,7 @@ export function ProjectCreateChoices({
   onBlank,
   onSchematic,
   onExamples,
+  onTang,
   onSaylinx,
   onImport,
   onImportFolder,
@@ -63,7 +65,7 @@ export function ProjectCreateChoices({
           <FileCode2 size={22} aria-hidden="true" />
           <ChevronRight className="project-create-arrow" size={17} aria-hidden="true" />
           <strong>{t('С нуля')}</strong>
-          <span>{t('Напишите Verilog и назначьте физические выводы платы.')}</span>
+          <span>{t('Выберите плату и напишите код на Verilog или SystemVerilog.')}</span>
         </button>
         <button type="button" onClick={onSchematic}>
           <Workflow size={22} aria-hidden="true" />
@@ -89,18 +91,26 @@ export function ProjectCreateChoices({
       </section>
       <section className="project-create-group" aria-labelledby={`${id}-board`}>
         <h4 id={`${id}-board`}>{t('Быстрый старт с платой')}</h4>
-        <button
-          type="button"
-          className="project-create-row project-create-board"
-          onClick={onSaylinx}
-        >
-          <CircuitBoard size={21} aria-hidden="true" />
-          <span>
-            <strong>{boards.saylinx.name}</strong>
-            <small>{t('Проверка кнопок, светодиодов, зуммера и четырёх разрядов.')}</small>
-          </span>
-          <ChevronRight size={17} aria-hidden="true" />
-        </button>
+        <div className="project-create-rows">
+          <button type="button" className="project-create-row" onClick={onTang}>
+            <CircuitBoard size={21} aria-hidden="true" />
+            <span>
+              <strong>Sipeed Tang Nano / Primer / Mega / Console</strong>
+              <small>
+                {t('Выберите модель для примера с миганием светодиодов и готовыми выводами.')}
+              </small>
+            </span>
+            <ChevronRight size={17} aria-hidden="true" />
+          </button>
+          <button type="button" className="project-create-row" onClick={onSaylinx}>
+            <CircuitBoard size={21} aria-hidden="true" />
+            <span>
+              <strong>{boards.saylinx.name}</strong>
+              <small>{t('Проверка кнопок, светодиодов, зуммера и четырёх разрядов.')}</small>
+            </span>
+            <ChevronRight size={17} aria-hidden="true" />
+          </button>
+        </div>
       </section>
     </section>
   );

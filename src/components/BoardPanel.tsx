@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Cable, Link2, Unplug, Send, ExternalLink } from 'lucide-react';
+import { Cable, Link2, Unplug, Send, ExternalLink, Download, Layers } from 'lucide-react';
 import type { Project } from '../../shared/types';
 import type { PhysicalResult } from '../../shared/physical';
 import { parseCstPins } from '../lib/physical';
 import { ProgrammingPanel } from './ProgrammingPanel';
 import { SaylinxProgramming } from './SaylinxProgramming';
-import { boards } from '../../shared/boards';
+import { boards, isRgb, ledConnector } from '../../shared/boards';
+import { getProjectSnapshot } from '../lib/projects';
+import { physicalIsFresh, sha256Text } from '../lib/programming-client';
 import './physical.css';
 import { t } from '../lib/i18n';
 
@@ -22,6 +24,79 @@ interface BrowserSerial {
   removeEventListener(type: 'disconnect', listener: (event: Event) => void): void;
 }
 type SerialNavigator = Navigator & { serial?: BrowserSerial; usb?: unknown };
+
+// Keep the 20K-only WebUSB panel and its debugger entirely unmounted on GW1 boards.
+function TangDownload({
+  project,
+  physical,
+  snapshot,
+  configMatches,
+  onOpenChip,
+}: {
+  project: Project;
+  physical?: PhysicalResult | null;
+  snapshot: string;
+  configMatches: boolean;
+  onOpenChip?: () => void;
+}) {
+  const [hash, setHash] = useState('');
+  useEffect(() => {
+    let current = true;
+    setHash('');
+    if (snapshot)
+      void sha256Text(snapshot)
+        .then((value) => {
+          if (current) setHash(value);
+        })
+        .catch(() => {
+          /* The chip tab can still serve its current job without Web Crypto. */
+        });
+    return () => {
+      current = false;
+    };
+  }, [snapshot]);
+  const ready =
+    configMatches && physicalIsFresh(physical, snapshot, getProjectSnapshot(project), hash);
+  const { name, device } = boards[project.board];
+  return (
+    <section className="physical-card tang-download">
+      <h3>{t('Загрузка внешним программатором')}</h3>
+      <p>
+        {t(
+          'Для {name} скачайте файл .fs и откройте его в Gowin Programmer. Прямая загрузка из браузера для этой платы недоступна.',
+          { name },
+        )}
+      </p>
+      {ready && physical ? (
+        <div className="programming-artifact is-ready">
+          <strong>
+            {project.name} · {device}
+          </strong>
+          <a
+            className="button primary"
+            href={`/api/physical/${encodeURIComponent(physical.id)}/artifacts/design.fs`}
+            download={`${project.board}-${project.top}.fs`}
+          >
+            <Download size={15} />
+            {t('Битстрим .fs')}
+          </a>
+        </div>
+      ) : (
+        <p className="physical-muted">
+          {t('Соберите проект для выбранной платы во вкладке «Кристалл».')}
+        </p>
+      )}
+      <button
+        type="button"
+        className={ready ? 'button subtle' : 'button primary'}
+        onClick={onOpenChip}
+      >
+        <Layers size={15} />
+        {t('Открыть «Кристалл»')}
+      </button>
+    </section>
+  );
+}
 
 export function BoardPanel({
   project,
@@ -44,6 +119,8 @@ export function BoardPanel({
 }) {
   const serial = (navigator as SerialNavigator).serial;
   const isSaylinx = project.board === 'saylinx';
+  const external = !isSaylinx && project.board !== 'tangnano20k';
+  const profile = boards[project.board];
   const [connected, setConnected] = useState(false);
   const [view, setView] = useState<'program' | 'uart' | 'maintenance'>('program');
   const [busy, setBusy] = useState(false);
@@ -205,18 +282,18 @@ export function BoardPanel({
           <p>
             {isSaylinx
               ? `${boards.saylinx.name} · ${boards.saylinx.device} · PIAX301-V2`
-              : t('Tang Nano 20K, кристалл GW2AR-LV18QN88C8/I7')}
+              : `${profile.name} · ${profile.device}`}
           </p>
         </div>
         <nav className="board-mode-nav" aria-label={t('Работа с платой')}>
           {(
             [
-              ['program', t('Загрузить схему')],
+              ['program', external ? t('Битстрим .fs') : t('Загрузить схему')],
               ['uart', t('UART-терминал')],
               ['maintenance', t('Отладчик')],
             ] as const
           )
-            .filter(([id]) => !isSaylinx || id !== 'maintenance')
+            .filter(([id]) => project.board === 'tangnano20k' || id !== 'maintenance')
             .map(([id, label]) => (
               <button
                 key={id}
@@ -231,55 +308,70 @@ export function BoardPanel({
       </header>
       <div className="board-single-workspace">
         <div className="board-program-layout" hidden={view === 'uart'}>
-          {isSaylinx ? (
+          {project.board === 'saylinx' ? (
             <SaylinxProgramming key={project.id} project={project} />
           ) : (
             <>
-              <ProgrammingPanel
-                mode={view === 'maintenance' ? 'maintenance' : 'program'}
-                onOpenSetup={() => setView('maintenance')}
-                project={project}
-                physical={physical}
-                configMatches={configMatches}
-                physicalSnapshot={physicalSnapshot}
-                uartConnected={connected}
-                uartBusy={busy}
-                closeUart={() => closePort(true)}
-                onBusyChange={setProgrammingBusy}
-                onOpenChip={onOpenChip}
-                onIdentity={onIdentity}
-                onProgrammed={onProgrammed}
-              />
+              {external ? (
+                <TangDownload
+                  project={project}
+                  physical={physical}
+                  snapshot={physicalSnapshot}
+                  configMatches={configMatches}
+                  onOpenChip={onOpenChip}
+                />
+              ) : (
+                <ProgrammingPanel
+                  mode={view === 'maintenance' ? 'maintenance' : 'program'}
+                  onOpenSetup={() => setView('maintenance')}
+                  project={project}
+                  physical={physical}
+                  configMatches={configMatches}
+                  physicalSnapshot={physicalSnapshot}
+                  uartConnected={connected}
+                  uartBusy={busy}
+                  closeUart={() => closePort(true)}
+                  onBusyChange={setProgrammingBusy}
+                  onOpenChip={onOpenChip}
+                  onIdentity={onIdentity}
+                  onProgrammed={onProgrammed}
+                />
+              )}
               <aside className="physical-card board-profile-card">
                 <h3>{t('Паспорт платы')}</h3>
                 <dl className="board-profile">
                   <div>
                     <dt>{t('Семейство')}</dt>
-                    <dd>GW2A-18C</dd>
+                    <dd>{boards[project.board].family}</dd>
                   </div>
                   <div>
                     <dt>{t('Корпус')}</dt>
-                    <dd>QN88</dd>
+                    <dd>{boards[project.board].package}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('Такт {mhz} МГц', { mhz: boards[project.board].clockMHz })}</dt>
+                    <dd>{boards[project.board].clock}</dd>
                   </div>
                   <div>
                     <dt>{t('Светодиоды')}</dt>
-                    <dd>{t('6 · выводы 15–20')}</dd>
+                    <dd>
+                      {isRgb(project.board) && 'RGB · '}
+                      {ledConnector(project.board) && ledConnector(project.board) + ' · '}
+                      {project.board === 'tangprimer25k' && 'READY · '}
+                      {boards[project.board].leds.join(', ')}
+                    </dd>
                   </div>
                   <div>
                     <dt>{t('Кнопки')}</dt>
-                    <dd>{t('Выводы 87 / 88')}</dd>
+                    <dd>{boards[project.board].buttons.join(' / ')}</dd>
                   </div>
                   <div>
                     <dt>{t('Назначения .cst')}</dt>
                     <dd>{pins.length}</dd>
                   </div>
                 </dl>
-                <a
-                  href="https://github.com/YosysHQ/apicula/blob/master/examples/tangnano20k.cst"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t('Распиновка Apicula')} <ExternalLink size={12} />
+                <a href={boards[project.board].pinoutUrl} target="_blank" rel="noreferrer">
+                  {t('Схема выводов платы')} <ExternalLink size={12} />
                 </a>
               </aside>
             </>
@@ -294,11 +386,13 @@ export function BoardPanel({
             </span>
           </div>
           <p>
-            {t(
-              t(
-                'Выберите USB Serial-порт платы. Терминал читает данные устройства и отправляет строки с окончанием CRLF.',
-              ),
-            )}
+            {project.board !== 'saylinx' && !boards[project.board].uart
+              ? t(
+                  'Для этой модели нужен отдельный адаптер USB–UART. Выберите его последовательный порт.',
+                )
+              : t(
+                  'Выберите USB Serial-порт платы. Терминал читает данные устройства и отправляет строки с окончанием CRLF.',
+                )}
           </p>
           <div className="physical-controls">
             <label>

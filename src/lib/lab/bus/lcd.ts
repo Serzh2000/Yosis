@@ -23,7 +23,11 @@ function lcdView(lcd: Hd44780, extra: Record<string, unknown> = {}) {
  * module: P0 RS, P1 RW, P2 E, P3 backlight, P4..P7 data D4..D7.
  */
 export class LcdI2c extends I2cDevice {
-  readonly lcd = new Hd44780(this.params.columns as number, this.params.rows as number);
+  readonly lcd = new Hd44780(
+    this.params.columns as number,
+    this.params.rows as number,
+    this.clockHz,
+  );
   private port = 0xff;
   private readLow?: number;
   private readPulse = false;
@@ -69,7 +73,11 @@ export class LcdI2c extends I2cDevice {
  * RW is tied to ground, so the display is only ever written.
  */
 export class LcdParallel extends BusDevice {
-  readonly lcd = new Hd44780(this.params.columns as number, this.params.rows as number);
+  readonly lcd = new Hd44780(
+    this.params.columns as number,
+    this.params.rows as number,
+    this.clockHz,
+  );
   private wide = (this.params.bits as number) === 8;
   protected edge(pin: number, level: 0 | 1, cycle: number) {
     if (pin !== 1 || level !== 0) return;

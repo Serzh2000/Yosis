@@ -1,4 +1,5 @@
-import { HEADER as TANG_HEADER, boardNet, padTerminal } from '../../../../lib/lab/pads';
+import { boards, pinLocation, pinNumber, type TangBoardId } from '../../../../../shared/boards';
+import { headerFor, headerTerminals, isTangBoard } from '../../../../lib/lab/pads';
 import { type ModuleVariant } from './pin-layout';
 import { validateScenario, type Scenario } from './scenario';
 import { validateRadio, type RadioEnvironment, type RadioState } from './radio';
@@ -6,7 +7,7 @@ import { partCatalog, controlError, partPinNames, type PartKind } from './catalo
 import { leadHoles, uprightKinds, type Mount, type Turn } from './mount';
 import { validateProjectFiles, type ProjectFile, type BuildDiagnostic } from './project-files';
 export const espArduinoCore = '3.2.0';
-export type McuBoardId = 'uno' | 'nano' | 'esp32' | 'esp32s3' | 'tangnano20k';
+export type McuBoardId = 'uno' | 'nano' | 'esp32' | 'esp32s3' | TangBoardId;
 export { partCatalog, type PartKind } from './catalog';
 export type PinMode = 'INPUT' | 'INPUT_PULLUP' | 'INPUT_PULLDOWN' | 'OUTPUT' | 'ANALOG';
 export interface BoardPin {
@@ -47,59 +48,44 @@ const avrPins = (nano: boolean): BoardPin[] => [
   { id: '5V', supply: 5 },
   { id: 'GND', supply: 0 },
 ];
-export const mcuBoards: Record<McuBoardId, McuBoard> = {
-  tangnano20k: {
-    id: 'tangnano20k',
-    name: 'Sipeed Tang Nano 20K',
-    chip: 'GW2AR-18',
+function tangBoard(id: TangBoardId, chip: string): McuBoard {
+  const profile = boards[id];
+  const contacts = headerFor(id);
+  const gpio = contacts
+    .filter((pad) => !pad.rail)
+    .map(({ fpga }) => ({ id: pinLocation(id, fpga), gpio: fpga }));
+  return {
+    id,
+    name: `Sipeed ${profile.name}`,
+    chip,
     voltage: 3.3,
-    clock: 27_000_000,
+    clock: profile.clockMHz * 1_000_000,
     fqbn: '',
     engine: 'fpga',
     pins: [
-      { id: '75', gpio: 75 },
-      { id: '80', gpio: 80 },
-      { id: '42', gpio: 42 },
-      { id: '41', gpio: 41 },
-      { id: '56', gpio: 56 },
-      { id: '54', gpio: 54 },
-      { id: '51', gpio: 51 },
-      { id: '48', gpio: 48 },
-      { id: '55', gpio: 55 },
-      { id: '49', gpio: 49 },
-      { id: '86', gpio: 86 },
-      { id: '79', gpio: 79 },
-      { id: '72', gpio: 72 },
-      { id: '71', gpio: 71 },
-      { id: '53', gpio: 53 },
-      { id: '52', gpio: 52 },
-      { id: '73', gpio: 73 },
-      { id: '74', gpio: 74 },
-      { id: '76', gpio: 76 },
-      { id: '85', gpio: 85 },
-      { id: '77', gpio: 77 },
-      { id: '15', gpio: 15 },
-      { id: '16', gpio: 16 },
-      { id: '27', gpio: 27 },
-      { id: '28', gpio: 28 },
-      { id: '26', gpio: 26 },
-      { id: '25', gpio: 25 },
-      { id: '29', gpio: 29 },
-      { id: '30', gpio: 30 },
-      { id: '31', gpio: 31 },
-      { id: '17', gpio: 17 },
-      { id: '20', gpio: 20 },
-      { id: '19', gpio: 19 },
-      { id: '18', gpio: 18 },
+      ...gpio,
       { id: '3V3', supply: 3.3 },
-      { id: '5V', supply: 5 },
+      ...(contacts.some((pad) => pad.rail === '5V') ? [{ id: '5V', supply: 5 }] : []),
       { id: 'GND', supply: 0 },
     ],
-    ledPin: 15,
-    buttonPin: 88,
-    pwmPin: 75,
+    ledPin: pinNumber(id, profile.leds[0]!),
+    buttonPin: pinNumber(id, profile.buttons[0]!),
+    pwmPin: gpio[0].gpio,
     analogPin: '',
-  },
+  };
+}
+export const mcuBoards: Record<McuBoardId, McuBoard> = {
+  tangnano: tangBoard('tangnano', 'GW1N-1'),
+  tangmega138k: tangBoard('tangmega138k', 'GW5AST-138'),
+  tangmega138kpro: tangBoard('tangmega138kpro', 'GW5AST-138'),
+  tangconsole138k: tangBoard('tangconsole138k', 'GW5AST-138'),
+  tangprimer20k: tangBoard('tangprimer20k', 'GW2A-18'),
+  tangprimer20klite: tangBoard('tangprimer20klite', 'GW2A-18'),
+  tangprimer25k: tangBoard('tangprimer25k', 'GW5A-25A'),
+  tangnano20k: tangBoard('tangnano20k', 'GW2AR-18'),
+  tangnano9k: tangBoard('tangnano9k', 'GW1NR-9'),
+  tangnano4k: tangBoard('tangnano4k', 'GW1NSR-4C'),
+  tangnano1k: tangBoard('tangnano1k', 'GW1NZ-1'),
   uno: {
     id: 'uno',
     name: 'Arduino Uno',
@@ -329,13 +315,13 @@ export interface McuBuildResult {
 }
 export const boardTerminal = (id: string) => `board:${id}`;
 export const partTerminal = (id: string, pin: string) => `${id}:${pin}`;
-const tangContacts = TANG_HEADER.map(({ fpga }) => padTerminal(fpga)).filter(
-  (terminal) => terminal !== boardNet(terminal),
-);
 export function allTerminals(project: McuProject) {
+  const rows = isTangBoard(project.board) && headerTerminals(project.board);
+  const contacts = rows
+    ? [...rows.left, ...rows.right].filter(Boolean)
+    : mcuBoards[project.board].pins.map((pin) => boardTerminal(pin.id));
   return [
-    ...mcuBoards[project.board].pins.map((pin) => boardTerminal(pin.id)),
-    ...(project.board === 'tangnano20k' ? tangContacts : []),
+    ...contacts,
     ...project.parts.flatMap((part) => partPinNames(part).map((pin) => partTerminal(part.id, pin))),
   ];
 }

@@ -1,6 +1,7 @@
 import type { Project, SimulationConfig, YosysNetlist } from '../../shared/types';
-import { BUTTON_PINS, CLOCK_PIN, LED_PINS } from './board-parts';
+import { boards, pinNumber, type TangBoardId } from '../../shared/boards';
 import { readCst } from './pin-planner';
+import { withActiveConstraints } from './physical-config';
 import { portBitName, simulationDefaults, type BoardPort, type LogicLevel } from './virtual-board';
 
 /** One bit of a top-level port. */
@@ -17,11 +18,12 @@ export interface LedBinding {
   /** The LED lights when the pin is 0. */
   activeLow: boolean;
 }
-export type ButtonId = 'S1' | 'S2';
+export type ButtonId = `S${number}`;
 export interface BoardWiring {
   leds: LedBinding[];
   buttons: Record<ButtonId, BitRef | null>;
-  /** Input port wired to the 27 MHz oscillator (pin 4). */
+  buttonsActiveLow: boolean;
+  /** Input port wired to the onboard oscillator. */
   clock: string | null;
   /** The .cst file assigns at least one board part. */
   fromConstraints: boolean;
@@ -43,49 +45,57 @@ export function signalIndex(ports: BoardPort[]): Map<string, BitRef> {
 
 /** Ports connected to board pins by the project's .cst files. */
 export function deriveWiring(project: Project, ports: BoardPort[]): BoardWiring {
+  const id = project.board === 'saylinx' ? 'tangnano20k' : project.board;
+  const board = boards[id];
   const index = signalIndex(ports);
   const direction = new Map(ports.map((port) => [port.name, port.direction]));
   const pins = new Map<number, BitRef>();
-  for (const directive of readCst(project)) {
-    if (directive.kind !== 'IO_LOC' || !/^\d+$/.test(directive.value)) continue;
+  for (const directive of readCst(withActiveConstraints(project))) {
+    if (directive.kind !== 'IO_LOC') continue;
     const ref = index.get(directive.signal);
-    const pin = Number(directive.value);
-    if (ref && !pins.has(pin)) pins.set(pin, ref);
+    const pin = pinNumber(id, directive.value);
+    if (ref && Number.isInteger(pin) && !pins.has(pin)) pins.set(pin, ref);
   }
-  const wired = (pin: number, wanted: 'input' | 'output') => {
-    const ref = pins.get(pin);
+  const wired = (location: string, wanted: 'input' | 'output') => {
+    const ref = pins.get(pinNumber(id, location));
     return ref && direction.get(ref.port) === wanted ? ref : null;
   };
-  const leds = LED_PINS.map((pin, i) => ({
+  const leds = board.leds.map((pin, i) => ({
     index: i,
-    pin,
+    pin: pinNumber(id, pin),
     ref: wired(pin, 'output'),
-    activeLow: true,
+    activeLow: board.ledsActiveLow,
   }));
-  const buttons = { S1: wired(BUTTON_PINS.S1, 'input'), S2: wired(BUTTON_PINS.S2, 'input') };
-  const clockRef = wired(CLOCK_PIN, 'input');
+  const buttons: BoardWiring['buttons'] = {};
+  board.buttons.forEach((location, index) => {
+    buttons[`S${index + 1}`] = wired(location, 'input');
+  });
+  const clockRef = wired(board.clock, 'input');
   const clockPort = clockRef && ports.find((port) => port.name === clockRef.port)?.width === 1;
   return {
     leds,
     buttons,
+    buttonsActiveLow: board.buttonsActiveLow,
     clock: clockPort ? clockRef.port : null,
-    fromConstraints: leds.some((led) => led.ref) || !!buttons.S1 || !!buttons.S2 || !!clockPort,
+    fromConstraints:
+      leds.some((led) => led.ref) || Object.values(buttons).some(Boolean) || !!clockPort,
   };
 }
 
-/** Manual override: show consecutive bits of one output on the six LEDs. */
+/** Manual override: show consecutive bits of one output on the board's LED channels. */
 export function manualLeds(
   ports: BoardPort[],
   output: string,
   firstBit: number,
   activeLow: boolean,
+  board: TangBoardId = 'tangnano20k',
 ): LedBinding[] {
   const port = ports.find((item) => item.name === output && item.direction === 'output');
-  return LED_PINS.map((pin, i) => {
+  return boards[board].leds.map((pin, i) => {
     const bit = firstBit + i;
     return {
       index: i,
-      pin,
+      pin: pinNumber(board, pin),
       activeLow,
       ref:
         port && bit >= 0 && bit < port.width
@@ -158,7 +168,7 @@ export interface BoardSimulationSetup {
   /** `null` for purely combinational designs: the board then reacts to inputs immediately. */
   clock: string | null;
   config: SimulationConfig;
-  /** Reset is wired to S1/S2: the button supplies it instead of the testbench generator. */
+  /** An onboard button supplies the reset instead of the testbench generator. */
   resetOnButton: string | null;
   seedStimuli: NonNullable<SimulationConfig['stimuli']>;
 }
@@ -171,14 +181,19 @@ export function boardSimulationSetup(
   const defaults = simulationDefaults(ports);
   const clock = wiring.clock ?? defaults.clock;
   const resetPort = defaults.reset && defaults.reset !== clock ? defaults.reset : null;
-  const resetButton = [wiring.buttons.S1, wiring.buttons.S2].find(
-    (ref) => ref && ref.port === resetPort,
-  );
+  const resetButton = Object.values(wiring.buttons).find((ref) => ref && ref.port === resetPort);
   const inputs = Object.fromEntries(
     ports
       .filter((port) => port.direction === 'input' && port.name !== clock)
       .map((port) => [port.name, /^(enable|en|ce)$/i.test(port.name) ? '1' : '0']),
   );
+  for (const button of Object.values(wiring.buttons))
+    if (button && button.port !== clock)
+      inputs[button.port] = writeInputBit(
+        inputs[button.port],
+        button.bit,
+        wiring.buttonsActiveLow ? 1 : 0,
+      );
   if (!clock) {
     return {
       clock: null,
@@ -199,10 +214,11 @@ export function boardSimulationSetup(
   const generated = resetPort && !resetOnButton ? resetPort : null;
   if (generated) delete inputs[generated];
   const seedStimuli: BoardSimulationSetup['seedStimuli'] = [];
-  if (resetOnButton && !defaults.resetActiveLow) {
+  if (resetOnButton && defaults.resetActiveLow === wiring.buttonsActiveLow) {
     // Hold the reset button for the first cycles so registers start from a known state.
-    inputs[resetOnButton] = '1';
-    seedStimuli.push({ cycle: defaults.resetCycles, inputs: { [resetOnButton]: '0' } });
+    const released = inputs[resetOnButton];
+    inputs[resetOnButton] = wiring.buttonsActiveLow ? '0' : '1';
+    seedStimuli.push({ cycle: defaults.resetCycles, inputs: { [resetOnButton]: released } });
   }
   return {
     clock,

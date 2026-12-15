@@ -7,6 +7,7 @@ import type { BuildResult, Project, ToolchainStatus } from '../shared/types';
 import type { YosysRequest, YosysWorkerMessage } from '../shared/worker-protocol';
 import { materializeCircuitProject } from '../shared/schematic';
 import { findPrimitiveModules } from '../shared/gowin-primitives';
+import { boards } from '../shared/boards';
 import { JobManager, type JobRecord } from './job-manager';
 import { parseDiagnostics, projectHash, RequestError } from './validation';
 
@@ -19,9 +20,10 @@ interface BuildRecord extends JobRecord<BuildResult> {
 }
 
 export function toolchainStatus(available: boolean, version?: string): ToolchainStatus {
+  const { name, device, family } = boards.tangnano20k;
   return {
     yosys: { available, engine: 'YoWASP · WebAssembly', version },
-    board: { name: 'Tang Nano 20K', device: 'GW2AR-LV18QN88C8/I7', family: 'GW2A-18C' },
+    board: { name, device, family },
     capabilities: {
       synthesis: available,
       simulation: false,
@@ -113,7 +115,9 @@ export class BuildManager extends JobManager<BuildResult, BuildRecord> {
     const sourceHash = projectHash(project);
     project = materializeCircuitProject(project);
     const taken =
-      project.board === 'tangnano20k' ? findPrimitiveModules(project.files)[0] : undefined;
+      project.board !== 'saylinx'
+        ? findPrimitiveModules(project.files, project.board)[0]
+        : undefined;
     if (taken)
       throw new RequestError(
         `${taken.file}:${taken.line}: имя модуля ${taken.module} занято примитивом Gowin. Переименуйте модуль, например в my_${taken.module.toLowerCase()}.`,

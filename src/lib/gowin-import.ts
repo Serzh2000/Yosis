@@ -1,4 +1,5 @@
 import type { Project } from '../../shared/types';
+import { boards, tangBoardIds, type TangBoardId } from '../../shared/boards';
 import { t } from '../../shared/i18n';
 import { maskVerilogSource, moduleDeclarations } from './verilog-modules';
 
@@ -67,12 +68,31 @@ export function guessTop(
   return (roots.length ? roots : names).sort((a, b) => size(b) - size(a))[0];
 }
 
+/** Gowin EDA saves the full package and speed grade in the Device element's pn attribute. */
+function boardsFromDevice(xml: string): Pick<FolderProject, 'board' | 'candidates'> {
+  const device = /<Device\b[^>]*>/i.exec(xml.replace(/<!--[\s\S]*?-->/g, ''))?.[0];
+  const part = device
+    ?.match(/\spn\s*=\s*["']([^"']+)["']/i)?.[1]
+    .trim()
+    .toUpperCase();
+  if (!part) return {};
+  const candidates = tangBoardIds.filter((id) => boards[id].device === part);
+  if (!candidates.length)
+    throw new Error(t('Для ПЛИС {part} нет поддерживаемой платы Tang.', { part }));
+  return candidates.length === 1 ? { board: candidates[0] } : { candidates };
+}
+
+export type FolderProject = Omit<Project, 'board'> & {
+  board?: TangBoardId;
+  candidates?: TangBoardId[];
+};
+
 /**
  * Turns a folder with a project of the vendor's IDE (Gowin EDA, a `.gprj` file) into a Logra
  * project. The `.gprj` names the sources; memory images next to them come along too. A folder
  * without a `.gprj` is taken as it is: every Verilog and constraint file in it.
  */
-export function projectFromFolder(files: FolderFile[], which?: string): Project {
+export function readFolderProject(files: FolderFile[], which?: string): FolderProject {
   const normal = files.map((file) => ({ ...file, path: file.path.replace(/\\/g, '/') }));
   const gprj = which
     ? normal.find((file) => file.path === which)
@@ -142,7 +162,19 @@ export function projectFromFolder(files: FolderFile[], which?: string): Project 
         ? 0
         : 1;
   named.sort((a, b) => rank(a) - rank(b));
-  return { name: name.slice(0, 100), top, board: 'tangnano20k', files: named };
+  return {
+    name: name.slice(0, 100),
+    top,
+    ...(gprj && boardsFromDevice(fileText(gprj))),
+    files: named,
+  };
+}
+
+/** Raw HDL defaults to Nano 20K. A shared device ID requires an explicit carrier selection. */
+export function projectFromFolder(files: FolderFile[], which?: string): Project {
+  const { candidates, ...project } = readFolderProject(files, which);
+  if (candidates) throw new Error(t('Выберите базовую плату для этой ПЛИС.'));
+  return { ...project, board: project.board ?? 'tangnano20k' };
 }
 
 /** Every vendor project in a picked folder: the pupil may have chosen a folder of several. */

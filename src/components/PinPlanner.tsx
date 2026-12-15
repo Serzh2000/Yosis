@@ -12,7 +12,16 @@ import {
 } from 'lucide-react';
 import type { Project, SourceFile, YosysNetlist } from '../../shared/types';
 import { useIsMobile } from '../hooks/useIsMobile';
-import { partForPin } from '../lib/board-parts';
+import { boards, pinLocation, pinNumber, tangIoType, type TangBoardId } from '../../shared/boards';
+import {
+  packagePinsFor,
+  pinName,
+  cstHeader,
+  defaultPull,
+  tangBoard,
+  standardForPin,
+  packageLabel,
+} from '../lib/tang-pins';
 import { mergeConstraints, withActiveConstraints } from '../lib/physical-config';
 import { t } from '../lib/i18n';
 import { explainPin } from '../lib/pin-glossary';
@@ -22,7 +31,6 @@ import {
   applyPinEdit,
   assignedPins,
   constraintPort,
-  packagePins,
   pinCompatibility,
   plannerIssues,
   plannerSignals,
@@ -40,8 +48,6 @@ import { PinPickerSheet, type PinChoice } from './PinPickerSheet';
 import './pin-planner.css';
 
 const directions = { input: t('Вход'), output: t('Выход'), inout: 'I/O' };
-const pinsByNumber = new Map(packagePins.map((pin) => [pin.number, pin]));
-const banks = [...new Set(packagePins.flatMap((pin) => pin.bank ?? []))].sort((a, b) => a - b);
 const none: CstDirective[] = [];
 const pageSize = 200;
 
@@ -49,7 +55,11 @@ type PullMode = PinEdit['pull'];
 type Draft = { signal: string; pin: number; pull: PullMode; pullEdited?: boolean };
 type VisualSignal = PlannerSignal | { name: string; direction: null };
 
-function indexAssignments(directives: CstDirective[], signals: ReadonlyMap<string, PlannerSignal>) {
+function indexAssignments(
+  directives: CstDirective[],
+  signals: ReadonlyMap<string, PlannerSignal>,
+  board: TangBoardId,
+) {
   const bySignal = new Map<string, CstDirective[]>();
   const byPin = new Map<number, string[]>();
   const records = new Map<string, CstDirective>();
@@ -67,7 +77,7 @@ function indexAssignments(directives: CstDirective[], signals: ReadonlyMap<strin
     const locations = bySignal.get(name) ?? [];
     locations.push(directive);
     bySignal.set(name, locations);
-    for (const number of assignedPins([directive])) {
+    for (const number of assignedPins([directive], board)) {
       const owners = byPin.get(number) ?? [];
       owners.push(directive.signal);
       byPin.set(number, owners);
@@ -86,10 +96,10 @@ function otherOwners(
   );
 }
 
-function singlePin(locations: CstDirective[]) {
-  return locations.length === 1 && /^\d+$/.test(locations[0].value)
-    ? Number(locations[0].value)
-    : null;
+function singlePin(locations: CstDirective[], board: TangBoardId) {
+  if (locations.length !== 1) return null;
+  const pin = pinNumber(board, locations[0].value);
+  return Number.isInteger(pin) ? pin : null;
 }
 
 function pullOf(
@@ -104,6 +114,7 @@ function pullOf(
 }
 
 function requiresText(
+  board: TangBoardId,
   locations: CstDirective[],
   directives: CstDirective[],
   signal: string,
@@ -112,17 +123,13 @@ function requiresText(
 ) {
   const standard = cstOnly ? undefined : readPinProperties(directives, signal, port).IO_TYPE;
   return (
-    (locations.length > 0 && singlePin(locations) === null) ||
-    (standard !== undefined && standard.toUpperCase() !== 'LVCMOS33')
+    (locations.length > 0 && singlePin(locations, board) === null) ||
+    !standardForPin(board, standard, singlePin(locations, board))
   );
 }
 
-function pinName(number: number) {
-  const part = partForPin(number);
-  return part && !part.service ? `${number} · ${part.caption}` : String(number);
-}
-
 const SignalTable = memo(function SignalTable({
+  board,
   signals,
   assignments,
   records,
@@ -133,6 +140,7 @@ const SignalTable = memo(function SignalTable({
   onPick,
   onOpenRecord,
 }: {
+  board: TangBoardId;
   signals: VisualSignal[];
   assignments: ReadonlyMap<string, CstDirective[]>;
   records: ReadonlyMap<string, CstDirective>;
@@ -156,7 +164,7 @@ const SignalTable = memo(function SignalTable({
         {signals.map((signal) => {
           const locations = assignments.get(signal.name) ?? none;
           const record = records.get(signal.name);
-          const number = singlePin(locations);
+          const number = singlePin(locations, board);
           const manual = locations.length > 0 && number === null;
           return (
             <tr key={signal.name} className={current === signal.name ? 'selected' : undefined}>
@@ -210,7 +218,7 @@ const SignalTable = memo(function SignalTable({
                     disabled={busy}
                     onClick={() => onPick(signal.name)}
                   >
-                    <span>{number === null ? t('Выбрать') : pinName(number)}</span>
+                    <span>{number === null ? t('Выбрать') : pinName(board, number)}</span>
                     <ChevronRight size={14} aria-hidden="true" />
                   </button>
                 )}
@@ -245,6 +253,13 @@ export function PinPlanner({
   renderEditor: (file: SourceFile, line?: number) => ReactNode;
 }) {
   const mobile = useIsMobile();
+  const board = tangBoard(sourceProject.board);
+  const profile = boards[board];
+  const packagePins = packagePinsFor(board);
+  const banks = useMemo(
+    () => [...new Set(packagePins.flatMap((pin) => pin.bank ?? []))].sort((a, b) => a - b),
+    [packagePins],
+  );
   const [view, setView] = useState<'planner' | 'text'>('planner');
   const [query, setQuery] = useState('');
   const [portFilter, setPortFilter] = useState<'all' | 'unassigned' | 'cst'>('all');
@@ -281,7 +296,10 @@ export function PinPlanner({
     byPin,
     records: activeRecords,
     unmatchedOwners,
-  } = useMemo(() => indexAssignments(directives, signalsByName), [directives, signalsByName]);
+  } = useMemo(
+    () => indexAssignments(directives, signalsByName, board),
+    [directives, signalsByName, board],
+  );
   // Keep links to obsolete names in other files for review, without occupying pins
   // or supplying assignments for the active module from a different constraint set.
   const records = useMemo(() => {
@@ -322,13 +340,16 @@ export function PinPlanner({
     () => (rtl ? plannerIssues(project, signals) : []),
     [project, signals, rtl],
   );
-  const suggestions = useMemo(() => quickSuggestions(signals, directives), [signals, directives]);
+  const suggestions = useMemo(
+    () => quickSuggestions(signals, directives, board),
+    [signals, directives, board],
+  );
   const ledPlan = useMemo(
     () =>
-      ledBusPlan(signals, directives).filter(
-        (item) => singlePin(bySignal.get(item.signal) ?? none) !== item.pin,
+      ledBusPlan(signals, directives, board).filter(
+        (item) => singlePin(bySignal.get(item.signal) ?? none, board) !== item.pin,
       ),
-    [bySignal, directives, signals],
+    [bySignal, directives, signals, board],
   );
   const files = sourceProject.files.filter((file) => file.name.endsWith('.cst'));
   const matching = useMemo(() => {
@@ -342,13 +363,14 @@ export function PinPlanner({
       if (record?.file.toLowerCase().includes(term) || record?.signal.toLowerCase().includes(term))
         return true;
       return locations?.some(({ value }) => {
+        const pin = pinNumber(board, value);
         return (
           value.toLowerCase().includes(term) ||
-          (/^\d+$/.test(value) && pinName(Number(value)).toLowerCase().includes(term))
+          (Number.isInteger(pin) && pinName(board, pin).toLowerCase().includes(term))
         );
       });
     });
-  }, [activeFilter, bySignal, query, records, visiblePorts]);
+  }, [activeFilter, bySignal, query, records, visiblePorts, board]);
   // An orphan in an alternative file is a navigation target. Only an explicit
   // click on it can switch the destination of a pin edit.
   const editable = (item: VisualSignal) => item.direction !== null || activeRecords.has(item.name);
@@ -369,14 +391,15 @@ export function PinPlanner({
   const shownFileName = view === 'text' ? (textFile?.name ?? fileName) : fileName;
   const cstOnly = current?.direction === null;
   const currentPort = current?.direction ? current : undefined;
-  const oldPin = singlePin(locations);
+  const oldPin = singlePin(locations, board);
   const originalPull = constraintName ? pullOf(directives, constraintName, currentPort) : 'NONE';
   const pending = draft?.signal === current?.name ? draft : null;
   const selectedPin = pending?.pin ?? oldPin;
   const pull = pending?.pull ?? originalPull;
-  const contact = selectedPin === null ? undefined : pinsByNumber.get(selectedPin);
+  const contact = selectedPin === null ? undefined : packagePins[selectedPin - 1];
   const manual =
-    !!constraintName && requiresText(locations, directives, constraintName, currentPort, cstOnly);
+    !!constraintName &&
+    requiresText(board, locations, directives, constraintName, currentPort, cstOnly);
   const dirty =
     !!pending &&
     (pending.pin !== oldPin ||
@@ -388,7 +411,7 @@ export function PinPlanner({
   const holderSignal = holder ? constraintPort(holder, signalsByName) : undefined;
   const holderLocations = holder ? (bySignal.get(holderSignal?.name ?? holder) ?? none) : none;
   const staleHolder = portsVerified && !!holder && unmatchedOwners.has(holder);
-  const oldContact = oldPin === null ? undefined : pinsByNumber.get(oldPin);
+  const oldContact = oldPin === null ? undefined : packagePins[oldPin - 1];
   const swapPin =
     current &&
     holderSignal &&
@@ -400,9 +423,9 @@ export function PinPlanner({
       : null;
   const holderConflict =
     contact && holder
-      ? holders.length > 1 || requiresText(holderLocations, directives, holder, holderSignal)
+      ? holders.length > 1 || requiresText(board, holderLocations, directives, holder, holderSignal)
         ? t('Конфликт на выводе {pin}. Исправьте назначения в тексте .cst.', {
-            pin: contact.number,
+            pin: contact.location,
           })
         : !holderSignal && !staleHolder
           ? t('В .cst указан {holder}. Нажмите «Прочитать порты», чтобы проверить запись.', {
@@ -442,7 +465,7 @@ export function PinPlanner({
                 directives,
                 constraintName ?? current.name,
                 currentPort,
-                current.direction !== null && [87, 88].includes(number) ? 'DOWN' : 'NONE',
+                current.direction !== null ? defaultPull(board, number) : 'NONE',
               ),
             },
       );
@@ -450,7 +473,7 @@ export function PinPlanner({
       if (mobile)
         requestAnimationFrame(() => editPanel.current?.scrollIntoView({ block: 'nearest' }));
     },
-    [busy, constraintName, current, currentPort, directives, manual, mobile],
+    [busy, constraintName, current, currentPort, directives, manual, mobile, board],
   );
 
   const chooseSignal = useCallback(
@@ -481,6 +504,7 @@ export function PinPlanner({
       const locations = bySignal.get(name) ?? none;
       if (
         requiresText(
+          board,
           locations,
           directives,
           records.get(name)?.signal ?? name,
@@ -494,7 +518,7 @@ export function PinPlanner({
       chooseSignal(name);
       setPicking(name);
     },
-    [bySignal, chooseSignal, directives, records, selectRow, signalsByName],
+    [bySignal, chooseSignal, directives, records, selectRow, signalsByName, board],
   );
 
   const pickingSignal = picking ? portsByName.get(picking) : undefined;
@@ -521,14 +545,18 @@ export function PinPlanner({
                       : 'free';
               return {
                 number: item.number,
-                label: [item.io, ...item.functions].filter(Boolean).join('/'),
-                role: partForPin(item.number)?.caption ?? '',
+                location: item.location,
+                label: [
+                  [item.io, ...item.functions].filter(Boolean).join('/'),
+                  tangIoType(board, item.number),
+                ].join(' · '),
+                role: item.role ?? '',
                 holder: others.join(', ') || undefined,
                 status,
               };
             })
         : [],
-    [byPin, pickingSignal, portsVerified, signalsByName],
+    [byPin, pickingSignal, portsVerified, signalsByName, packagePins, board],
   );
 
   function removeHolder(base: Project, name: string, number: number) {
@@ -541,7 +569,7 @@ export function PinPlanner({
     if (!holder || !contact || busy || holderConflict) return;
     try {
       onChange(removeHolder(project, holder, contact.number));
-      setFeedback({ text: t('Вывод {pin} освобождён.', { pin: contact.number }) });
+      setFeedback({ text: t('Вывод {pin} освобождён.', { pin: contact.location }) });
     } catch (cause) {
       setFeedback({
         text: cause instanceof Error ? cause.message : t('Не удалось сохранить назначение.'),
@@ -585,7 +613,10 @@ export function PinPlanner({
             ? t('Устаревшая запись для {holder} удалена.', { holder })
             : swapPin === null
               ? t('Сигнал {other} остался без вывода.', { other: holder })
-              : t('Сигнал {other} переехал на вывод {old}.', { other: holder, old: swapPin })
+              : t('Сигнал {other} переехал на вывод {old}.', {
+                  other: holder,
+                  old: pinLocation(board, swapPin),
+                })
           : '';
       setFeedback({
         text: release
@@ -593,7 +624,7 @@ export function PinPlanner({
           : [
               t('{name} → {pin}. Назначение записано в {fileName}.', {
                 name: current.name,
-                pin: selectedPin ?? '',
+                pin: selectedPin === null ? '' : pinLocation(board, selectedPin),
                 fileName,
               }),
               note,
@@ -636,7 +667,7 @@ export function PinPlanner({
         ...project.files,
         {
           name: fileName,
-          content: `${t('// Назначения Tang Nano 20K: номера выводов корпуса QN88.')}\n`,
+          content: cstHeader(project),
         },
       ],
     });
@@ -662,15 +693,18 @@ export function PinPlanner({
           ? staleHolder
             ? t(
                 'В .cst вывод {pin} указан для {holder}. Этого порта больше нет в верхнем модуле.',
-                { pin: contact.number, holder },
+                { pin: contact.location, holder },
               )
             : swapPin === null
               ? t('После назначения {holder} останется без вывода.', { holder })
-              : t('После назначения {holder} перейдёт на вывод {pin}.', { holder, pin: swapPin })
-          : '');
+              : t('После назначения {holder} перейдёт на вывод {pin}.', {
+                  holder,
+                  pin: pinLocation(board, swapPin),
+                })
+          : (contact?.hint ?? ''));
   const feedbackIsError = feedback ? !!feedback.error : !!conflict;
 
-  const inspectedPin = inspected === null ? undefined : pinsByNumber.get(inspected);
+  const inspectedPin = inspected === null ? undefined : packagePins[inspected - 1];
   return (
     <section className="pin-planner">
       <header className="pin-toolbar">
@@ -815,6 +849,7 @@ export function PinPlanner({
                 </div>
                 <div className="pin-signal-scroll" ref={signalScroll}>
                   <SignalTable
+                    board={board}
                     signals={visibleSignals}
                     assignments={bySignal}
                     records={records}
@@ -902,7 +937,7 @@ export function PinPlanner({
                     {suggestions.map((item) => (
                       <div className="pin-suggest-row" key={item.signal}>
                         <span title={item.reason}>
-                          <code>{item.signal}</code> → {pinName(item.pin)}
+                          <code>{item.signal}</code> → {pinName(board, item.pin)}
                         </span>
                         <button
                           type="button"
@@ -960,7 +995,7 @@ export function PinPlanner({
                         data-empty={!locations.length || undefined}
                       >
                         {oldPin !== null
-                          ? pinName(oldPin)
+                          ? pinName(board, oldPin)
                           : locations.map((item) => item.value).join(', ') || t('Без вывода')}
                       </strong>
                     </div>
@@ -978,7 +1013,7 @@ export function PinPlanner({
                             onClick={() => openPicker(current.name)}
                           >
                             {pending && contact
-                              ? pinName(contact.number)
+                              ? pinName(board, contact.number)
                               : locations.length
                                 ? t('Выбрать другой')
                                 : t('Выбрать контакт')}
@@ -1009,7 +1044,7 @@ export function PinPlanner({
                             disabled={busy}
                             onClick={releaseContact}
                           >
-                            {t('Освободить вывод {pin}', { pin: contact.number })}
+                            {t('Освободить вывод {pin}', { pin: contact.location })}
                           </button>
                         ) : locations.length > 0 && !dirty ? (
                           <button
@@ -1072,7 +1107,7 @@ export function PinPlanner({
                             {[
                               contact.io,
                               contact.bank !== undefined ? `Bank ${contact.bank}` : '',
-                              'LVCMOS33',
+                              tangIoType(board, contact.number),
                             ]
                               .filter(Boolean)
                               .join(' · ')}
@@ -1098,6 +1133,7 @@ export function PinPlanner({
                             contact.number,
                             mobile ? 1.9 : 1.35,
                             Number(previous?.key ?? 0) + 1,
+                            board,
                           ),
                         );
                         if (mobile)
@@ -1145,8 +1181,8 @@ export function PinPlanner({
           <section className="pin-map-panel" ref={mapPanel} aria-label={t('Корпус и назначение')}>
             <div className="pin-map-tools">
               <div className="pin-map-title">
-                <h2>{t('Корпус QN88')}</h2>
-                <span>Tang Nano 20K</span>
+                <h2>{t('Корпус {package}', { package: packageLabel(board) })}</h2>
+                <span>{profile.name}</span>
               </div>
               {mobile && (
                 <button
@@ -1182,6 +1218,7 @@ export function PinPlanner({
               <>
                 <div className="pin-package-container">
                   <PinPackageMap
+                    board={board}
                     assignments={byPin}
                     unmatchedOwners={unmatchedOwners}
                     portsVerified={portsVerified}
@@ -1216,11 +1253,7 @@ export function PinPlanner({
                     <i className="pin-key-reserved" />
                     {t('Служебный')}
                   </span>
-                  <a
-                    href="https://wiki.sipeed.com/hardware/en/tang/tang-nano-20k/nano-20k.html#Pin-diagram"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
+                  <a href={profile.pinoutUrl} target="_blank" rel="noreferrer">
                     {t('Схема выводов платы')}
                   </a>
                 </footer>
@@ -1246,13 +1279,13 @@ export function PinPlanner({
       {inspectedPin && (
         <Dialog
           className="dialog pin-explain-dialog"
-          title={t('Что написано у вывода {number}', { number: inspectedPin.number })}
+          title={t('Что написано у вывода {number}', { number: inspectedPin.location })}
           onClose={() => setInspected(null)}
         >
           <dl>
             {explainPin(
               inspectedPin,
-              partForPin(inspectedPin.number)?.caption ?? '',
+              inspectedPin.role ?? '',
               byPin.get(inspectedPin.number)?.join(', '),
             ).map((item) => (
               <div key={item.term}>

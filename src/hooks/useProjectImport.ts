@@ -2,20 +2,24 @@ import { useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type { OpenProject, ProjectSelection } from './useProjectSwitch';
 import { MAX_PROJECT_JSON_BYTES } from '../../shared/project-limits';
+import type { TangBoardId } from '../../shared/boards';
 import {
   IMPORTED_FILE,
   MAX_IMPORTED_FILE_BYTES,
   gowinProjects,
-  projectFromFolder,
+  readFolderProject,
   type FolderFile,
+  type FolderProject,
 } from '../lib/gowin-import';
 import { identifyProject, validateProject, validateProjectBackup } from '../lib/projects';
 import { t } from '../../shared/i18n';
 
-export type FolderChoice = {
-  files: FolderFile[];
-  projects: { path: string; title: string }[];
-};
+export type FolderChoice =
+  | {
+      files: FolderFile[];
+      projects: { path: string; title: string }[];
+    }
+  | { project: FolderProject };
 
 const MAX_IMPORTED_FILES = 400;
 
@@ -57,6 +61,19 @@ export function useProjectImport({
     }
   };
 
+  async function openFolderProject(
+    files: FolderFile[],
+    isCurrent: ProjectSelection,
+    path?: string,
+  ) {
+    const project = readFolderProject(files, path);
+    if (!project.board) {
+      setFolderChoice({ project });
+      return;
+    }
+    await openProject(identifyProject(validateProject(project), true), { isCurrent });
+  }
+
   /** A folder with a project of the vendor's IDE (or just Verilog files) picked by the pupil. */
   const importFolder = async (list: FileList | null) => {
     if (!list?.length || busyRef.current) return;
@@ -78,10 +95,7 @@ export function useProjectImport({
       const found = gowinProjects(files);
       // A folder of several projects: the pupil says which one.
       if (found.length > 1) setFolderChoice({ files, projects: found });
-      else
-        await openProject(identifyProject(validateProject(projectFromFolder(files)), true), {
-          isCurrent,
-        });
+      else await openFolderProject(files, isCurrent);
     } catch (cause) {
       if (isCurrent())
         onError(cause instanceof Error ? cause.message : t('Не удалось открыть папку проекта.'));
@@ -90,14 +104,28 @@ export function useProjectImport({
 
   /** Ученик выбрал один из нескольких проектов папки. */
   const chooseFolderProject = async (path: string) => {
-    if (!folderChoice || busyRef.current) return;
+    if (!folderChoice || !('files' in folderChoice) || busyRef.current) return;
     const isCurrent = beginSelection();
     const { files } = folderChoice;
     setFolderChoice(null);
     try {
-      await openProject(identifyProject(validateProject(projectFromFolder(files, path)), true), {
-        isCurrent,
-      });
+      await openFolderProject(files, isCurrent, path);
+    } catch (cause) {
+      if (isCurrent())
+        onError(cause instanceof Error ? cause.message : t('Не удалось открыть проект.'));
+    }
+  };
+
+  const chooseFolderBoard = async (board: TangBoardId) => {
+    if (!folderChoice || !('project' in folderChoice) || busyRef.current) return;
+    const isCurrent = beginSelection();
+    setFolderChoice(null);
+    try {
+      const { candidates, ...source } = folderChoice.project;
+      if (candidates && !candidates.includes(board))
+        throw new Error(t('Выберите базовую плату для этой ПЛИС.'));
+      const project = validateProject({ ...source, board });
+      await openProject(identifyProject(project, true), { isCurrent });
     } catch (cause) {
       if (isCurrent())
         onError(cause instanceof Error ? cause.message : t('Не удалось открыть проект.'));
@@ -112,6 +140,7 @@ export function useProjectImport({
     importProject,
     importFolder,
     chooseFolderProject,
+    chooseFolderBoard,
     pickProjectFile: () => importRef.current?.click(),
     pickProjectFolder: () => folderRef.current?.click(),
   };

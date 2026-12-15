@@ -17,7 +17,8 @@ export type WorkTab =
 export type WorkspaceStatus = 'success' | 'error' | 'stale' | 'busy';
 
 export function boardSupportsTab(board: BoardId, tab: WorkTab): boolean {
-  return board === 'tangnano20k' || (tab !== 'technology' && tab !== 'chip' && tab !== 'virtual');
+  if (tab === 'virtual') return board !== 'saylinx';
+  return board !== 'saylinx' || (tab !== 'technology' && tab !== 'chip');
 }
 
 /** Вкладки в порядке показа: подпись на кнопке и подсказка к ней. */

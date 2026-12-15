@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   ChevronRight,
@@ -21,12 +21,14 @@ import { ExamplesDialog } from './ExamplesDialog';
 import { ProjectCreateChoices } from './ProjectCreateChoices';
 import { ProjectLibraryDialog } from './ProjectLibraryDialog';
 import { ProjectWizard } from './ProjectWizard';
-import { boards } from '../../shared/boards';
+import { boards, tangBoardIds, type TangBoardId } from '../../shared/boards';
+import { suggestWizardName } from '../lib/project-wizard';
+import { copyToTang } from '../lib/tang-copy';
 import './project-hub.css';
 import { t } from '../lib/i18n';
 
 export type ProjectHubView = 'create' | 'examples' | 'library';
-type ReportSection = 'save' | 'export' | 'backup';
+type ReportSection = 'save' | 'export' | 'backup' | 'board';
 
 export interface ProjectHubProps {
   renderSync: (onBusyChange: (busy: boolean) => void) => ReactNode;
@@ -57,6 +59,7 @@ export function ProjectHub(props: ProjectHubProps) {
   const [start, setStart] = useState<string | null>(props.initialStart ?? null);
   const [catalog, setCatalog] = useState(props.initialView === 'examples');
   const [busy, setBusy] = useState(false);
+  const [target, setTarget] = useState<TangBoardId | ''>('');
   const [name, setName] = useState<string | null>(null);
   // A report stays in the section whose button caused it, under that button.
   const [report, setReport] = useState<{
@@ -66,7 +69,16 @@ export function ProjectHub(props: ProjectHubProps) {
   } | null>(null);
   const content = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef(false);
-  const names = props.projects.map((project) => project.name);
+  const names = useMemo(() => props.projects.map((project) => project.name), [props.projects]);
+  const copy = useMemo(() => {
+    if (!target || page !== 'current' || target === props.project.board) return;
+    try {
+      const base = props.project.name.slice(0, 80) + '-' + target;
+      return copyToTang(props.project, target, suggestWizardName(names, base));
+    } catch (error) {
+      return error instanceof Error ? error.message : t('Не удалось выполнить действие.');
+    }
+  }, [names, props.project, target, page]);
   const exportName = props.project.name.replace(/[^A-Za-z0-9_-]/g, '_') || 'project';
   useLayoutEffect(() => {
     const pane = content.current;
@@ -195,9 +207,16 @@ export function ProjectHub(props: ProjectHubProps) {
                 key={start}
                 embedded
                 initialStart={start}
+                initialTang={props.project.board === 'saylinx' ? undefined : props.project.board}
                 initialStep={1}
                 existingNames={names}
-                initialName={start === 'blank' ? undefined : `my-${start}`}
+                initialName={
+                  start === 'blank'
+                    ? undefined
+                    : start === 'tang-blink'
+                      ? 'my-blink'
+                      : `my-${start}`
+                }
                 onBusyChange={setBusy}
                 onCreate={props.onCreate}
                 onClose={() => chooseStart(null)}
@@ -214,6 +233,7 @@ export function ProjectHub(props: ProjectHubProps) {
                 onBlank={() => chooseStart('blank')}
                 onSchematic={() => chooseStart('schematic')}
                 onExamples={() => showCatalog(true)}
+                onTang={() => chooseStart('tang-blink')}
                 onSaylinx={() => chooseStart('saylinx')}
                 onImport={() => {
                   props.onClose();
@@ -343,6 +363,91 @@ export function ProjectHub(props: ProjectHubProps) {
                   </div>
                   {reportOf('save')}
                 </section>
+                {props.project.board !== 'saylinx' && (
+                  <section
+                    className="project-hub-project-section hub-board-copy"
+                    aria-labelledby="copy-board-heading"
+                  >
+                    <h4 id="copy-board-heading">{t('Копия для другой платы')}</h4>
+                    <div className="hub-rename-row">
+                      <select
+                        aria-label={t('Плата для копии')}
+                        value={target}
+                        disabled={busy}
+                        onChange={(event) => {
+                          setTarget(event.target.value as TangBoardId | '');
+                          setReport(null);
+                        }}
+                      >
+                        <option value="">{t('Выберите плату')}</option>
+                        {tangBoardIds
+                          .filter((id) => id !== props.project.board)
+                          .map((id) => (
+                            <option key={id} value={id}>
+                              {boards[id].name}
+                            </option>
+                          ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="button subtle"
+                        disabled={busy || !copy || typeof copy === 'string'}
+                        onClick={() => {
+                          if (copy && typeof copy !== 'string')
+                            void run(
+                              () => props.onCreate(copy.project),
+                              t('Копия создана'),
+                              'board',
+                            );
+                        }}
+                      >
+                        {t('Создать копию')}
+                      </button>
+                    </div>
+                    {typeof copy === 'string' ? (
+                      <p role="alert">{copy}</p>
+                    ) : (
+                      copy && (
+                        <div role="status">
+                          <p>
+                            <strong>{copy.project.name}</strong> ·{' '}
+                            {boards[copy.project.board].device}
+                          </p>
+                          <p>
+                            {t(
+                              'Код и схема сохранятся. Ограничения и макет останутся в оригинале. Проверьте назначения и полярность кнопок и светодиодов.',
+                            )}
+                          </p>
+                          <p>
+                            {copy.project.board !== 'saylinx' &&
+                              boards[props.project.board].clockMHz !==
+                                boards[copy.project.board].clockMHz && (
+                                <strong>
+                                  {t(
+                                    'Частота изменится с {from} до {to} МГц. Проверьте делители частоты в коде.',
+                                    {
+                                      from: boards[props.project.board].clockMHz,
+                                      to: boards[copy.project.board].clockMHz,
+                                    },
+                                  )}{' '}
+                                </strong>
+                              )}
+                            {copy.assigned.length
+                              ? copy.assigned.join(' · ')
+                              : t('Назначьте выводы вручную.')}
+                          </p>
+                          {copy.review.length > 0 && (
+                            <p className="hub-board-review">
+                              {t('Проверьте вручную')} — {copy.review.slice(0, 12).join(', ')}
+                              {copy.review.length > 12 && ` … (+${copy.review.length - 12})`}
+                            </p>
+                          )}
+                        </div>
+                      )
+                    )}
+                    {reportOf('board')}
+                  </section>
+                )}
                 <section
                   className="project-hub-project-section"
                   aria-labelledby="project-export-heading"

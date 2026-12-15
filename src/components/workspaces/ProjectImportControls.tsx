@@ -1,4 +1,5 @@
 import type { useProjectImport } from '../../hooks/useProjectImport';
+import { boards, tangBoardIds } from '../../../shared/boards';
 import { Dialog } from '../Dialog';
 import { t } from '../../lib/i18n';
 
@@ -29,7 +30,40 @@ export function ProjectImportControls({
         hidden
         onChange={(event) => void imports.importFolder(event.target.files)}
       />
-      {folderChoice && (
+      {folderChoice && 'project' in folderChoice && (
+        <Dialog
+          title={t('Выберите плату Tang')}
+          className="dialog folder-choice"
+          onClose={imports.closeFolderChoice}
+        >
+          <p>
+            {folderChoice.project.candidates
+              ? t(
+                  'Чип {part} используется на нескольких платах. Выберите свою и проверьте назначения в .cst.',
+                  { part: boards[folderChoice.project.candidates[0]].device },
+                )
+              : t(
+                  'В проекте «{name}» не указана модель ПЛИС. Проверьте назначения в .cst перед сборкой.',
+                  { name: folderChoice.project.name },
+                )}
+          </p>
+          <ul>
+            {(folderChoice.project.candidates ?? tangBoardIds).map((id) => (
+              <li key={id}>
+                <button
+                  type="button"
+                  className="button subtle"
+                  onClick={() => imports.chooseFolderBoard(id)}
+                >
+                  <span>{boards[id].name}</span>
+                  <code>{boards[id].device}</code>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Dialog>
+      )}
+      {folderChoice && 'projects' in folderChoice && (
         <Dialog
           title={t('В папке несколько проектов')}
           className="dialog folder-choice"

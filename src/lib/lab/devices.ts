@@ -3,10 +3,12 @@ import { deviceFactories } from './bus/registry';
 import { resolvePart, type PartDef, type PartOptions, type PinDef } from './catalog';
 import { analogSensors, sensorStimulus } from './analog-sensors';
 
+/** Timing of the original Nano bench, also used by device fixtures with no board. */
 export const BOARD_CLOCK_HZ = 27_000_000;
 
 /** What a device may ask of the laboratory it is plugged into. */
 export interface DeviceHost {
+  readonly clockHz?: number;
   cycle(): number;
   /** Drive one of the device's `out` pins; `at` schedules the change for a later cycle. */
   out(device: Device, pin: number, level: 0 | 1, at?: number): void;
@@ -38,6 +40,8 @@ export function sameView(a: Record<string, unknown>, b: Record<string, unknown>)
 
 /** Behaviour of one part on the bench. `view` is what its picture is drawn from. */
 export abstract class Device {
+  /** Local to this bench so boards with different oscillators can run side by side. */
+  readonly clockHz: number;
   /** One entry per pin of the part; null where nothing from the FPGA arrives. */
   probes: (LabProbe | null)[];
   /** Share of the last frame each pin spent high (its level while time stands still). */
@@ -65,6 +69,7 @@ export abstract class Device {
     opts: Options,
     protected host: DeviceHost,
   ) {
+    this.clockHz = host.clockHz ?? BOARD_CLOCK_HZ;
     this.options = opts;
     const resolved = resolvePart(def, opts);
     this.pins = resolved.pins;
@@ -125,7 +130,7 @@ export abstract class Device {
   protected frequency(pin: number, cycle: number): number {
     const probe = this.probes[pin];
     if (!probe || probe.period <= 0 || cycle - probe.lastRise > probe.period * 2 + 2) return 0;
-    return BOARD_CLOCK_HZ / probe.period;
+    return this.clockHz / probe.period;
   }
 }
 
@@ -419,7 +424,7 @@ class Gauge extends Device {
   protected update(cycle: number) {
     const probe = this.probes[0];
     const frequency = this.frequency(0, cycle);
-    const pulseMs = probe && frequency ? (probe.pulse / BOARD_CLOCK_HZ) * 1000 : 0;
+    const pulseMs = probe && frequency ? (probe.pulse / this.clockHz) * 1000 : 0;
     this.view = {
       wired: !!probe,
       level: this.level(0),
@@ -515,7 +520,9 @@ class Analyzer extends Device {
     if (name === 'window') this.opts.window = value;
   }
   protected update(cycle: number) {
-    const window = (this.opts.window as number | undefined) ?? 2000;
+    // Saved window IDs are in 27 MHz ticks. Keep the same time span on faster boards.
+    const option = (this.opts.window as number | undefined) ?? 2000;
+    const window = Math.round((option * this.clockHz) / BOARD_CLOCK_HZ);
     const from = cycle - window;
     this.view = {
       window,
@@ -568,7 +575,7 @@ class Pulse extends Device {
     this.schedule(this.host.cycle());
   }
   private schedule(cycle: number) {
-    const half = Math.max(1, Math.round(BOARD_CLOCK_HZ / this.hz / 2));
+    const half = Math.max(1, Math.round(this.clockHz / this.hz / 2));
     const next = cycle + half;
     this.cancelNext = this.host.after(next, () => {
       this.levelNow = (this.levelNow ^ 1) as 0 | 1;
@@ -588,7 +595,7 @@ class Uart extends Device {
   private text = '';
   private txFree = 0;
   private get bit() {
-    return BOARD_CLOCK_HZ / ((this.opts.baud as number | undefined) ?? 115200);
+    return this.clockHz / ((this.opts.baud as number | undefined) ?? 115200);
   }
   start() {
     this.host.out(this, 1, 1);

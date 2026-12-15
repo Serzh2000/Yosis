@@ -198,7 +198,10 @@ test('compiled and cached Saylinx build directories both follow retention', asyn
   const compiled = await manager.create(project);
   const metadata = async (id: string) =>
     JSON.parse(await readFile(path.join(root, id, 'metadata.json'), 'utf8'));
-  await waitFor(async () => (await metadata(compiled.id)).status === 'success');
+  // Poll the public job state, then check the committed file. Opening metadata.json
+  // during each poll can block the writer's atomic rename on Windows.
+  await waitFor(async () => (await manager.get(compiled.id)).status === 'success');
+  assert.equal((await metadata(compiled.id)).status, 'success');
   assert.match((await metadata(compiled.id)).projectHash, /^[\da-f]{64}$/);
   assert.equal(manager.runs, 2);
 

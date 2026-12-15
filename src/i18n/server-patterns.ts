@@ -79,8 +79,16 @@ export const serverPatterns: ServerPattern[] = [
 
   // Размещение (nextpnr)
   pat(
-    'Порту {0} назначен вывод {1} ({2}): он занят конфигурацией платы, и сигнал на нём не появится. Выберите другой вывод во вкладке «Выводы».',
-    'Port {0} is assigned pin {1} ({2}): it is used by the board configuration, and the signal will not appear on it. Choose another pin in the Pins tab.',
+    'Идентификатор кристалла в .fs не соответствует плате {0}. Проверьте выбор платы и сборку.',
+    'The chip ID in the .fs file does not match the {0} board. Check the selected board and build.',
+  ),
+  pat(
+    'Порту {0} назначен вывод {1} вне корпуса {2}. Выберите другой вывод во вкладке «Выводы».',
+    'Port {0} uses pin {1}, which does not exist on the {2} package. Choose another pin in the Pins tab.',
+  ),
+  pat(
+    'Порту {0} назначен вывод {1} ({2}): этот контакт недоступен для сигналов проекта. Выберите другой вывод во вкладке «Выводы».',
+    'Port {0} is assigned pin {1} ({2}): this pin is unavailable for project signals. Choose another pin in the Pins tab.',
   ),
   pat('Инструменты: {0}', 'Tools: {0}'),
   pat(
