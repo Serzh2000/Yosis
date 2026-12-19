@@ -3,19 +3,6 @@ import type { Project } from '../shared/types';
 import { blink } from '../tests/fixtures/blink';
 import { inspectSchematic } from './rtl-geometry';
 
-// Inspect the actual SVG polylines. A perpendicular crossing is fine, but two
-// separate constants must never share a horizontal or vertical stretch of wire.
-function segments(path: string) {
-  const points = [...path.matchAll(/[ML]([-.\d]+),([-.\d]+)/g)].map(([, x, y]) => [+x, +y]);
-  expect(points.length).toBeGreaterThan(1);
-  return points.slice(1).map(([x, y], i) => {
-    const [x0, y0] = points[i];
-    const horizontal = y0 === y;
-    const range = horizontal ? [x0, x] : [y0, y];
-    return { horizontal, line: horizontal ? y : x, lo: Math.min(...range), hi: Math.max(...range) };
-  });
-}
-
 async function synthesize(page: Page, top: string, content: string) {
   const project: Project = {
     name: top,
@@ -39,31 +26,22 @@ test('blink keeps the threshold, increment and six LED lanes distinct in both RT
   const canvas = await synthesize(page, 'blink', blink);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await expect(canvas.locator('.schematic-node[data-cell]')).toHaveCount(5);
-  await expect(canvas.locator('.schematic-edge')).toHaveCount(12);
-  const constants = canvas.locator('.schematic-node.kind-constant');
-  await expect(constants).toHaveCount(2);
-
-  const routes = [];
+  await expect(canvas.locator('.schematic-edge')).toHaveCount(10);
+  // The threshold and the increment are written at their pins: no blocks and no long wires.
+  await expect(canvas.locator('.schematic-node.kind-constant')).toHaveCount(0);
   for (const [value, type] of [
     ['13 499 999', '$eq'],
     ['1', '$add'],
   ]) {
-    const constant = constants.filter({ has: page.getByText(value, { exact: true }) });
-    const source = await constant.locator('[data-port]').getAttribute('data-port');
     const cell = canvas.locator('.schematic-node[aria-label$=", ' + type + '"]');
+    await expect(cell.locator('[data-pin="B"] text')).toHaveText(
+      new RegExp(` = ${value.replace(/\s/g, '\\s')}$`),
+    );
     const target = await cell.locator('[data-port$="/p:B"]').getAttribute('data-port');
-    const wire = canvas.locator('.schematic-edge[data-target-port="' + target + '"]');
-    await expect(wire).toHaveCount(1);
-    await expect(wire).toHaveAttribute('data-source-port', source!);
-    const path = await wire.locator('.schematic-edge-line').getAttribute('d');
-    routes.push(segments(path!));
+    await expect(canvas.locator(`.schematic-edge[data-target-port="${target}"]`)).toHaveCount(0);
   }
-  for (const a of routes[0]) {
-    for (const b of routes[1]) {
-      if (a.horizontal === b.horizontal && a.line === b.line)
-        expect(Math.min(a.hi, b.hi) - Math.max(a.lo, b.lo)).toBeLessThanOrEqual(0);
-    }
-  }
+  // A straight wire has no height, so it is counted rather than asked to be visible.
+  await expect(canvas.locator('.schematic-edge-line.is-clock')).toHaveCount(2);
   await expect(
     canvas.locator('.schematic-edge[data-target-port="port:led/p:led"]'),
   ).toHaveAttribute('data-bus-slice', 'Y → led[5:0] (×6)');

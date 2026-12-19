@@ -126,3 +126,60 @@ export function addBusConnectors(graph: NetlistGraph) {
   for (const [key, group] of incoming) connect(pins.get(key)!, group, false);
   return { ...graph, nodes, edges };
 }
+
+/**
+ * A literal is not a part of the circuit worth a block and a long wire: its value is written at
+ * the pin it feeds, as Gowin's schematic viewer does. Only the drawing changes. A literal that
+ * feeds a module output stays a block, so the output does not look unconnected.
+ */
+export function inlineConstants(graph: NetlistGraph): NetlistGraph {
+  const constants = new Map(
+    graph.nodes.filter((node) => node.kind === 'constant').map((node) => [node.id, node]),
+  );
+  if (!constants.size) return graph;
+  const inlinable = new Set(
+    graph.nodes
+      .filter((node) => node.kind === 'cell' || node.kind === 'bus')
+      .flatMap((node) => node.ports.map((port) => port.id)),
+  );
+  const values = new Map<string, string>();
+  const kept = new Set<string>();
+  const edges = graph.edges.filter((edge) => {
+    const constant = constants.get(edge.source);
+    if (!constant) return true;
+    if (!inlinable.has(edge.targetPort)) {
+      kept.add(constant.id);
+      return true;
+    }
+    values.set(edge.targetPort, constant.name);
+    return false;
+  });
+  return {
+    ...graph,
+    edges,
+    nodes: graph.nodes
+      .filter((node) => node.kind !== 'constant' || kept.has(node.id))
+      .map((node) =>
+        node.ports.some((port) => values.has(port.id))
+          ? {
+              ...node,
+              ports: node.ports.map((port) =>
+                values.has(port.id) ? { ...port, constant: values.get(port.id) } : port,
+              ),
+            }
+          : node,
+      ),
+  };
+}
+
+/** Nets that clock a register, for drawing them apart from data. */
+export function clockBits(graph: NetlistGraph): Set<number> {
+  const bits = new Set<number>();
+  for (const node of graph.nodes) {
+    if (node.kind !== 'cell' || !/^\$_?(?:[a-z]*dff|DFF|SDFF)/.test(node.type)) continue;
+    for (const port of node.ports)
+      if (port.name === 'CLK' || port.name === 'C')
+        for (const bit of port.bits) if (typeof bit === 'number') bits.add(bit);
+  }
+  return bits;
+}

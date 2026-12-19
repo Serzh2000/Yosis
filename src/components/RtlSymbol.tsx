@@ -53,8 +53,13 @@ function resetValue(value: string | number | undefined): string {
   const number = BigInt(`0b${value}`);
   return number < 10n ? String(number) : `0x${number.toString(16).toUpperCase()}`;
 }
+/** A literal beside a pin, cut short: a wide one would stretch the symbol. */
+export function constantText(value: string): string {
+  return value.length > 16 ? `${value.slice(0, 15)}…` : value;
+}
 function portLabel(port: GraphPort): string {
-  return port.bits.length > 1 ? `${port.name}[${port.bits.length - 1}:0]` : port.name;
+  const name = port.bits.length > 1 ? `${port.name}[${port.bits.length - 1}:0]` : port.name;
+  return port.constant === undefined ? name : `${name} = ${constantText(port.constant)}`;
 }
 function shortName(name: string): string {
   // Preserve a source line at the end of the caption, or the low bits of a long reset value.
@@ -166,7 +171,7 @@ function symbolTemplate(node: GraphNode, cell?: YosysCell): RtlSymbolSpec | null
     };
   }
   const comparisons: Record<string, string> = {
-    $eq: '=',
+    $eq: '==',
     $ne: '≠',
     $lt: '<',
     $le: '≤',
@@ -188,7 +193,7 @@ function symbolTemplate(node: GraphNode, cell?: YosysCell): RtlSymbolSpec | null
       height: 138,
       label: comparisons[type] ?? shifts[type],
       detail: compare
-        ? `${t('сравнение')}${signed ? ` · ${t('знаковое')}` : ''}${type === '$eqx' || type === '$nex' ? ' · X/Z' : ''}`
+        ? `${t('1, если A {op} B', { op: comparisons[type] })}${signed ? ` · ${t('знаковое')}` : ''}${type === '$eqx' || type === '$nex' ? ' · X/Z' : ''}`
         : `${bitsLabel(outputWidth)} · ${signed ? t('со знаком') : t('сдвиг')}`,
       ports: node.ports.map((port) => ({
         id: port.id,

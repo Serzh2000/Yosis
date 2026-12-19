@@ -395,8 +395,23 @@
   stroke: var(--muted);
 }
 .schematic-bus-rail {
-  stroke: var(--text-soft);
-  stroke-width: 2.5;
+  fill: none;
+  stroke: var(--wire-bus);
+  stroke-width: var(--bus-stroke);
+  stroke-linecap: round;
+}
+.schematic-bus-tap-line {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: var(--wire-stroke);
+  stroke-linejoin: round;
+}
+.schematic-bus-tap-line.is-bus {
+  stroke: var(--wire-bus);
+  stroke-width: var(--bus-stroke);
+}
+.schematic-bus-hit {
+  fill: transparent;
 }
 .schematic-bus-terminal {
   fill: none;
@@ -918,4 +933,20 @@
 }
 .lut-truth-table tbody tr:hover {
   background: var(--surface);
+}
+
+/* Three kinds of wire, told apart at a glance: a single bit, a bus and a clock. */
+.schematic-root {
+  --wire-bus: #6f9fe8;
+  --wire-clock: #d3a04a;
+}
+[data-theme='light'] .schematic-root {
+  --wire-bus: #2f62b5;
+  --wire-clock: #9a6700;
+}
+.schematic-edge-line.is-bus {
+  stroke: var(--wire-bus);
+}
+.schematic-edge-line.is-clock {
+  stroke: var(--wire-clock);
 }

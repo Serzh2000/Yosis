@@ -11,8 +11,8 @@ import {
   getHighlightedGraphItems,
 } from '../lib/schematic-labels';
 import { routeSchematic } from '../lib/schematic-routing';
-import { addBusConnectors, wiresToRoute } from '../lib/schematic-buses';
-import { getRtlSymbol, RtlSymbol } from './RtlSymbol';
+import { addBusConnectors, clockBits, inlineConstants, wiresToRoute } from '../lib/schematic-buses';
+import { constantText, getRtlSymbol, RtlSymbol } from './RtlSymbol';
 import { useSchematicPresentation } from '../hooks/useSchematicPresentation';
 import './schematic.css';
 import { bitsLabel, countLabel, t } from '../lib/i18n';
@@ -116,12 +116,13 @@ function displayName(name: string, max = 23): string {
 }
 
 function blockPortLabel(port: GraphPort) {
-  return displayName(port.name, 18) + (port.bits.length > 1 ? ` [${port.bits.length}]` : '');
+  const name = displayName(port.name, 18) + (port.bits.length > 1 ? ` [${port.bits.length}]` : '');
+  return port.constant === undefined ? name : `${name} = ${constantText(port.constant)}`;
 }
 
 function laneLabel(node: GraphNode, port: GraphPort) {
-  const lane = port.name.slice(node.name.length).trim();
-  return displayName(lane, 17);
+  const lane = displayName(port.name.slice(node.name.length).trim(), 17);
+  return port.constant === undefined ? lane : `${lane} = ${constantText(port.constant)}`;
 }
 
 function blockWidth(node: GraphNode) {
@@ -263,7 +264,8 @@ export function Schematic({
     () => buildGraph(netlist, moduleName, { maxCells: MAX_CELLS, selectedCell: hiddenSelection }),
     [netlist, moduleName, hiddenSelection],
   );
-  const graph = useMemo(() => addBusConnectors(net), [net]);
+  const graph = useMemo(() => inlineConstants(addBusConnectors(net)), [net]);
+  const clocks = useMemo(() => clockBits(net), [net]);
   const logicalEdges = useMemo(() => new Map(net.edges.map((edge) => [edge.id, edge])), [net]);
   const nodeMap = useMemo(() => new Map(graph.nodes.map((node) => [node.id, node])), [graph]);
   const edgeMap = useMemo(() => new Map(graph.edges.map((edge) => [edge.id, edge])), [graph]);
@@ -598,7 +600,11 @@ export function Schematic({
                       <path d={path} className="schematic-edge-clearance" />
                       <path
                         d={path}
-                        className={`schematic-edge-line${data.width > 1 ? ' is-bus' : ''}`}
+                        className={`schematic-edge-line${data.width > 1 ? ' is-bus' : ''}${
+                          data.bits.every((bit) => typeof bit === 'number' && clocks.has(bit))
+                            ? ' is-clock'
+                            : ''
+                        }`}
                       />
                     </g>
                   ))}
@@ -643,6 +649,10 @@ export function Schematic({
               const height = position.height ?? 88;
               if (node.kind === 'bus') {
                 const split = node.type === 'split';
+                // The rail faces the whole bus; each lane leaves it by a slanted tap.
+                const rail = split ? 6 : width - 6;
+                const toward = split ? 1 : -1;
+                const main = position.ports?.find((port) => port.id === node.ports[0].id);
                 return (
                   <g
                     key={node.id}
@@ -650,32 +660,40 @@ export function Schematic({
                     transform={`translate(${position.x},${position.y})`}
                   >
                     <title>
-                      {node.name} · {bitsLabel(node.ports[0].bits.length)}
+                      {node.name} · {bitsLabel(node.ports[0].bits.length)} ·{' '}
+                      {split ? t('разбор шины на разряды') : t('сборка шины из разрядов')}
                     </title>
-                    <rect className="schematic-node-body" width={width} height={height} rx={4} />
-                    <path
-                      className="schematic-bus-rail"
-                      d={`M${split ? 4 : width - 4},4 v${height - 8}`}
-                    />
+                    <rect className="schematic-bus-hit" width={width} height={height} />
                     {position.ports?.map((port) => {
                       const pin = node.ports.find((item) => item.id === port.id)!;
+                      const lane = pin !== node.ports[0];
+                      const y = port.y ?? 0;
+                      const bend = y > height / 2 ? -8 : 8;
                       return (
                         <g key={port.id}>
                           <title>
-                            {pin.name} · {bitsLabel(pin.bits.length)}
+                            {pin.name}
+                            {pin.constant === undefined ? '' : ` = ${pin.constant}`} ·{' '}
+                            {bitsLabel(pin.bits.length)}
                           </title>
+                          {lane && (
+                            <path
+                              className={`schematic-bus-tap-line${pin.bits.length > 1 ? ' is-bus' : ''}`}
+                              d={`M${port.x},${y} H${rail + toward * 9} L${rail},${y + bend}`}
+                            />
+                          )}
                           <circle
                             data-port={port.id}
                             className="schematic-port"
                             cx={port.x}
-                            cy={port.y}
+                            cy={y}
                             r={2.5}
                           />
-                          {pin !== node.ports[0] && (
+                          {lane && (
                             <text
                               className="schematic-port-label"
-                              x={width / 2 + (split ? 2 : -2)}
-                              y={port.y! + 4}
+                              x={width / 2 + toward * 4}
+                              y={y - 4}
                               textAnchor="middle"
                             >
                               {laneLabel(node, pin)}
@@ -684,6 +702,11 @@ export function Schematic({
                         </g>
                       );
                     })}
+                    {/* The lanes bend towards the middle, so the rail spans their bends. */}
+                    <path
+                      className="schematic-bus-rail"
+                      d={`M${main?.x ?? 0},${main?.y ?? height / 2} H${rail} M${rail},12 V${height - 12}`}
+                    />
                   </g>
                 );
               }

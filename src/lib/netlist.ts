@@ -290,6 +290,8 @@ export function getLutTruthTable(cell: YosysCell): LutTruthRow[] | null {
 
 export interface GraphPort {
   id: string;
+  /** A literal tied to this pin, written beside it instead of drawn as a separate block. */
+  constant?: string;
   name: string;
   direction: 'input' | 'output' | 'inout';
   bits: Bit[];

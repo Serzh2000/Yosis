@@ -816,4 +816,7 @@ export const chip: Record<string, string> = {
   'Ваша схема': 'Your design',
   'Кристалл разбит на тайлы, у каждого есть координаты X и Y из nextpnr. Это карта занятости по координатам: температура, мощность и процент ёмкости тайла не рассчитываются.':
     'The chip is split into tiles, each with X and Y coordinates from nextpnr. This is an occupancy map by coordinates: temperature, power and tile fill percentage are not calculated.',
+  '1, если A {op} B': '1 if A {op} B',
+  'разбор шины на разряды': 'bus split into bits',
+  'сборка шины из разрядов': 'bus assembled from bits',
 };

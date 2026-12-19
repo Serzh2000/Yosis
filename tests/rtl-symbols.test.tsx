@@ -115,7 +115,7 @@ test('adder width follows Y and retains differently sized operands', () => {
 
 test('comparators expose their operation and operand widths without an inversion bubble', () => {
   for (const [type, label] of Object.entries({
-    $eq: '=',
+    $eq: '==',
     $ne: '≠',
     $lt: '<',
     $le: '≤',
