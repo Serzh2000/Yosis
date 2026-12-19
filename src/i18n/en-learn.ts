@@ -679,4 +679,48 @@ export const learn: Record<string, string> = {
   'one|запись': 'entry',
   'few|записи': 'entries',
   'other|записей': 'entries',
+  // Этап «На плате»
+  'В студии: соберите проект во вкладке «Кристалл», затем «Подключение» → «Загрузить в SRAM».':
+    'In the studio: build the project on the “Chip” tab, then “Board connection” → “Load into SRAM”.',
+  'Соединим кнопку со светодиодом одним проводом. Как думаешь, что будет на плате?':
+    'Let us join a button to an LED with a single wire. What do you think the board will do?',
+  'Светодиод на плате горит, когда на его выводе 0. Провод честно передаёт уровень кнопки, а светодиод понимает его «наоборот», если нажатая кнопка даёт 1.':
+    "An LED on the board lights when its pin is 0. The wire passes the button's level on honestly, and the LED reads it “the other way round” if a pressed button gives 1.",
+  'Сделай так, чтобы светодиод горел только при нажатой кнопке. Понадобится инвертор `~`.':
+    'Make the LED light only while the button is pressed. You will need the inverter `~`.',
+  'Две кнопки и элемент И. Светодиод должен загореться, когда нажаты обе? Проверим.':
+    'Two buttons and an AND gate. Should the LED light when both are pressed? Let us see.',
+  'Плата ничего не знает про «горит» и «не горит»: есть только уровни на выводах. Чтобы 1 в твоей логике зажигала светодиод, перед выводом нужен инвертор.':
+    'The board knows nothing about “lit” and “dark”: there are only levels on pins. For a 1 in your logic to light the LED, an inverter has to stand before the pin.',
+  'Допиши инвертор так, чтобы светодиод горел ровно тогда, когда нажаты обе кнопки.':
+    'Add an inverter so that the LED lights exactly when both buttons are pressed.',
+  'ИЛИ-НЕ на двух кнопках. Инверсий здесь окажется две: в элементе и в светодиоде.':
+    'NOR on two buttons. There will be two inversions here: one in the gate and one in the LED.',
+  'Инверсия в элементе и инверсия светодиода отменяют друг друга: на глаз получается обычное ИЛИ.':
+    'The inversion in the gate and the inversion of the LED cancel each other: to the eye it is an ordinary OR.',
+  'Убери `~` из кода и посмотри, что изменится на плате.':
+    'Remove the `~` from the code and see what changes on the board.',
+  '{pin} — кнопка S{n}': '{pin} — button S{n}',
+  '{pin} — светодиод LED{n}': '{pin} — LED{n}',
+  'Выбери вывод для {port}.': 'Choose a pin for {port}.',
+  '{port} — это выход: ему нужен вывод светодиода.': '{port} is an output: it needs an LED pin.',
+  '{port} — это вход: ему нужен вывод кнопки.': '{port} is an input: it needs a button pin.',
+  'Один вывод нельзя отдать двум сигналам.': 'One pin cannot serve two signals.',
+  'На плате: {lesson}': 'On the board: {lesson}',
+  'Теперь на настоящей плате': 'Now on a real board',
+  'Привяжи каждый сигнал к выводу микросхемы. В Gowin это делают в Chip Planner (FloorPlanner).':
+    'Tie every signal to a pin of the chip. In Gowin this is done in Chip Planner (FloorPlanner).',
+  '— выбери вывод —': '— choose a pin —',
+  'Что получилось в файле выводов (.cst)': 'What went into the pin file (.cst)',
+  'Открыть в студии и загрузить на плату': 'Open in the studio and load the board',
+  'Проверил на плате: что должно быть и почему':
+    'Tried it on the board: what you should see, and why',
+  нажата: 'pressed',
+  отпущена: 'released',
+  горит: 'lit',
+  'не горит': 'dark',
+  'На этой плате нажатая кнопка даёт 0, а светодиод горит при 0.':
+    'On this board a pressed button gives 0, and the LED lights on 0.',
+  'На этой плате нажатая кнопка даёт 1, а светодиод горит при 0.':
+    'On this board a pressed button gives 1, and the LED lights on 0.',
 };

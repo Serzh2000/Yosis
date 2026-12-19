@@ -3,6 +3,7 @@ import { BookOpen, Lock } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { partById } from '../lib/lab/catalog';
 import type { Block } from './content/schema';
+import { OnBoard } from './OnBoard';
 
 /** `code` and **bold** inside a line. */
 function inline(text: string): ReactNode[] {
@@ -188,6 +189,8 @@ export function BlockView({
         </div>
       );
     }
+    case 'onboard':
+      return <OnBoard lessonId={block.lessonId} title={block.title} />;
     case 'parts':
       return (
         <p className="learn-parts">

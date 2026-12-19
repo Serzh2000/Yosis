@@ -111,7 +111,9 @@ export type Block =
       feedback?: Record<number, string>;
     }
   /** Parts of the bench that this page offers in the tray. */
-  | { kind: 'parts'; items: { def: string; count: number }[] };
+  | { kind: 'parts'; items: { def: string; count: number }[] }
+  /** The lesson's few lines tried on a real board (`content/onboard.ts`). */
+  | { kind: 'onboard'; lessonId: string; title: string };
 
 /** What the bench is in: the layout of the table and the wires that join its parts. */
 export interface BenchState {

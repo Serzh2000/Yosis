@@ -960,3 +960,67 @@
 .lc-hint-button:hover {
   border-color: var(--key);
 }
+
+/* The step on the real board, at the end of a lesson's last page. */
+.learn-onboard {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1.5px solid var(--key);
+  border-radius: 12px;
+}
+.learn-onboard > * {
+  margin: 0;
+  min-width: 0;
+}
+.learn-onboard h3 {
+  font-size: 16px;
+}
+.learn-onboard-code {
+  overflow-x: auto;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--face);
+  font-size: 12.5px;
+}
+.learn-onboard-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.learn-onboard-row > :first-child {
+  min-width: 56px;
+}
+.learn-onboard-row select {
+  min-height: 34px;
+  max-width: 100%;
+}
+.learn-onboard-note {
+  color: var(--ink-3);
+}
+.learn-onboard-open {
+  justify-self: start;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--key);
+  color: var(--pad-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+.learn-onboard-open:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.learn-onboard-table {
+  border-collapse: collapse;
+  margin: 8px 0;
+}
+.learn-onboard-table th,
+.learn-onboard-table td {
+  padding: 4px 10px;
+  border: 1px solid var(--ink-drop);
+  text-align: left;
+}

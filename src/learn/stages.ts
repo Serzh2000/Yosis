@@ -32,7 +32,10 @@ function marked(page: PageDef): StageId | null {
     task?.kind === 'circuit' ||
     task?.kind === 'build' ||
     page.blocks.some(
-      (block) => block.kind === 'parts' || (block.kind === 'code' && block.insertable),
+      (block) =>
+        block.kind === 'parts' ||
+        block.kind === 'onboard' ||
+        (block.kind === 'code' && block.insertable),
     )
   )
     return 'practice';
