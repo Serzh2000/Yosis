@@ -16,6 +16,7 @@ import {
   requireJobOwner,
   environmentApiOptions,
   type ApiOptions,
+  clientAddress,
 } from './api-security';
 import { UserStore } from './user-store';
 import { workspace, dataDirectory } from './paths';
@@ -24,6 +25,8 @@ import { SyntaxManager } from './syntax';
 import { LabManager } from './lab';
 import { staticFiles } from './static-files';
 import { AccountStore, createAccountsRouter, ensureTeacher, resolveAccountsFile } from './accounts';
+import { AccessHistory } from './access-history';
+import { TelemetryJournal } from './telemetry-sessions';
 
 const DEVELOPMENT_ORIGINS = new Set(['http://127.0.0.1:5173', 'http://localhost:5173']);
 
@@ -38,6 +41,7 @@ export function createApp(
     path.join(path.dirname(manager.root), '.saylinx-builds'),
     allowsLocalQuartus(process.env.YOSIS_LISTEN_HOST ?? '127.0.0.1', options),
   ),
+  journals?: { telemetry: TelemetryJournal; accessHistory: AccessHistory },
 ) {
   const app = express();
   const security = new ApiSecurity(options);
@@ -118,7 +122,14 @@ export function createApp(
     next();
   });
   // Accounts of the textbook (sign-in, progress, the teacher's cabinet) read small bodies of their own.
-  if (accounts) app.use('/api', createAccountsRouter(accounts));
+  if (accounts)
+    app.use(
+      '/api',
+      createAccountsRouter(accounts, {
+        ...journals,
+        clientIp: (request) => clientAddress(request, options.trustedProxyHops),
+      }),
+    );
   const jsonBody = express.json({ limit: '3mb', strict: true });
   app.post('/api/session', jsonBody, (request, response) => security.login(request, response));
   app.use('/api', (request, response, next) => {
@@ -418,6 +429,11 @@ export async function startServer(signal?: AbortSignal) {
   new ApiSecurity(options);
   const accounts = new AccountStore(resolveAccountsFile(dataDirectory));
   await ensureTeacher(accounts);
+  const accountsDirectory = path.dirname(resolveAccountsFile(dataDirectory));
+  const journals = {
+    telemetry: new TelemetryJournal(path.join(accountsDirectory, 'telemetry-sessions')),
+    accessHistory: new AccessHistory(path.join(accountsDirectory, 'access-history.json')),
+  };
   signal?.throwIfAborted();
   const manager = new BuildManager(path.join(dataDirectory, '.builds'));
   const simulations = new SimulationManager(path.join(dataDirectory, '.simulations'));
@@ -429,7 +445,16 @@ export async function startServer(signal?: AbortSignal) {
   void Promise.all([manager.prune(), simulations.prune(), physical.prune(), saylinx.prune()]).catch(
     (error) => console.error('Не удалось очистить завершённые задания:', error),
   );
-  const app = createApp(manager, production, simulations, physical, options, accounts, saylinx);
+  const app = createApp(
+    manager,
+    production,
+    simulations,
+    physical,
+    options,
+    accounts,
+    saylinx,
+    journals,
+  );
   if (process.env.YOSIS_PREWARM !== '0') {
     // The first page asks at once whether the tools work: probe them now, while nobody is waiting.
     const checked = Promise.all([manager.health(), simulations.health(), physical.health()]);

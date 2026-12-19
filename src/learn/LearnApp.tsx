@@ -103,6 +103,12 @@ function Lesson({ owner }: { owner: string | null }) {
   const progress = learner.progress;
   const done = progress.done.includes(page.id);
 
+  // The visit journal: every page the learner reads, answers and checks, for the teacher.
+  const track = account.track;
+  useEffect(() => {
+    track('page_open', { bookId: book.id, pageId: page.id });
+  }, [track, book.id, page.id]);
+
   // Medals and the level of the whole course: a badge in the header and a notice for a new one.
   const medalWatch = useMedalNotices(
     account.sync,
@@ -192,9 +198,10 @@ function Lesson({ owner }: { owner: string | null }) {
     (pageId: string) => {
       if (doneRef.current.includes(pageId)) return;
       learner.markDone(pageId);
+      track('lesson_done', { bookId: book.id, pageId });
       setSuccess(pageId);
     },
-    [learner],
+    [learner, track, book.id],
   );
   useEffect(() => {
     if (!success) return;
@@ -225,6 +232,7 @@ function Lesson({ owner }: { owner: string | null }) {
   };
   const pickBook = (bookId: string) => {
     if (bookId === book.id) return;
+    track('book_open', { bookId });
     const target = resolveStart({ bookId }, books, loadCurrent(storage), place);
     go(target.bookId, target.pageId);
   };
@@ -257,16 +265,23 @@ function Lesson({ owner }: { owner: string | null }) {
         outcome: result.outcome,
         code: result.code,
       });
+      const outcome = result.outcome ?? (result.total > 0 && result.failed === 0 ? 'pass' : 'fail');
+      track('check_run', {
+        bookId: book.id,
+        pageId: page.id,
+        detail: result.outcome ? outcome : `${outcome}.${result.failed}`,
+      });
       if (result.total > 0 && result.failed === 0) taskDone(page.id);
     },
-    [account, book.id, page.id, taskDone],
+    [account, book.id, page.id, taskDone, track],
   );
   const onAnswer = (pageId: string, choice: number) => {
     learner.answer(pageId, choice);
     const quiz = pages.find((item) => item.page.id === pageId)?.page;
     const block = quiz?.blocks.find((item) => item.kind === 'quiz');
-    if (block?.kind === 'quiz' && choice === block.answer && quiz?.task?.kind === 'quiz')
-      taskDone(pageId);
+    const right = block?.kind === 'quiz' && choice === block.answer;
+    track(right ? 'quiz_right' : 'quiz_wrong', { bookId: book.id, pageId });
+    if (right && quiz?.task?.kind === 'quiz') taskDone(pageId);
   };
 
   useEffect(() => {
@@ -419,6 +434,7 @@ function Lesson({ owner }: { owner: string | null }) {
             onPickBook: pickBook,
             hdl,
             onHdl: setHdl,
+            track,
             onAnswer,
             achievements,
             onInsert: insertTarget

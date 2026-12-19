@@ -1,5 +1,6 @@
 // «Проверить на плате» under a task: the learner's own answer, wrapped for the board and opened in
 // the studio, where it is built and loaded.
+import { ChevronDown, Cpu } from 'lucide-react';
 import { useState } from 'react';
 import { boards } from '../../shared/boards';
 import { materializeCircuitProject } from '../../shared/schematic';
@@ -76,73 +77,93 @@ export default function OnBoardTask({
   }
 
   return (
-    <details className="learn-onboard-task" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>{t('Проверить на настоящей плате')}</summary>
+    <details className="ob-card" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        <Cpu size={18} aria-hidden="true" />
+        <span>{t('Проверить на настоящей плате')}</span>
+        <ChevronDown className="ob-chevron" size={18} aria-hidden="true" />
+      </summary>
       {result ? (
-        <div className="learn-onboard">
-          <label className="learn-onboard-row">
-            <span>{t('Плата')}</span>
-            <select
-              aria-label={t('Плата')}
-              value={board}
-              onChange={(event) => setBoard(event.target.value as OnBoardId)}
-            >
-              {onBoardIds.map((item) => (
-                <option key={item} value={item}>
-                  {boards[item].name}
-                </option>
-              ))}
-            </select>
-          </label>
+        <div className="ob-body">
+          <Choice
+            label={t('Плата')}
+            value={board}
+            options={onBoardIds.map((id) => ({ id, label: boards[id].name }))}
+            onChange={setBoard}
+          />
           {'problem' in result ? (
-            <p className="learn-onboard-note" role="status">
+            <p className="ob-note" role="status">
               {result.problem}
             </p>
           ) : (
             <>
               {result.clocked ? (
-                <label className="learn-onboard-row">
-                  <span>{t('Такт')}</span>
-                  <select
-                    aria-label={t('Такт')}
-                    value={result.speed}
-                    onChange={(event) => setSpeed(event.target.value as ClockSpeed)}
-                  >
-                    {clockSpeeds.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <Choice
+                  label={t('Такт')}
+                  value={result.speed}
+                  options={clockSpeeds}
+                  onChange={setSpeed}
+                />
               ) : null}
-              <ul className="learn-onboard-notes">
+              <ul className="ob-pins">
                 {result.notes.map((note) => (
-                  <li key={note}>{note}</li>
+                  <li key={note.at + note.does}>
+                    <b>{note.at}</b>
+                    <span>{note.does}</span>
+                  </li>
                 ))}
               </ul>
               <button
                 type="button"
-                className="learn-onboard-open"
+                className="ob-open"
                 disabled={busy}
                 onClick={() => void openInStudio()}
               >
-                {t('Открыть в студии и загрузить на плату')}
+                {t('Открыть в студии')}
               </button>
-              <p className="learn-onboard-note">
-                {t(
-                  'В студии: соберите проект во вкладке «Кристалл», затем «Подключение» → «Загрузить в SRAM».',
-                )}
+              <p className="ob-note">
+                {t('Дальше: «Кристалл» — собрать, «Подключение» — загрузить в SRAM.')}
               </p>
             </>
           )}
           {problem ? (
-            <p className="learn-onboard-note" role="alert">
+            <p className="ob-note" role="alert">
               {problem}
             </p>
           ) : null}
         </div>
       ) : null}
     </details>
+  );
+}
+
+/** A choice of a few, all in sight. */
+function Choice<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly { id: T; label: string }[];
+  onChange: (next: T) => void;
+}) {
+  return (
+    <div className="ob-choice" role="group" aria-label={label}>
+      <span aria-hidden="true">{label}</span>
+      <div>
+        {options.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={item.id === value}
+            onClick={() => onChange(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

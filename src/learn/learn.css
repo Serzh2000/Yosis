@@ -961,13 +961,138 @@
   border-color: var(--key);
 }
 
-/* The step on the real board, at the end of a lesson's last page. */
+/* The step on the real board: one flat card under a task, or inside a lesson's last page. */
+.ob-card,
+.learn-onboard {
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--face-lo);
+}
+.ob-card {
+  margin-top: 12px;
+}
+.ob-card > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 0 14px;
+  list-style: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ob-card > summary::-webkit-details-marker {
+  display: none;
+}
+.ob-card > summary > svg:first-child {
+  color: var(--key);
+}
+.ob-card > summary > span {
+  flex: 1;
+}
+.ob-chevron {
+  color: var(--ink-3);
+}
+.ob-card[open] .ob-chevron {
+  transform: rotate(180deg);
+}
+.ob-body {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-top: 1px solid var(--rule);
+}
+.ob-body > * {
+  margin: 0;
+  min-width: 0;
+}
+.ob-choice {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.ob-choice > span {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.ob-choice > div {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--face);
+}
+.ob-choice button {
+  flex: 1;
+  min-height: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.ob-choice button[aria-pressed='true'] {
+  background: var(--face-hi);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--rule-strong);
+}
+.ob-pins {
+  padding: 0;
+  list-style: none;
+}
+.ob-pins li {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 6px 0;
+  font-size: 14px;
+}
+.ob-pins li + li {
+  border-top: 1px solid var(--rule);
+}
+.ob-pins b {
+  justify-self: start;
+  padding: 1px 8px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 6px;
+  background: var(--face);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.ob-open,
+.learn-onboard-open {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--key);
+  color: var(--pad-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ob-open:disabled,
+.learn-onboard-open:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ob-note,
+.learn-onboard-note {
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1.45;
+}
 .learn-onboard {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   padding: 14px;
-  border: 1.5px solid var(--key);
-  border-radius: 12px;
 }
 .learn-onboard > * {
   margin: 0;
@@ -978,41 +1103,31 @@
 }
 .learn-onboard-code {
   overflow-x: auto;
-  padding: 8px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
   border-radius: 8px;
   background: var(--face);
   font-size: 12.5px;
 }
 .learn-onboard-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
   align-items: center;
   gap: 10px;
-  flex-wrap: wrap;
-}
-.learn-onboard-row > :first-child {
-  min-width: 56px;
 }
 .learn-onboard-row select {
-  min-height: 34px;
-  max-width: 100%;
-}
-.learn-onboard-note {
-  color: var(--ink-3);
-}
-.learn-onboard-open {
-  justify-self: start;
   min-height: 36px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 9px;
-  background: var(--key);
-  color: var(--pad-text);
-  font-weight: 600;
-  cursor: pointer;
+  width: 100%;
+  padding: 0 10px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  background: var(--face);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
 }
-.learn-onboard-open:disabled {
-  opacity: 0.5;
-  cursor: default;
+.learn-onboard summary {
+  cursor: pointer;
 }
 .learn-onboard-table {
   border-collapse: collapse;
@@ -1021,16 +1136,6 @@
 .learn-onboard-table th,
 .learn-onboard-table td {
   padding: 4px 10px;
-  border: 1px solid var(--ink-drop);
+  border: 1px solid var(--rule);
   text-align: left;
-}
-.learn-onboard-task > summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-.learn-onboard-task > .learn-onboard {
-  margin-top: 8px;
-}
-.learn-onboard-notes {
-  padding-left: 18px;
 }

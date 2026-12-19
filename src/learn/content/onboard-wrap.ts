@@ -10,15 +10,15 @@ import { boardConstraints, type OnBoardId } from './onboard';
 
 export type ClockSpeed = 'slow' | 'fast' | 'full';
 export const clockSpeeds: { id: ClockSpeed; hz: number | null; label: string }[] = [
-  { id: 'slow', hz: 2, label: t('2 Гц — видно каждый такт') },
+  { id: 'slow', hz: 2, label: t('2 Гц') },
   { id: 'fast', hz: 1000, label: t('1 кГц') },
-  { id: 'full', hz: null, label: t('Такт платы без деления') },
+  { id: 'full', hz: null, label: t('Без деления') },
 ];
 
 export interface Wrapped {
   project: Project;
-  /** What to press and what to watch, one line each. */
-  notes: string[];
+  /** What to press and what to watch: the part of the board and what it does here. */
+  notes: { at: string; does: string }[];
   clocked: boolean;
   speed: ClockSpeed;
 }
@@ -107,7 +107,9 @@ export function wrapForBoard(
   const inSlots = stepping ? Math.min(inBits, leds - outSlots) : 0;
   const inputsFit = inSlots === inBits;
 
-  const notes: string[] = [];
+  const notes: Wrapped['notes'] = [];
+  const note = (at: string, does: string) => notes.push({ at, does });
+  const ledRange = (from: number, to: number) => (from === to ? `LED${from}` : `LED${from}–${to}`);
   const body: string[] = [];
   const connections = new Map<string, string>();
   const usedButtons = reset ? info.buttons.length : stepping ? free : inBits;
@@ -135,24 +137,23 @@ export function wrapForBoard(
       );
       connections.set(clock.name, 'slow');
     }
-    notes.push(
-      hz === null
-        ? t('{port} — такт платы, {mhz} МГц.', { port: clock.name, mhz: info.clockMHz })
-        : t('{port} — такт {hz} Гц из такта платы.', { port: clock.name, hz }),
+    note(
+      hz === null ? t('{mhz} МГц', { mhz: info.clockMHz }) : t('{hz} Гц', { hz }),
+      t('{port} — такт', { port: clock.name }),
     );
   }
   if (reset) {
     const at = info.buttons.length - 1;
     connections.set(reset.name, config.resetActiveLow ? `~${press(at)}` : press(at));
-    notes.push(t('S{n} — сброс {port}.', { n: at + 1, port: reset.name }));
+    note(`S${at + 1}`, t('{port} — сброс', { port: reset.name }));
   }
   if (rx) {
     connections.set(rx.name, 'uart_rx');
-    notes.push(t('{port} — приём по UART платы.', { port: rx.name }));
+    note('UART RX', rx.name);
   }
   if (tx) {
     connections.set(tx.name, 'uart_tx');
-    notes.push(t('{port} — передача по UART платы.', { port: tx.name }));
+    note('UART TX', tx.name);
   }
 
   if (!stepping) {
@@ -160,11 +161,7 @@ export function wrapForBoard(
     for (const port of data) {
       const own = Array.from({ length: port.width }, (_, bit) => press(at + bit));
       connections.set(port.name, port.width === 1 ? own[0]! : `{${[...own].reverse().join(', ')}}`);
-      notes.push(
-        port.width === 1
-          ? t('S{n} — {port}.', { n: at + 1, port: port.name })
-          : t('{port}: младший бит — S1, старший — S2.', { port: port.name }),
-      );
+      note(port.width === 1 ? `S${at + 1}` : 'S1 · S2', port.name);
       at += port.width;
     }
   }
@@ -199,7 +196,7 @@ export function wrapForBoard(
         connections.set(port.name, slice(`value${at + 1}`, from, port.width, bits(group)));
         from += port.width;
       }
-      notes.push(t('S{n} прибавляет 1 к {ports}.', { n: at + 1, ports: names(group) }));
+      note(`S${at + 1}`, t('+1 к {ports}', { ports: names(group) }));
     });
     body.push(`    end`);
   }
@@ -224,27 +221,15 @@ export function wrapForBoard(
           ? slice('result', leds, high, outBits)
           : `{${leds - high}'b0, ${slice('result', leds, high, outBits)}}`;
       ledParts.push(`(tick[25] ? ${top} : ${slice('result', 0, leds, outBits)})`);
-      notes.push(
-        t(
-          'Бит ответа больше, чем светодиодов: LED0–LED{last} по очереди показывают младшие и старшие.',
-          {
-            last: leds - 1,
-          },
-        ),
+      note(
+        ledRange(0, leds - 1),
+        t('{ports}: младшие и старшие биты по очереди', { ports: names(outputs) }),
       );
     } else {
       ledParts.push('result');
       let at = 0;
       for (const port of outputs) {
-        notes.push(
-          port.width === 1
-            ? t('LED{n} — {port}.', { n: at, port: port.name })
-            : t('LED{from}–LED{to} — {port}, младший бит первый.', {
-                from: at,
-                to: at + port.width - 1,
-                port: port.name,
-              }),
-        );
+        note(ledRange(at, at + port.width - 1), port.name);
         at += port.width;
       }
     }
@@ -260,12 +245,7 @@ export function wrapForBoard(
   if (stepping && inputsFit) {
     if (spare > inSlots) ledParts.unshift(`${spare - inSlots}'b0`);
     ledParts.unshift(inputBus);
-    notes.push(
-      t('LED{from}–LED{to} показывают набранный вход.', {
-        from: leds - inSlots,
-        to: leds - 1,
-      }),
-    );
+    note(ledRange(leds - inSlots, leds - 1), t('набранный вход'));
   } else if (used < leds && outBits) ledParts.unshift(`${leds - used}'b0`);
 
   if (ledParts.length) {
@@ -277,7 +257,10 @@ export function wrapForBoard(
       body.push(`wire ${vector(inBits)}typed = ${inputBus};`);
       const input = low < leds ? `{${leds - low}'b0, typed}` : slice('typed', 0, leds, inBits);
       shown = `(${held}) ? ${input} : ${shown}`;
-      notes.push(t('Пока кнопка счёта нажата, светодиоды показывают вход.'));
+      note(
+        groups.map((_, at) => `S${at + 1}`).join(' · '),
+        t('пока нажата, светодиоды показывают вход'),
+      );
     }
     body.push(
       `// Светодиод горит = 1 (на этой плате он горит при ${info.ledsActiveLow ? 0 : 1} на выводе).`,

@@ -1,3 +1,4 @@
+import { isMistakeEvent } from '../../../shared/telemetry';
 // What the cabinets show, computed from plain data: the matrix «learner × lesson», sorting,
 // the «stuck» label and the CSV for the teacher. No React, no network.
 import type { WireProgress } from '../../../shared/learn-sync';
@@ -381,3 +382,62 @@ export function activityOf(
     xp: experience({ medals, tasks, answers: answersGiven(wire), floor }),
   };
 }
+
+/* Journals of visits: reading the telemetry records for the teacher's cabinet. */
+
+const CHECK_OUTCOMES: Record<string, string> = {
+  pass: t('прошла'),
+  fail: t('не прошла'),
+  compile: t('ошибка сборки'),
+  service: t('сервис недоступен'),
+};
+
+/** One journal entry in words: what the event was, with its detail decoded. */
+export function describeEvent(
+  name: string,
+  detail?: string,
+  pageOf?: (pageId: string) => string,
+): string {
+  const page = (id?: string) => (id && pageOf ? pageOf(id) : id ? `«${id}»` : '');
+  switch (name) {
+    case 'session_start':
+      return detail === 'user' ? t('Начало сеанса: под аккаунтом') : t('Начало сеанса: гость');
+    case 'page_open':
+      return `${t('Открыта страница')} ${page(detail)}`;
+    case 'quiz_right':
+      return `${t('Верный ответ на вопрос')} ${page(detail)}`;
+    case 'quiz_wrong':
+      return `${t('Неверный ответ на вопрос')} ${page(detail)}`;
+    case 'check_run': {
+      const [outcome, failed] = (detail ?? 'fail').split('.');
+      const said = CHECK_OUTCOMES[outcome] ?? outcome;
+      return outcome === 'fail' && failed && failed !== '0'
+        ? `${t('Проверка')}: ${said} (${t('не сошлось случаев: {n}', { n: failed })})`
+        : `${t('Проверка')}: ${said}`;
+    }
+    case 'lesson_done':
+      return `${t('Задание выполнено')} ${page(detail)}`;
+    case 'book_open':
+      return `${t('Открыта книга')} ${page(detail)}`;
+    case 'hint_open':
+      return `${t('Открыта подсказка')} ${detail ? `№${detail}` : ''}`.trim();
+    case 'error_browser':
+      return `${t('Ошибка браузера')}${detail ? ` (${detail})` : ''}`;
+    case 'heartbeat':
+      return t('Активность');
+    case 'leaving':
+      return t('Уход со страницы');
+    default:
+      return name;
+  }
+}
+
+/** Active seconds in words: «3 мин», «1 ч 05 мин». */
+export function activeSecondsInWords(seconds: number): string {
+  if (seconds < 60) return t('{n} с', { n: seconds });
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return t('{n} мин', { n: minutes });
+  return t('{h} ч {m} мин', { h: Math.floor(minutes / 60), m: minutes % 60 });
+}
+
+export { isMistakeEvent };

@@ -13,6 +13,7 @@ import { BlockView } from './Blocks';
 import { Contents } from './Contents';
 import type { BookDef, FlatPage } from './content/schema';
 import type { Hdl } from '../lib/hdl';
+import type { TelemetryEventName } from './account/telemetry';
 import type { BookProgress } from './progress';
 import { routeOf, stageInfo, stagesOfLesson } from './stages';
 import { localStore } from '../lib/storage';
@@ -58,6 +59,11 @@ export interface Learning {
   hdl: Hdl;
   onHdl: (next: Hdl) => void;
   onAnswer: (pageId: string, choice: number) => void;
+  /** One action into the visit journal (a no-op when the browser declined tracking). */
+  track: (
+    name: TelemetryEventName,
+    fields?: { bookId?: string; pageId?: string; detail?: string },
+  ) => void;
   /** Achievements the learner has earned in this book, by id. */
   achievements: string[];
   onInsert?: (code: string) => void;
@@ -185,6 +191,22 @@ export function LessonCard({
   const reread = () => steps[0] && onGo(steps[0].id);
   const hints = task && (task.kind === 'sim' || task.kind === 'circuit') ? (task.hints ?? []) : [];
   const shown = asked.page === page.id ? Math.min(asked.shown, hints.length) : 0;
+  // The confirmation pops over the very «Дальше» the learner just pressed, and both are called
+  // alike: a second click of a double click would confirm the skip. The confirm takes a moment
+  // to arm, so only a deliberate second press goes through.
+  const [skipArmed, setSkipArmed] = useState(false);
+  useEffect(() => {
+    if (!learning.confirmSkip) return;
+    setSkipArmed(false);
+    const timer = window.setTimeout(() => setSkipArmed(true), 500);
+    return () => window.clearTimeout(timer);
+  }, [learning.confirmSkip]);
+  // The check may still land while the question is on the screen: the task is done, and the
+  // question about leaving it undone is out of date.
+  useEffect(() => {
+    if (done && learning.confirmSkip) learning.onSkipAnswer(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [done]);
   return (
     <section
       ref={win}
@@ -328,17 +350,6 @@ export function LessonCard({
                   {task.kind === 'circuit' ? t(' — под схемой') : t(' — под кодом')}.
                 </p>
               ) : null}
-              {(task.kind === 'sim' || task.kind === 'circuit') &&
-              !page.blocks.some((block) => block.kind === 'onboard') ? (
-                <Suspense fallback={null}>
-                  <OnBoardTask
-                    key={page.id}
-                    pageId={page.id}
-                    task={task}
-                    title={lesson?.title ?? page.id}
-                  />
-                </Suspense>
-              ) : null}
               {hints.slice(0, shown).map((hint, at) => (
                 <p key={at} className="lc-hint">
                   <b>{t('Подсказка {n}.', { n: at + 1 })}</b> {hint}
@@ -348,13 +359,27 @@ export function LessonCard({
                 <button
                   type="button"
                   className="lc-hint-button"
-                  onClick={() => setAsked({ page: page.id, shown: shown + 1 })}
+                  onClick={() => {
+                    learning.track('hint_open', { pageId: page.id, detail: String(shown + 1) });
+                    setAsked({ page: page.id, shown: shown + 1 });
+                  }}
                 >
                   {shown === 0 ? t('Нужна подсказка') : t('Ещё подсказку')}
                 </button>
               ) : null}
             </div>
           </section>
+        ) : null}
+        {(task?.kind === 'sim' || task?.kind === 'circuit') &&
+        !page.blocks.some((block) => block.kind === 'onboard') ? (
+          <Suspense fallback={null}>
+            <OnBoardTask
+              key={page.id}
+              pageId={page.id}
+              task={task}
+              title={lesson?.title ?? page.id}
+            />
+          </Suspense>
         ) : null}
       </article>
       <footer className="lc-foot">
@@ -391,7 +416,7 @@ export function LessonCard({
             <button type="button" autoFocus onClick={() => learning.onSkipAnswer(false)}>
               {t('Остаться')}
             </button>
-            <button type="button" onClick={() => learning.onSkipAnswer(true)}>
+            <button type="button" disabled={!skipArmed} onClick={() => learning.onSkipAnswer(true)}>
               {t('Дальше')}
             </button>
           </div>

@@ -15,6 +15,7 @@ import { api, ApiError, setExpectedUser, type PublicUser } from './api';
 import { AttemptQueue, type AttemptInput } from './attempts';
 import { AuthDialog } from './AuthDialog';
 import { ProgressSync } from './sync';
+import { TelemetryQueue, type TelemetryEventName } from './telemetry';
 import './account.css';
 
 /**
@@ -34,6 +35,11 @@ export interface Account {
   setUser: (user: PublicUser) => void;
   /** Sends the result of a firmware check; a guest's results stay in the browser only. */
   recordAttempt: (attempt: AttemptInput) => void;
+  /** Records one learner action into the visit journal (a no-op when the browser declined). */
+  track: (
+    name: TelemetryEventName,
+    fields?: { bookId?: string; pageId?: string; detail?: string },
+  ) => void;
 }
 
 const AccountContext = createContext<Account | null>(null);
@@ -65,6 +71,19 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     () => (attemptOwner ? new AttemptQueue(attemptOwner) : null),
     [attemptOwner],
   );
+  // The visit journal lives in the tab and goes to the server best effort; the owner is named
+  // in the header only for a signed-in learner.
+  const telemetryQueue = useMemo(
+    () =>
+      new TelemetryQueue(async (batch, owner) => {
+        await api.telemetryVisit(
+          batch,
+          userRef.current?.role === 'student' ? userRef.current.id : owner,
+        );
+      }),
+    [],
+  );
+  useEffect(() => () => telemetryQueue.stop(), [telemetryQueue]);
   useEffect(() => {
     if (!attempts) return;
     attempts.start();
@@ -168,23 +187,23 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     async (login: string, password: string) => {
-      const { user: next } = await api.login(login, password);
+      const { user: next } = await api.login(login, password, telemetryQueue.visit);
       sessionRead.current++;
       adopt(next);
       notifySessionChange();
       setAuthOpen(false);
     },
-    [adopt],
+    [adopt, telemetryQueue],
   );
   const signUp = useCallback(
     async (login: string, displayName: string, password: string) => {
-      const { user: next } = await api.register(login, displayName, password);
+      const { user: next } = await api.register(login, displayName, password, telemetryQueue.visit);
       sessionRead.current++;
       adopt(next);
       notifySessionChange();
       setAuthOpen(false);
     },
-    [adopt],
+    [adopt, telemetryQueue],
   );
   const signOut = useCallback(async () => {
     if (loggingOut.current) return false;
@@ -196,6 +215,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       else await api.logout(previous?.id);
       sessionRead.current++;
       clearUser();
+      // The signed-out tab starts a new guest journal: the previous one belongs to the account.
+      telemetryQueue.restart();
       notifySessionChange();
       setNotice('');
       return true;
@@ -211,7 +232,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     } finally {
       loggingOut.current = false;
     }
-  }, [sync, clearUser]);
+  }, [sync, clearUser, telemetryQueue]);
   const setUser = useCallback((next: PublicUser) => {
     if (userRef.current?.id !== next.id) return;
     sessionRead.current++;
@@ -225,6 +246,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     [attempts],
   );
 
+  const track = useCallback<TelemetryQueue['add']>(
+    (name, fields) => telemetryQueue.add(name, fields ?? {}),
+    [telemetryQueue],
+  );
   const account = useMemo<Account>(
     () => ({
       status,
@@ -236,8 +261,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       signOut,
       setUser,
       recordAttempt,
+      track,
     }),
-    [status, user, sync, signIn, signUp, signOut, setUser, recordAttempt],
+    [status, user, sync, signIn, signUp, signOut, setUser, recordAttempt, track],
   );
   return (
     <AccountContext.Provider value={account}>

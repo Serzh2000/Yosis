@@ -2,6 +2,7 @@ import { t, translateServerMessage } from '../../lib/i18n';
 // The textbook's talk with the accounts server. Every call returns parsed JSON or throws an
 // ApiError whose message is already in Russian and safe to show.
 import type { WireProgress } from '../../../shared/learn-sync';
+import type { TelemetryBatch, WireVisit } from '../../../shared/telemetry';
 import { requestRaw } from '../../lib/api';
 
 export interface PublicUser {
@@ -123,13 +124,32 @@ export interface CreatedStudent {
   password: string;
 }
 
+export interface AccessEntry {
+  userId: string;
+  at: number;
+  kind: 'login' | 'register';
+  login: string;
+  ip: string;
+  device: { browser: string; os: string; deviceType: string };
+}
+
 export const api = {
   // This read discovers the cookie's current owner, even if this tab last showed another user.
   me: () => request<{ user: PublicUser | null }>('GET', '/api/auth/me', undefined, { userId: '' }),
-  login: (login: string, password: string) =>
-    request<{ user: PublicUser }>('POST', '/api/auth/login', { login, password }),
-  register: (login: string, displayName: string, password: string) =>
-    request<{ user: PublicUser }>('POST', '/api/auth/register', { login, displayName, password }),
+  login: (login: string, password: string, visit?: { sid: string; proof: string }) =>
+    request<{ user: PublicUser }>('POST', '/api/auth/login', { login, password, visit }),
+  register: (
+    login: string,
+    displayName: string,
+    password: string,
+    visit?: { sid: string; proof: string },
+  ) =>
+    request<{ user: PublicUser }>('POST', '/api/auth/register', {
+      login,
+      displayName,
+      password,
+      visit,
+    }),
   logout: async (userId?: string) => {
     const reply = await request<{ ok: true }>('POST', '/api/auth/logout', {}, { userId });
     if (reply?.ok !== true)
@@ -205,4 +225,22 @@ export const api = {
       name,
     }),
   deleteClass: (id: string) => requireOk(request('DELETE', `/api/teacher/classes/${id}`)),
+  /** The learner's own journal: one batch per visit, best effort. */
+  /** The learner's own journal: one batch per visit, best effort. */
+  telemetryVisit: (batch: TelemetryBatch, userId: string | null) =>
+    request<{ accepted: number }>('POST', '/api/telemetry/visit', batch, {
+      userId: userId ?? undefined,
+    }),
+  telemetryVisits: (kind: 'guest' | 'user', query: { errors?: boolean; all?: boolean } = {}) =>
+    request<{ visits: WireVisit[]; retentionDays: number }>(
+      'GET',
+      `/api/telemetry/visit?kind=${kind}${query.errors ? '&errors=1' : ''}${query.all ? '&all=1' : ''}`,
+    ),
+  telemetryVisitOne: (id: string) =>
+    request<{ visit: WireVisit }>(`GET`, `/api/telemetry/visit/${id}`),
+  accessHistory: (login?: string) =>
+    request<{ entries: AccessEntry[] }>(
+      'GET',
+      '/api/telemetry/access-history' + (login ? `?login=${encodeURIComponent(login)}` : ''),
+    ),
 };

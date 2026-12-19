@@ -27,6 +27,10 @@ import {
   suggestLogin,
   type Attempt,
 } from './accounts-util';
+import { clientDevice } from './access-history';
+import type { AccessHistory } from './access-history';
+import type { TelemetryJournal } from './telemetry-sessions';
+import { isVisitId, sanitizeBatch } from '../shared/telemetry';
 
 const scrypt = promisify(crypto.scrypt) as (
   password: string,
@@ -839,6 +843,11 @@ function studentSummary(user: User, now: number) {
 
 export interface AccountRouterOptions {
   limiter?: AttemptLimiter;
+  /** Journals of learner actions; without them the telemetry routes answer 503. */
+  telemetry?: TelemetryJournal;
+  accessHistory?: AccessHistory;
+  /** The address of the learner behind a trusted proxy, for the journals. */
+  clientIp?: (req: express.Request) => string;
 }
 
 /** Routes of accounts, progress and the teacher's cabinet. Mount at `/api`. */
@@ -849,7 +858,10 @@ export function createAccountsRouter(
   const router = express.Router();
   const limiter = options.limiter ?? new AttemptLimiter(30, 15 * 60 * 1000);
   const writeLimiter = new AttemptLimiter(240, 60 * 1000);
-  const paths = ['/auth', '/learn-progress', '/teacher'];
+  const telemetry = options.telemetry;
+  const accessHistory = options.accessHistory;
+  const telemetryLimiter = new AttemptLimiter(600, 60 * 1000);
+  const paths = ['/auth', '/learn-progress', '/teacher', '/telemetry'];
 
   // Small bodies: only progress may be large, and even that is bounded.
   router.use('/learn-progress/sync', express.json({ limit: '256kb', strict: true }));
@@ -892,6 +904,34 @@ export function createAccountsRouter(
     if (wait > 0) throw new AccountError(429, 'Слишком много попыток. Подождите несколько минут.');
   };
 
+  const clientIp = options.clientIp ?? ((req: express.Request) => req.ip ?? '');
+  const sourceHost = (req: express.Request) => {
+    const site = req.headers.referer ?? req.headers.origin;
+    return typeof site === 'string' ? (site.match(/^https?:\/\/([^/]+)/)?.[1] ?? '') : '';
+  };
+  const deviceOf = (req: express.Request, input: Record<string, unknown>) =>
+    clientDevice(
+      String(req.headers['user-agent'] ?? ''),
+      String(input.deviceType ?? ''),
+      input.automation === true,
+    );
+  /** After a successful sign-in: the login goes to history, a proven guest visit goes to the account. */
+  const afterSignIn = (req: express.Request, user: User, kind: 'login' | 'register') => {
+    const input = body(req);
+    void accessHistory
+      ?.add({
+        userId: user.id,
+        kind,
+        login: user.login,
+        ip: clientIp(req),
+        device: deviceOf(req, input),
+      })
+      .catch(() => {});
+    const visit = input.visit as { sid?: unknown; proof?: unknown } | undefined;
+    if (telemetry && visit && isVisitId(visit.sid) && isVisitId(visit.proof))
+      void telemetry.link(user.id, visit.sid, visit.proof).catch(() => {});
+  };
+
   const fakeUser = { salt: 'x'.repeat(32), hash: 'y'.repeat(128) };
 
   router.post(
@@ -907,6 +947,7 @@ export function createAccountsRouter(
       const password = validatePassword(input.password);
       const user = await store.createUser('student', displayName, login, password);
       setSessionCookie(req, res, await store.startSession(user));
+      afterSignIn(req, user, 'register');
       res.status(201).json({ user: publicUser(user) });
     }),
   );
@@ -930,6 +971,7 @@ export function createAccountsRouter(
         throw new AccountError(401, 'Неверный логин или пароль.');
       }
       setSessionCookie(req, res, await store.startSession(user, credentials.hash));
+      afterSignIn(req, user, 'login');
       res.json({ user: publicUser(user) });
     }),
   );
@@ -1167,7 +1209,11 @@ export function createAccountsRouter(
     '/teacher/students/:id',
     wrap(async (req, res) => {
       requireTeacher(req);
-      await store.deleteUser(studentFromParams(req));
+      const student = studentFromParams(req);
+      await store.deleteUser(student);
+      // The journals of a deleted learner are personal data: they go with the account.
+      await options.telemetry?.forgetUser(student.id).catch(() => {});
+      await options.accessHistory?.forgetUser(student.id).catch(() => {});
       res.json({ ok: true });
     }),
   );
@@ -1199,6 +1245,76 @@ export function createAccountsRouter(
       res.json({ books: student.books });
     }),
   );
+
+  /* Journals of actions: the visit of every tab, and the log of sign-ins */
+
+  if (telemetry) {
+    router.use('/telemetry', express.json({ limit: '64kb', strict: true }));
+    router.post(
+      '/telemetry/visit',
+      wrap(async (req, res) => {
+        // The browser asked not to be recorded: honour it and confirm nothing.
+        if (req.headers.dnt === '1' || req.headers['sec-gpc'] === '1') {
+          res.status(204).end();
+          return;
+        }
+        const input = body(req);
+        const user = currentUser(req);
+        // By the address, not by the visit: a visit id costs a client nothing to change.
+        const key = user ? `t:user:${user.id}` : `t:ip:${clientIp(req)}`;
+        if (telemetryLimiter.blocked(key)) throw new AccountError(429, 'Слишком часто.');
+        telemetryLimiter.hit(key);
+        const batch = sanitizeBatch(input);
+        if (!batch) throw new AccountError(400, 'Неверный журнал визита.');
+        const accepted = await telemetry.record(batch, {
+          ip: clientIp(req),
+          sourceHost: sourceHost(req),
+          device: deviceOf(req, input),
+          // Only learners carry a progress journal; a teacher's own visits stay out of it.
+          userId: user?.role === 'student' ? user.id : undefined,
+        });
+        res.status(202).json({ accepted });
+      }),
+    );
+    router.get(
+      '/telemetry/visit',
+      wrap(async (req, res) => {
+        requireTeacher(req);
+        const kind = req.query.kind === 'user' ? 'user' : 'guest';
+        res.json({
+          visits: await telemetry.list(
+            {
+              kind,
+              errorsOnly: req.query.errors === '1',
+              showAutomated: req.query.all === '1',
+            },
+            (id) => store.findById(id)?.login,
+          ),
+          retentionDays: 7,
+        });
+      }),
+    );
+    router.get(
+      '/telemetry/visit/:id',
+      wrap(async (req, res) => {
+        requireTeacher(req);
+        const visit = await telemetry.get(String(req.params.id), (id) => store.findById(id)?.login);
+        if (!visit) throw new AccountError(404, 'Визит не найден.');
+        res.json({ visit });
+      }),
+    );
+  }
+
+  if (accessHistory) {
+    router.get(
+      '/telemetry/access-history',
+      wrap(async (req, res) => {
+        requireTeacher(req);
+        const login = typeof req.query.login === 'string' ? req.query.login : undefined;
+        res.json({ entries: await accessHistory.list((id) => store.findById(id)?.login, login) });
+      }),
+    );
+  }
 
   return router;
 }

@@ -33,12 +33,12 @@ test('every other task can be tried on the board with the learner’s own answer
   page,
 }, testInfo) => {
   await page.goto('/learn/verilog/counter-practice');
-  const panel = page.locator('.learn-onboard-task');
+  const panel = page.locator('.ob-card');
   await panel.locator('summary').click();
   await expect(panel.getByRole('listitem').first()).toContainText('2 Гц');
-  await expect(panel.getByRole('listitem')).toContainText([/clk/, /rst|reset/, /LED0/]);
+  await expect(panel.getByRole('listitem')).toContainText([/clk/, /reset/, /enable/, /LED0/]);
   await panel.screenshot({ path: testInfo.outputPath('task.png') });
-  await panel.getByRole('button', { name: 'Открыть в студии и загрузить на плату' }).click();
+  await panel.getByRole('button', { name: 'Открыть в студии' }).click();
   await expect(page).toHaveURL(/[?&]project=[0-9a-f-]{36}/);
   await expect(page.getByRole('tab', { name: 'Кристалл' })).toHaveAttribute(
     'aria-selected',

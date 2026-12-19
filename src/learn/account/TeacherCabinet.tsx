@@ -38,6 +38,7 @@ import {
   type RosterFilter,
   type SortKey,
 } from './cabinet-logic';
+import { SessionsPanel } from './telemetry-report';
 import { fromWire } from './sync';
 import { Modal } from './Modal';
 import { Message, ProfileCard } from './ProfileCard';
@@ -55,7 +56,7 @@ function download(name: string, text: string) {
   URL.revokeObjectURL(url);
 }
 
-type Tab = 'class' | 'people';
+type Tab = 'class' | 'people' | 'sessions';
 
 const studentInUrl = () => new URLSearchParams(location.search).get('student');
 
@@ -156,6 +157,7 @@ export function TeacherCabinet({ teacherId }: { teacherId: string }) {
             [
               ['class', t('Класс')],
               ['people', t('Ученики и классы')],
+              ['sessions', t('Сессии')],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -180,6 +182,8 @@ export function TeacherCabinet({ teacherId }: { teacherId: string }) {
             <ClassTable overview={overview} onOpen={openStudent} />
             <WeakSpots overview={overview} />
           </>
+        ) : tab === 'sessions' ? (
+          <SessionsPanel />
         ) : (
           <People overview={overview} onOpen={openStudent} onChanged={reload} issuance={issuance} />
         )}
