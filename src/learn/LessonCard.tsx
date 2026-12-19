@@ -1,6 +1,14 @@
 import { t } from '../lib/i18n';
 import { BookOpen, Check, ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import {
+  Suspense,
+  lazy,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from 'react';
 import { BlockView } from './Blocks';
 import { Contents } from './Contents';
 import type { BookDef, FlatPage } from './content/schema';
@@ -8,6 +16,8 @@ import type { Hdl } from '../lib/hdl';
 import type { BookProgress } from './progress';
 import { routeOf, stageInfo, stagesOfLesson } from './stages';
 import { localStore } from '../lib/storage';
+
+const OnBoardTask = lazy(() => import('./OnBoardTask'));
 
 const WINDOW_KEY = 'yosis.learn.v1.ui.window';
 interface WindowState {
@@ -317,6 +327,17 @@ export function LessonCard({
                   {t('Кнопка «Проверить»')}
                   {task.kind === 'circuit' ? t(' — под схемой') : t(' — под кодом')}.
                 </p>
+              ) : null}
+              {(task.kind === 'sim' || task.kind === 'circuit') &&
+              !page.blocks.some((block) => block.kind === 'onboard') ? (
+                <Suspense fallback={null}>
+                  <OnBoardTask
+                    key={page.id}
+                    pageId={page.id}
+                    task={task}
+                    title={lesson?.title ?? page.id}
+                  />
+                </Suspense>
               ) : null}
               {hints.slice(0, shown).map((hint, at) => (
                 <p key={at} className="lc-hint">

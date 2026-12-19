@@ -10,6 +10,8 @@ import {
   parseCircuit,
   type CircuitDocument,
 } from '../shared/schematic';
+import { wrapForBoard } from '../src/learn/content/onboard-wrap';
+import { materializeCircuitProject } from '../shared/schematic';
 import { books } from '../src/learn/content/books';
 import { flattenBook } from '../src/learn/content/schema';
 
@@ -198,4 +200,19 @@ test('the first button lesson requires OUT on a powered copy of the button', () 
     result.items.map((item) => item.ok),
     [true, true],
   );
+});
+
+test('every solved circuit page can be put on a board', () => {
+  for (const { page, task } of circuits) {
+    const { project, config } = task.exercise;
+    const design = materializeCircuitProject({
+      ...project,
+      files: project.files.map((file) => ({
+        ...file,
+        content: JSON.stringify(solved(file.content, page.id)),
+      })),
+    });
+    const result = wrapForBoard(design, config, 'tangnano20k');
+    assert.ok(!('problem' in result), page.id);
+  }
 });

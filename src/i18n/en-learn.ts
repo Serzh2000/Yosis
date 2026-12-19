@@ -679,6 +679,31 @@ export const learn: Record<string, string> = {
   'one|запись': 'entry',
   'few|записи': 'entries',
   'other|записей': 'entries',
+  '2 Гц — видно каждый такт': '2 Hz — every tick is visible',
+  '1 кГц': '1 kHz',
+  'Такт платы без деления': 'Board clock, undivided',
+  'Порты модуля {top} прочитать не получилось. Проверьте заголовок модуля: ширины портов должны быть числами.':
+    'Could not read the ports of module {top}. Check the module header: port widths must be numbers.',
+  'Двунаправленные порты на плату автоматически не выводятся.':
+    'Bidirectional ports are not connected to the board automatically.',
+  'На плате не хватает кнопок для входов этого модуля.':
+    'The board has not enough buttons for the inputs of this module.',
+  '{port} — такт платы, {mhz} МГц.': '{port} — the board clock, {mhz} MHz.',
+  '{port} — такт {hz} Гц из такта платы.': '{port} — a {hz} Hz tick made from the board clock.',
+  'S{n} — сброс {port}.': 'S{n} — resets {port}.',
+  '{port} — приём по UART платы.': "{port} — the board's UART receive line.",
+  '{port} — передача по UART платы.': "{port} — the board's UART transmit line.",
+  '{port}: младший бит — S1, старший — S2.': '{port}: the low bit is S1, the high bit is S2.',
+  'S{n} прибавляет 1 к {ports}.': 'S{n} adds 1 to {ports}.',
+  'Бит ответа больше, чем светодиодов: LED0–LED{last} по очереди показывают младшие и старшие.':
+    'There are more answer bits than LEDs: LED0–LED{last} show the low and high halves in turn.',
+  'LED{from}–LED{to} — {port}, младший бит первый.':
+    'LED{from}–LED{to} — {port}, lowest bit first.',
+  'LED{from}–LED{to} показывают набранный вход.':
+    'LED{from}–LED{to} show the input you have counted up.',
+  'Пока кнопка счёта нажата, светодиоды показывают вход.':
+    'While a counting button is held, the LEDs show the input.',
+  'Проверить на настоящей плате': 'Try it on a real board',
   // Этап «На плате»
   'В студии: соберите проект во вкладке «Кристалл», затем «Подключение» → «Загрузить в SRAM».':
     'In the studio: build the project on the “Chip” tab, then “Board connection” → “Load into SRAM”.',

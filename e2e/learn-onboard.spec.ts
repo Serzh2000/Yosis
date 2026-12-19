@@ -28,3 +28,20 @@ test('a lesson ends on the board: pins are chosen and the project opens in the s
   await page.waitForTimeout(1500);
   await page.screenshot({ path: testInfo.outputPath('pins.png') });
 });
+
+test('every other task can be tried on the board with the learner’s own answer', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/learn/verilog/counter-practice');
+  const panel = page.locator('.learn-onboard-task');
+  await panel.locator('summary').click();
+  await expect(panel.getByRole('listitem').first()).toContainText('2 Гц');
+  await expect(panel.getByRole('listitem')).toContainText([/clk/, /rst|reset/, /LED0/]);
+  await panel.screenshot({ path: testInfo.outputPath('task.png') });
+  await panel.getByRole('button', { name: 'Открыть в студии и загрузить на плату' }).click();
+  await expect(page).toHaveURL(/[?&]project=[0-9a-f-]{36}/);
+  await expect(page.getByRole('tab', { name: 'Кристалл' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+});

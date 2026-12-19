@@ -120,20 +120,34 @@ export function onBoardCode(spec: OnBoardSpec): string {
   return `module top (\n    ${ports.join(',\n    ')}\n);\n    assign led = ${spec.expression};\nendmodule\n`;
 }
 
-/** The pin file Gowin's Chip Planner would write for the same choice. */
+/** A `.cst` for the signals of a project: what Gowin's Chip Planner writes. */
+export function boardConstraints(
+  board: OnBoardId,
+  pins: { signal: string; pin: string; pull?: 'UP' | 'DOWN' }[],
+): string {
+  return pins
+    .map(
+      ({ signal, pin, pull }) =>
+        `IO_LOC "${signal}" ${pin};\nIO_PORT "${signal}" IO_TYPE=${tangIoType(board, pin)}${pull ? ` PULL_MODE=${pull}` : ''};\n`,
+    )
+    .join('');
+}
+
+/** The pin file of the learner's own choice. */
 export function onBoardConstraints(
   spec: OnBoardSpec,
   board: OnBoardId,
   chosen: Record<string, string>,
 ): string {
   const pull = boards[board].buttonsActiveLow ? 'UP' : 'DOWN';
-  return onBoardPorts(spec)
-    .map((port) => {
-      const pin = chosen[port] ?? '';
-      const extra = port === 'led' ? '' : ` PULL_MODE=${pull}`;
-      return `IO_LOC "${port}" ${pin};\nIO_PORT "${port}" IO_TYPE=${tangIoType(board, pin)}${extra};\n`;
-    })
-    .join('');
+  return boardConstraints(
+    board,
+    onBoardPorts(spec).map((port) => ({
+      signal: port,
+      pin: chosen[port] ?? '',
+      ...(port === 'led' ? {} : { pull: pull as 'UP' | 'DOWN' }),
+    })),
+  );
 }
 
 export function onBoardProject(

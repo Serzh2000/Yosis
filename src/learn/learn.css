@@ -1024,3 +1024,13 @@
   border: 1px solid var(--ink-drop);
   text-align: left;
 }
+.learn-onboard-task > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.learn-onboard-task > .learn-onboard {
+  margin-top: 8px;
+}
+.learn-onboard-notes {
+  padding-left: 18px;
+}
