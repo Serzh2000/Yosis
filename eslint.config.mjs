@@ -14,10 +14,23 @@ export default tseslint.config(
       '.simulations/**',
       'hardware/**',
       'public/**',
+      // Chat worktrees and the reports of browser runs are not the project's sources.
+      '.claude/**',
+      'playwright-output/**',
+      'test-results/**',
+      // One-off scripts that shoot the textbook's screenshots inside a browser.
+      'textbook/tools/**',
     ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    files: ['**/*.cjs'],
+    languageOptions: {
+      sourceType: 'commonjs',
+      globals: { module: 'readonly', process: 'readonly', __dirname: 'readonly' },
+    },
+  },
   {
     files: ['src/**/*.{ts,tsx}', 'server/**/*.ts', 'shared/**/*.ts', 'tests/**/*.{ts,tsx}'],
     rules: {

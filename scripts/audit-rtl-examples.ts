@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import type { Bit, Project, YosysCell, YosysNetlist } from '../shared/types';
+import type { Bit, Project, YosysNetlist } from '../shared/types';
 import { projectHash } from '../server/validation';
 import { examples } from '../src/lib/examples';
 import { buildGraph, getHierarchy, getResources, getSourceLocations } from '../src/lib/netlist';
